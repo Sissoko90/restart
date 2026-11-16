@@ -209,28 +209,86 @@ class ChaineReelleTest {
 
     // ==================================================================
     @Nested
-    @DisplayName("Le catalogue n'est PAS public")
-    class CatalogueFerme {
+    @DisplayName("Le catalogue est consultable SANS COMPTE")
+    class CatalogueOuvert {
 
-        /**
-         * Ce que montre une vitrine depend de QUI regarde.
+        /*
+         * CE TEST DISAIT L'INVERSE, ET IL AVAIT RAISON A L'EPOQUE.
          *
-         * <p>Le pays du demandeur et sa qualite de professionnel decident de ce
-         * qu'il voit. Un acces anonyme devrait donc montrer soit tout, soit
-         * rien — et les deux sont faux.
+         * Il s'appelait « Le catalogue n'est PAS public » et attendait 401 sans
+         * jeton, au motif que « ce que montre une vitrine depend de qui
+         * regarde ». Le raisonnement etait bon mais sa conclusion trop large :
+         * un acces anonyme ne doit montrer ni tout, ni rien, mais LA VUE LA
+         * MOINS PRIVILEGIEE — les articles publics et approuves du pays par
+         * defaut. C'est `ResolveurDePortee.porteeAnonyme()` qui l'etablit.
+         *
+         * Decision du 2026-11-16 : un visiteur doit pouvoir parcourir avant
+         * d'avoir un compte. Sans cela l'accueil, la recherche, les rayons et la
+         * fiche produit restent vides pour qui n'est pas connecte.
          */
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {CATALOGUE, BOUTIQUES, CATEGORIES})
-        @DisplayName("sans jeton : 401")
+        @DisplayName("GET sans jeton : la chaine laisse passer")
         void sansJeton(String chemin) {
-            signe(chemin, null).expectStatus().isUnauthorized();
+            signe(chemin, null).expectStatus().isOk();
         }
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {CATALOGUE, BOUTIQUES, CATEGORIES})
-        @DisplayName("avec un jeton valide : la chaine laisse passer")
+        @DisplayName("GET avec un jeton valide : la chaine laisse passer aussi")
         void avecJeton(String chemin) {
             signe(chemin, jeton(List.of("ROLE_USER"))).expectStatus().isOk();
+        }
+
+        /**
+         * LA SEULE FACON DE SE TROMPER ICI, ET ELLE EST SILENCIEUSE.
+         *
+         * <p>{@code /market/boutiques/**} couvre {@code /market/boutiques/moi},
+         * qui est l'espace du vendeur : son dossier, ses pieces justificatives,
+         * son catalogue, ses stocks. Les {@code pathMatchers} sont evalues DANS
+         * L'ORDRE — si la regle fermee passait apres la regle ouverte, elle ne
+         * serait jamais atteinte et le dossier d'un commercant deviendrait
+         * public, sans qu'aucun autre test ne bronche.
+         *
+         * <p>C'est pour ce cas precis que ce test existe.
+         */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                CheminsDuMarche.BOUTIQUES + "/moi",
+                CheminsDuMarche.BOUTIQUES + "/moi/pieces",
+                CheminsDuMarche.BOUTIQUES + "/moi/produits"})
+        @DisplayName("l'espace du vendeur reste ferme : 401 sans jeton")
+        void espaceDuVendeurFerme(String chemin) {
+            signe(chemin, null).expectStatus().isUnauthorized();
+        }
+
+        /**
+         * GET seulement.
+         *
+         * <p>Un POST sur un avis engage une personne, et personne ne peut
+         * s'engager anonymement. Sans cette borne, {@code permitAll} sur le
+         * sous-arbre ouvrirait aussi l'ecriture.
+         */
+        @Test
+        @DisplayName("POST sur le catalogue reste ferme : 401 sans jeton")
+        void ecritureFermee() {
+            appel(HttpMethod.POST, CATALOGUE, null, true, null)
+                    .expectStatus().isUnauthorized();
+        }
+
+        /**
+         * L'ouverture du JETON ne leve PAS la signature de passerelle.
+         *
+         * <p>C'est ce qui separe « lisible par un visiteur » de « lisible en
+         * attaquant le port du service en direct ». La passerelle reste la seule
+         * porte, et c'est elle qui apporte la limitation de debit, la liste
+         * noire d'adresses et le controle de traversee de chemin.
+         */
+        @Test
+        @DisplayName("sans signature de passerelle : 403, meme sans jeton")
+        void sansSignatureNiJeton() {
+            appel(HttpMethod.GET, CATALOGUE, null, false, null)
+                    .expectStatus().isForbidden();
         }
 
         @Test

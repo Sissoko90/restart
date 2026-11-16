@@ -104,8 +104,17 @@ services:
     ports:
       - "27017:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: admin
-      MONGO_INITDB_ROOT_PASSWORD: admin123
+      # Depuis .env, et non en dur : ce fichier est suivi par Git.
+      #
+      # A noter : ces identifiants ne sont PAS utilises pour se connecter. Le
+      # conteneur ne passe pas `--auth`, et MONGODB_URI n'en porte aucun — donc
+      # media-service se connecte sans s'authentifier. Les parametrer ici retire
+      # un secret du depot sans rien changer au comportement.
+      #
+      # MongoDB n'applique MONGO_INITDB_ROOT_* qu'au PREMIER demarrage sur un
+      # volume vide. Sur un volume deja initialise, ces valeurs sont ignorees.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
       MONGO_INITDB_DATABASE: media_service_db
     volumes:
       - mongodb-data:/data/db
@@ -129,8 +138,24 @@ services:
       - "9000:9000"  # API
       - "9001:9001"  # Console
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      # LES MEMES IDENTIFIANTS QUE CEUX DONNES A media-service.
+      #
+      # Ce bloc portait `minioadmin` / `minioadmin` en dur. Deux problemes, et le
+      # second se voyait a l'execution :
+      #
+      #   1. un secret ecrit dans un fichier suivi par Git ;
+      #   2. `.env` donne a media-service MINIO_ACCESS_KEY et MINIO_SECRET_KEY,
+      #      qui ne valaient PAS `minioadmin`. media-service s'authentifiait donc
+      #      avec des identifiants que MinIO ne connaissait pas.
+      #
+      # Mesure du 2026-11-16 : MinIO repondait 200 sur sa propre sonde, et
+      # l'indicateur `minio` de media-service restait DOWN — sans aucun detail.
+      # /actuator/health rendait donc 503, Consul marquait le controle critique,
+      # et la passerelle retirait media-service de l'equilibreur. Le depot des
+      # pieces justificatives etait injoignable, et rien dans les journaux ne
+      # designait un desaccord d'identifiants.
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
     volumes:
       - minio-data:/data
     networks:

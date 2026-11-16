@@ -4,6 +4,7 @@ import com.abdatytch.market_service.cache.CacheDePortee;
 import com.abdatytch.market_service.client.ClientProfilUtilisateur;
 import com.abdatytch.market_service.entities.Boutique;
 import com.abdatytch.market_service.repository.BoutiqueRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -45,26 +46,87 @@ public class ResolveurDePortee {
     private final ClientProfilUtilisateur profils;
     private final CacheDePortee cache;
 
+    /**
+     * Le pays servi quand la portee n'en porte aucun.
+     *
+     * <h3>POURQUOI IL FAUT UNE VALEUR</h3>
+     *
+     * {@link PorteeDuCatalogue#CLAUSE_SQL} finit par {@code p.pays = :pays}. En
+     * SQL, {@code x = NULL} ne vaut pas faux mais <b>INCONNU</b> : la branche
+     * n'est jamais franchie, et une portee sans pays ne voit donc <b>aucun
+     * article</b>. La decision unitaire {@code voit()} dit la meme chose, par un
+     * {@code pays != null &&} explicite. Les deux concordent, et les deux
+     * rendent un catalogue vide — une page qui ressemble a un catalogue sans
+     * article plutot qu'a un refus.
+     *
+     * <p>Un compte authentifie dont user-service ignore le pays tombait deja
+     * dedans, et le cas n'avait pas ete vu.
+     *
+     * <h3>POURQUOI UN PAYS PAR DEFAUT ET NON « TOUS LES PAYS »</h3>
+     *
+     * Laisser une portee sans pays voir tous les pays <b>retournerait</b> la
+     * regle : il suffirait de se deconnecter pour voir plus, et la frontiere que
+     * ce service defend tomberait d'elle-meme. Un pays par defaut donne au
+     * contraire la vue la <b>moins</b> privilegiee qui existe — on ne gagne
+     * jamais rien en perdant son jeton.
+     *
+     * <p>Configurable, et non code en dur : la plateforme s'ouvrira a d'autres
+     * pays, et ce choix est commercial. Le defaut couvre le marche d'origine
+     * pour qu'une absence de configuration ne vide pas le catalogue, c'est-a-dire
+     * ne reproduise pas le defaut qu'on corrige ici.
+     */
+    private final String paysParDefaut;
+
     public ResolveurDePortee(BoutiqueRepository boutiques,
                              ClientProfilUtilisateur profils,
-                             CacheDePortee cache) {
+                             CacheDePortee cache,
+                             @Value("${market.catalogue.pays-par-defaut:ML}") String paysParDefaut) {
         this.boutiques = boutiques;
         this.profils = profils;
         this.cache = cache;
+        this.paysParDefaut = paysParDefaut == null || paysParDefaut.isBlank() ? "ML" : paysParDefaut;
     }
 
-    /** La portee du porteur courant. */
+    /**
+     * La portee du porteur courant, visiteur anonyme compris.
+     *
+     * <h3>LA PREMISSE A CHANGE, ET CE COMMENTAIRE LA REMPLACE</h3>
+     *
+     * Ce code portait : « la chaine exige {@code authenticated()} partout : un
+     * contexte vide ne devrait pas arriver. S'il arrive, la portee est VIDE —
+     * donc aucun produit visible. Jamais une portee par defaut qui montrerait
+     * quelque chose. »
+     *
+     * <p>C'etait juste tant que le catalogue exigeait un compte. Il est
+     * desormais consultable sans — un visiteur doit pouvoir parcourir les
+     * articles avant d'en avoir un, comme sur toute place de marche. Un contexte
+     * vide est donc un cas <b>normal</b>, et non plus une anomalie.
+     *
+     * <h3>CE QUI TIENT ENCORE LA PORTE</h3>
+     *
+     * Le raisonnement « fermer par defaut » n'est pas abandonne, il est deplace
+     * d'un cran : seuls les GET du catalogue sont declares sans jeton, a la
+     * passerelle comme dans {@code SecurityConfig}. Sur tout autre chemin, la
+     * chaine refuse <b>avant</b> d'arriver ici, et un contexte vide reste
+     * impossible. La portee anonyme ne peut donc etre atteinte que la ou elle
+     * est voulue.
+     *
+     * <p>Et elle est la plus etroite qui existe : aucun compte, aucune boutique,
+     * pas professionnelle, pas administratrice. Un anonyme voit exactement les
+     * articles publics et approuves du pays par defaut — jamais plus que le
+     * moindre compte connecte.
+     */
     public Mono<PorteeDuCatalogue> courante() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .filter(Authentication::isAuthenticated)
                 .flatMap(this::pour)
-                // La chaine exige `authenticated()` partout : un contexte vide
-                // ne devrait pas arriver. S'il arrive, la portee est VIDE —
-                // aucun pays, aucune boutique — donc aucun produit visible.
-                // Jamais une portee par defaut qui montrerait quelque chose.
-                .switchIfEmpty(Mono.just(
-                        new PorteeDuCatalogue(null, null, null, false, false)));
+                .switchIfEmpty(Mono.fromSupplier(this::porteeAnonyme));
+    }
+
+    /** La portee d'un visiteur sans jeton. Visible pour les tests. */
+    PorteeDuCatalogue porteeAnonyme() {
+        return new PorteeDuCatalogue(null, paysParDefaut, null, false, false);
     }
 
     private Mono<PorteeDuCatalogue> pour(Authentication authentification) {
@@ -142,9 +204,13 @@ public class ResolveurDePortee {
         return Mono.zip(boutique, profils.pour(authUserId))
                 .map(paire -> {
                     Boutique sienne = paire.getT1().orElse(null);
+                    // Un pays absent ne doit pas vider le catalogue : voir le
+                    // champ `paysParDefaut`. user-service peut ne pas connaitre
+                    // le pays d'un compte neuf, et c'est un cas normal.
+                    String pays = paire.getT2().pays();
                     return new PorteeDuCatalogue(
                             authUserId,
-                            paire.getT2().pays(),
+                            pays == null || pays.isBlank() ? paysParDefaut : pays,
                             sienne == null ? null : sienne.getId(),
                             sienne != null && sienne.estProfessionnelle(),
                             false);

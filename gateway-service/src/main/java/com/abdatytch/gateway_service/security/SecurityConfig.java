@@ -223,6 +223,50 @@ public class SecurityConfig {
                         // surface d'administration d'une surface de client.
                         .pathMatchers("/api/v1/security-admin/**").hasRole("ADMIN")
 
+                        // ===================================================
+                        // LE CATALOGUE, CONSULTABLE SANS COMPTE
+                        // ===================================================
+                        //
+                        // Decision du 2026-11-16. Un visiteur doit pouvoir
+                        // parcourir les articles avant d'avoir un compte : c'est
+                        // ce que font Amazon et Cdiscount, et sans cela
+                        // l'accueil, la recherche, les rayons et la fiche
+                        // produit restent VIDES pour qui n'est pas connecte.
+                        //
+                        // CE QUI RESTE FERME, ET C'EST DECLARE D'ABORD
+                        //
+                        // `/market/boutiques/moi/**` est l'espace du vendeur :
+                        // son dossier, ses pieces justificatives, son catalogue,
+                        // ses stocks. `boutiques/**` le couvrirait, et les
+                        // matchers sont evalues DANS L'ORDRE — place apres, la
+                        // regle fermee ne serait jamais atteinte, et le dossier
+                        // d'un commercant deviendrait public. C'est la seule
+                        // facon de se tromper ici, et elle est silencieuse.
+                        //
+                        // LA VISIBILITE N'EST PAS LEVEE POUR AUTANT
+                        //
+                        // market-service decide seul ce qu'il montre, depuis
+                        // PorteeDuCatalogue. Sans jeton, la portee est la plus
+                        // etroite qui existe : les articles PUBLIQUE et APPROUVE
+                        // du pays par defaut, des boutiques APPROUVEE. Un
+                        // anonyme ne voit donc jamais plus que le moindre compte
+                        // connecte — on ne gagne rien en se deconnectant.
+                        //
+                        // Et un jeton PRESENTE sur ces chemins reste valide :
+                        // JwtWebFilter ne court-circuite pas, il etablit
+                        // l'authentification puis laisse l'autorisation
+                        // trancher. Un professionnel garde donc sa portee
+                        // elargie sur les memes URL.
+                        //
+                        // GET SEULEMENT. Un POST sur un avis engage une
+                        // personne, et personne ne peut s'engager anonymement.
+                        .pathMatchers("/api/v1/market/boutiques/moi/**").authenticated()
+                        .pathMatchers(HttpMethod.GET,
+                                "/api/v1/market/produits",
+                                "/api/v1/market/produits/**",
+                                "/api/v1/market/categories",
+                                "/api/v1/market/boutiques/**").permitAll()
+
                         .pathMatchers("/api/v1/admin/geo/**").hasRole("ADMIN")
                         .pathMatchers("/api/v1/admin/**").authenticated()
 

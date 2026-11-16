@@ -4,7 +4,9 @@ import com.abdatytch.commons.security.AutorisationInterne;
 import com.abdatytch.commons.security.DecodeurJwtDeLaPlateforme;
 import com.abdatytch.commons.security.CheminsPublics;
 import org.springframework.beans.factory.annotation.Value;
+import com.abdatytch.market_service.constants.CheminsDuMarche;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -159,6 +161,64 @@ public class SecurityConfig {
                         // matchers sont evalues dans l'ordre, donc place
                         // apres, ce controle ne serait jamais atteint.
                         .pathMatchers("/admin/**").hasRole("ADMIN")
+
+                        // ===================================================
+                        // LE CATALOGUE, CONSULTABLE SANS COMPTE
+                        // ===================================================
+                        //
+                        // Decision du 2026-11-16. Un visiteur doit pouvoir
+                        // parcourir les articles avant d'avoir un compte : c'est
+                        // ce que font Amazon et Cdiscount, et sans cela
+                        // l'accueil, la recherche, les rayons et la fiche
+                        // produit restent VIDES pour qui n'est pas connecte.
+                        //
+                        // CE QUI RESTE FERME, ET C'EST DECLARE D'ABORD
+                        //
+                        // `/boutiques/moi/**` est l'espace du vendeur :
+                        // son dossier, ses pieces justificatives, son catalogue,
+                        // ses stocks. `boutiques/**` le couvrirait, et les
+                        // matchers sont evalues DANS L'ORDRE — place apres, la
+                        // regle fermee ne serait jamais atteinte, et le dossier
+                        // d'un commercant deviendrait public. C'est la seule
+                        // facon de se tromper ici, et elle est silencieuse.
+                        //
+                        // LA VISIBILITE N'EST PAS LEVEE POUR AUTANT
+                        //
+                        // market-service decide seul ce qu'il montre, depuis
+                        // PorteeDuCatalogue. Sans jeton, la portee est la plus
+                        // etroite qui existe : les articles PUBLIQUE et APPROUVE
+                        // du pays par defaut, des boutiques APPROUVEE. Un
+                        // anonyme ne voit donc jamais plus que le moindre compte
+                        // connecte — on ne gagne rien en se deconnectant.
+                        //
+                        // Et un jeton PRESENTE sur ces chemins reste valide :
+                        // JwtWebFilter ne court-circuite pas, il etablit
+                        // l'authentification puis laisse l'autorisation
+                        // trancher. Un professionnel garde donc sa portee
+                        // elargie sur les memes URL.
+                        //
+                        // GET SEULEMENT. Un POST sur un avis engage une
+                        // personne, et personne ne peut s'engager anonymement.
+                        // Miroir des permitAll de la passerelle. Les deux
+                        // listes decident de la meme chose dans deux services :
+                        // si elles divergent, le symptome est un 401 ou un 403
+                        // que rien ne rattache a un desaccord de configuration.
+                        // LE PREFIXE `/market` FAIT PARTIE DU CHEMIN RECU.
+                        //
+                        // `CheminCible` ne retire que `/api/v1` : le service
+                        // recoit `/market/produits`, et non `/produits`. Ecrire
+                        // le chemin nu rendrait ces regles inertes — les chemins
+                        // seraient publics a la passerelle et toujours fermes
+                        // ici, soit un 401 que rien ne rattache a un desaccord
+                        // de configuration. Les constantes de CheminsDuMarche
+                        // sont la source.
+                        .pathMatchers(CheminsDuMarche.BOUTIQUES + "/moi/**").authenticated()
+                        .pathMatchers(HttpMethod.GET,
+                                CheminsDuMarche.PRODUITS,
+                                CheminsDuMarche.PRODUITS + "/**",
+                                CheminsDuMarche.CATEGORIES,
+                                CheminsDuMarche.BOUTIQUES,
+                                CheminsDuMarche.BOUTIQUES + "/**").permitAll()
                         // Tout le reste — la boite de reception et le flux temps
                         // reel — exige un porteur authentifie. Le filtrage par
                         // destinataire se fait ENSUITE, dans les requetes.
