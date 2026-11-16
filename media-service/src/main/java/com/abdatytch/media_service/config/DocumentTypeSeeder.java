@@ -271,7 +271,42 @@ public class DocumentTypeSeeder implements CommandLineRunner {
 
             // DISPATCHER - premier jeu d'affectations de ce rôle
             createAssignment("DISPATCHER_EMPLOYMENT_CONTRACT", UserRole.DISPATCHER, false, 1),
-            createAssignment("DISPATCHER_BACKGROUND_CHECK", UserRole.DISPATCHER, false, 2)
+            createAssignment("DISPATCHER_BACKGROUND_CHECK", UserRole.DISPATCHER, false, 2),
+
+            // ============================================================
+            // USER : RCCM ET NIF, OPTIONNELS — C'EST LE DOSSIER QUI DONNE
+            //        LE RÔLE, PAS L'INVERSE
+            // ============================================================
+            //
+            // Constat du 2026-11-16, mesuré en base : RCCM et NIF n'étaient
+            // affectés qu'à MERCHANT, PHARMACY, RESTAURANT et SUPERMARKET, et
+            // un compte USER n'avait AUCUNE exigence.
+            //
+            // Or {@code /media/requirements} ne propose à un compte que les
+            // types attendus pour SON rôle. Un futur commerçant est un USER :
+            // il ne pouvait donc déposer ni son registre du commerce ni son
+            // identifiant fiscal, et le dossier de boutique était impossible à
+            // compléter. Le rôle MERCHANT, lui, n'arrive qu'APRÈS l'approbation
+            // du dossier — soit après le dépôt. Un cercle fermé.
+            //
+            // POURQUOI OPTIONNEL, ET JAMAIS OBLIGATOIRE
+            //
+            // Un client ordinaire n'a aucune raison de fournir un registre du
+            // commerce. Les marquer obligatoires rendrait son dossier
+            // perpétuellement incomplet et ferait baisser son taux
+            // d'achèvement sans qu'il puisse rien y faire.
+            //
+            // Optionnel veut dire « vous pouvez le fournir » : c'est
+            // exactement ce qu'on veut dire à quelqu'un qui envisage d'ouvrir
+            // une boutique. L'écran de dossier de boutique les présente comme
+            // attendus dans SON contexte ; l'espace personnel les laisse de
+            // côté, étant optionnels et de catégorie BUSINESS.
+            //
+            // Ordre d'affichage 90 et 91 : volontairement au-delà des documents
+            // d'identité, pour qu'ils n'apparaissent pas en tête de la liste
+            // d'un compte qui ne vend pas.
+            createAssignment("RCCM", UserRole.USER, false, 90),
+            createAssignment("NIF", UserRole.USER, false, 91)
         );
     }
     

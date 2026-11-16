@@ -27,9 +27,44 @@ spring:
           - mongodb
           - minio
 
+  # ==========================================
+  # MONGODB : LE PREFIXE EST `spring.mongodb`, PAS `spring.data.mongodb`
+  # ==========================================
+  #
+  # Constat mesure le 2026-11-16. Toute la configuration Mongo de ce service
+  # etait lue par PERSONNE, et le service ecrivait dans la base `test`.
+  #
+  # Dans Spring Boot 4, `MongoProperties` porte le prefixe `spring.mongodb`.
+  # Les anciennes clefs sont depreciees au niveau **error** — donc RETIREES, et
+  # non pas tolerees avec un avertissement. Releve dans les metadonnees de
+  # spring-boot-mongodb-4.0.6 :
+  #
+  #   spring.data.mongodb.uri       deprecie, niveau=error -> spring.mongodb.uri
+  #   spring.data.mongodb.database  deprecie, niveau=error -> spring.mongodb.database
+  #
+  # Ce qui s'est passe : l'URI et le nom de base n'etaient pas appliques, Mongo
+  # retombait sur ses defauts — localhost:27017, base `test` — et la connexion
+  # fonctionnait par coincidence, puisque l'hote et le port du defaut sont les
+  # bons en developpement. Seul le NOM DE BASE differait, en silence.
+  #
+  # Mesure : `test.document_type_configs` portait 29 documents et
+  # `test.document_role_requirements` 36, alors que `media_service_db` etait
+  # vide. En production, les donnees atterriraient dans une base que personne ne
+  # sauvegarde, et deux services partageant l'instance se marcheraient dessus.
+  #
+  # `auto-index-creation` RESTE sous `spring.data.mongodb` : cette clef vit dans
+  # spring-boot-data-mongodb et n'est pas depreciee. Les deux prefixes coexistent
+  # donc legitimement, et c'est ce qui rend l'erreur facile a refaire.
+  #
+  # Meme famille de defaut que Flyway : Spring Boot 4 a eclate ses
+  # autoconfigurations, et une configuration deplacee devient inerte SANS
+  # avertissement au demarrage.
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27017/media_service_db}
+
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/media_service_db}
+      # Non depreciee : elle vit dans spring-boot-data-mongodb.
       auto-index-creation: true
     
     redis:

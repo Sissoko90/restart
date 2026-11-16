@@ -104,17 +104,27 @@ services:
     ports:
       - "27017:27017"
     environment:
-      # Depuis .env, et non en dur : ce fichier est suivi par Git.
+      # AUCUN IDENTIFIANT ROOT, ET C'EST DELIBERE.
       #
-      # A noter : ces identifiants ne sont PAS utilises pour se connecter. Le
-      # conteneur ne passe pas `--auth`, et MONGODB_URI n'en porte aucun — donc
-      # media-service se connecte sans s'authentifier. Les parametrer ici retire
-      # un secret du depot sans rien changer au comportement.
+      # J'avais ecrit ici « ces identifiants ne sont pas utilises pour se
+      # connecter, le conteneur ne passe pas --auth ». C'ETAIT FAUX : l'image
+      # officielle active l'authentification des que MONGO_INITDB_ROOT_* est
+      # pose, sans qu'on ait a passer --auth.
       #
-      # MongoDB n'applique MONGO_INITDB_ROOT_* qu'au PREMIER demarrage sur un
-      # volume vide. Sur un volume deja initialise, ces valeurs sont ignorees.
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      # Constat mesure du 2026-11-16 : media-service se connecte par
+      # MONGODB_URI, qui ne porte AUCUN identifiant. Son journal portait seize
+      # « Command createIndexes requires authentication » — donc ses collections
+      # n'avaient aucun index, et toute lecture reelle aurait echoue de meme.
+      #
+      # Et sa sonde affichait `mongo: UP` pendant ce temps : l'indicateur de
+      # Spring execute un `ping`, que MongoDB autorise sans authentification. Un
+      # controle de sante qui passe sur une dependance inutilisable.
+      #
+      # Les retirer est plus juste que de les parametrer : cela aligne le
+      # conteneur sur la facon dont l'application se connecte, et supprime un
+      # secret du depot au lieu de le deplacer. Le jour ou l'authentification
+      # sera voulue, il faudra AUSSI porter les identifiants dans MONGODB_URI —
+      # les deux vont ensemble, et c'est leur separation qui a produit ce defaut.
       MONGO_INITDB_DATABASE: media_service_db
     volumes:
       - mongodb-data:/data/db

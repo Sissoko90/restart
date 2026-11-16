@@ -22,14 +22,22 @@ spring:
   # MONGODB REACTIVE CONFIGURATION
   # ==========================================
   # Credentials chargées depuis .env via DotenvConfig
+  mongodb:
+    # Voir le commentaire du meme bloc dans media-service/application.yml :
+    # le prefixe `spring.data.mongodb` est deprecie au niveau error dans
+    # Spring Boot 4, donc INERTE. Les clefs ci-dessous etaient ignorees et le
+    # service ecrivait dans la base `test`.
+    uri: ${MONGODB_URI:mongodb://localhost:27017/media_service_db}
+    # Redondant avec le chemin de l'URI, et garde a dessein : si l'URI est
+    # surchargee sans chemin de base, cette clef evite le retour silencieux a
+    # `test`.
+    database: media_service_db
+    uuid-representation: standard
+
   data:
     mongodb:
-      # MongoDB local (MongoDB Compass) - pas Docker
-      uri: ${MONGODB_URI:mongodb://localhost:27017/media_service_db}
-      database: media_service_db
+      # Non depreciee : elle vit dans spring-boot-data-mongodb.
       auto-index-creation: true
-      # Configuration pour instance locale
-      uuid-representation: standard
     
     # Redis Reactive (hérite de application-dev.yml)
     redis:
