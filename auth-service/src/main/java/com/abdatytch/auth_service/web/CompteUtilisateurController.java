@@ -563,10 +563,37 @@ public class CompteUtilisateurController {
      * <p>Public et non authentifie : l'ecran de connexion en a besoin avant
      * toute session, et la liste des boutons affiches n'est pas un secret — elle
      * se deduit de l'ecran lui-meme.
+     *
+     * <h2>UNE LISTE, ET NON UN {@code Flux<String>}</h2>
+     *
+     * C'etait {@code Flux<String>}, et WebFlux le serialise alors comme une
+     * SUITE de chaines JSON collees bout a bout. Mesure sur le service en
+     * marche :
+     *
+     * <pre>
+     *   GET /api/v1/auth-sdk/oauth2/providers
+     *   Content-Type: application/json;charset=UTF-8
+     *
+     *   googlefacebook
+     * </pre>
+     *
+     * Pas {@code ["google","facebook"]} : {@code googlefacebook}. Un corps
+     * annonce en JSON qu'aucun client ne peut analyser —
+     * {@code JSON.parse} leve, et l'ecran de connexion ne pouvait donc pas
+     * savoir quels boutons afficher.
+     *
+     * <p>Le defaut ne se voyait pas en relisant la signature : {@code Flux<T>}
+     * est la forme normale d'une collection en reactif, et c'est vrai pour
+     * {@code Flux<UneClasse>} que Jackson emet en tableau. C'est le cas
+     * {@code Flux<String>} qui est piege, parce qu'une chaine n'a pas de
+     * delimiteur propre.
+     *
+     * <p>{@code Mono<List<String>>} rend un vrai tableau. Le service garde son
+     * {@code Flux} : c'est ici, a la frontiere HTTP, que la forme compte.
      */
     @GetMapping(AppConstants.OAUTH2_PROVIDERS_ENDPOINT)
-    public Flux<String> fournisseursDisponibles() {
-        return comptesSociauxService.fournisseursDisponibles();
+    public Mono<java.util.List<String>> fournisseursDisponibles() {
+        return comptesSociauxService.fournisseursDisponibles().collectList();
     }
 
     private Mono<com.abdatytch.auth_service.entities.User> compteDeLAppelant() {
