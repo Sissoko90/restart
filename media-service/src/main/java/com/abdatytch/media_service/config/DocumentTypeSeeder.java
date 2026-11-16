@@ -70,7 +70,9 @@ public class DocumentTypeSeeder implements CommandLineRunner {
             .then();
     }
     
-    private List<DocumentTypeConfig> getInitialDocumentTypes() {
+    // Package-private pour que le garde-fou de securite puisse la lire : voir
+    // TypesSignablesTest. Aucune autre portee n'y accede.
+    List<DocumentTypeConfig> getInitialDocumentTypes() {
         return Arrays.asList(
             // Documents d'identité
             createDocType("NATIONAL_ID", "Pièce d'identité nationale", DocumentCategory.IDENTITY, 
@@ -131,6 +133,36 @@ public class DocumentTypeSeeder implements CommandLineRunner {
 
             createDocType("OTHER_DOCUMENT", "Autre document", DocumentCategory.OTHER,
                 false, false, false, null, null, 0),
+
+            // ================================================================
+            // Photo de produit : le SEUL type signable sans proprietaire
+            // ================================================================
+            // Ce type manquait, et toute la chaine l'attendait : la table
+            // produit_photo de market-service stocke des document_id, son
+            // ClientMedia les resout par POST /internal/media/liens, et ce
+            // resolveur ne sert QUE les types signables sans proprietaire.
+            // Aucun type ne l'etait, si bien qu'une photo de produit deposee
+            // n'aurait jamais pu etre affichee a un acheteur — mesure sur le
+            // Mongo en marche : 29 types, PHOTO_PRODUIT absent. L'alerte
+            // PhotosDeProduitNonSignees le nomme deja comme l'etat attendu.
+            //
+            // Decision de securite ASSUMEE : une photo de produit est publique.
+            // signableSansProprietaire=true accorde le droit de signer un lien
+            // pour un tiers — ce qui est juste ici et interdit pour un RCCM ou
+            // une piece d'identite. Le binaire passe malgre tout l'analyse
+            // antivirus et qualite comme tout depot.
+            //
+            // AUCUNE affectation de role : resoudreContreLeRole traite un type
+            // sans affectation comme UNIVERSEL, deposable par tout compte
+            // authentifie. C'est voulu — "vendeur" n'est pas un role (c'est
+            // avoir une boutique approuvee), le deposant est donc un USER, et
+            // c'est market-service qui verifie que la photo est rattachee a un
+            // produit DONT IL EST PROPRIETAIRE (mien(authUserId, produitId)).
+            //
+            // Images uniquement, pas de PDF : une fiche produit n'affiche pas
+            // un document. Fabrique dediee : createDocType ne sait ni poser le
+            // drapeau signable ni restreindre les types MIME.
+            createPhotoProduitType(),
 
             // ================================================================
             // Types versés depuis l'ancienne énumération `DocumentType`
@@ -310,6 +342,32 @@ public class DocumentTypeSeeder implements CommandLineRunner {
         );
     }
     
+    /**
+     * Le type « photo de produit » : le seul signable sans proprietaire.
+     *
+     * <p>A part, parce qu'il differe de tous les autres sur trois points que
+     * {@link #createDocType} ne sait pas exprimer : il est signable pour un
+     * tiers, il n'accepte que des images, et il n'a aucune affectation de role
+     * (il est universel). Voir le commentaire a son point d'insertion.
+     */
+    private DocumentTypeConfig createPhotoProduitType() {
+        DocumentTypeConfig config = DocumentTypeConfig.builder()
+            .code("PHOTO_PRODUIT")
+            .displayName("Photo de produit")
+            .category(DocumentCategory.OTHER)
+            .requiresNumber(false)
+            .requiresExpirationDate(false)
+            .requiresCategory(false)
+            .defaultValidityYears(0)
+            .acceptedMimeTypes(Arrays.asList("image/jpeg", "image/png", "image/jpg", "image/webp"))
+            .maxFileSizeMB(10)
+            .isActive(true)
+            .signableSansProprietaire(true)
+            .build();
+        config.setCreatedBy("SYSTEM");
+        return config;
+    }
+
     private DocumentTypeConfig createDocType(String code, String displayName, DocumentCategory category,
                                             boolean requiresNumber, boolean requiresExpiration, 
                                             boolean requiresCategory, List<String> availableCategories,
