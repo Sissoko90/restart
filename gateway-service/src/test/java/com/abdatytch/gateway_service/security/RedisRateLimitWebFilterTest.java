@@ -9,8 +9,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.web.cors.CorsConfiguration;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -81,10 +84,23 @@ class RedisRateLimitWebFilterTest {
         when(valeurs.increment(anyString())).thenReturn(Mono.just(valeur));
     }
 
-    /** Rend l'echange apres passage dans le filtre. */
+    /**
+     * Rend l'echange apres passage dans le filtre, en POST.
+     *
+     * <h3>Pourquoi POST et non GET</h3>
+     *
+     * Le plafond anonyme de 5/min existe contre le bourrage de mots de passe et
+     * de codes, et toutes ces surfaces sont des POST. Depuis que
+     * {@code determineLimit} exempte les GET, un test qui interrogeait en GET
+     * mesurait le plafond des LECTURES — donc 100 — en croyant mesurer celui de
+     * l'authentification.
+     *
+     * <p>Les tests qui portent sur l'exemption des lectures utilisent
+     * {@link #appelEnLecture(String)}, explicitement nomme.
+     */
     private MockServerWebExchange appel(String chemin) {
         MockServerWebExchange echange = MockServerWebExchange.from(
-                MockServerHttpRequest.get(chemin).build());
+                MockServerHttpRequest.post(chemin).build());
         AtomicBoolean atteinte = new AtomicBoolean(false);
         echange.getAttributes().put("atteinte", atteinte);
 
@@ -93,6 +109,27 @@ class RedisRateLimitWebFilterTest {
             return Mono.empty();
         }).block();
 
+        return echange;
+    }
+
+    /** Le meme appel, en GET : une LECTURE. */
+    private MockServerWebExchange appelEnLecture(String chemin) {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(chemin).build());
+        AtomicBoolean atteinte = new AtomicBoolean(false);
+        echange.getAttributes().put("atteinte", atteinte);
+        filtre.filter(echange, suite -> {
+            atteinte.set(true);
+            return Mono.empty();
+        }).block();
+        return echange;
+    }
+
+    /** Un appel avec une origine, comme un navigateur. */
+    private MockServerWebExchange appelDepuisUnNavigateur(String chemin, String origine) {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.post(chemin).header("Origin", origine).build());
+        filtre.filter(echange, suite -> Mono.empty()).block();
         return echange;
     }
 
@@ -179,6 +216,292 @@ class RedisRateLimitWebFilterTest {
 
             assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
                     .isEqualTo(String.valueOf(plafondAttendu));
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Une LECTURE n'est pas soumise au plafond anonyme")
+    class LecturesExemptees {
+
+        /**
+         * LE DEFAUT QUE CES TESTS FERMENT.
+         *
+         * <p>{@code PUBLIC_AUTH_LIMIT} vaut 5 par minute, et c'est la bonne
+         * valeur pour {@code /login}, {@code /register} et les OTP. Mais il
+         * frappait tout {@code /api/v1/auth-sdk/**}, GET compris.
+         *
+         * <p>Mesure sur le service en marche : ouvrir l'espace personnel
+         * consomme deux appels d'authentification, et l'onglet Securite cinq —
+         * donc cet onglet epuisait le plafond a lui seul et se brisait, en
+         * affichant « Connexion impossible. Verifiez votre reseau. »
+         *
+         * <p>Et le compteur est par ADRESSE IP. Derriere un partage d'adresse —
+         * un bureau, un cybercafe, le NAT d'un operateur mobile, ce qui est la
+         * norme au Mali — cinq personnes qui consultent leur compte dans la
+         * meme minute bloquaient la sixieme.
+         */
+        @ParameterizedTest(name = "GET {0}")
+        @ValueSource(strings = {
+                "/api/v1/auth-sdk/profile",
+                "/api/v1/auth-sdk/sessions",
+                "/api/v1/auth-sdk/alerts/new-login",
+                "/api/v1/auth-sdk/trusted-devices",
+                "/api/v1/auth-sdk/backup-codes/state",
+                "/api/v1/auth-sdk/oauth2/accounts",
+        })
+        @DisplayName("une lecture de son propre compte echappe au plafond anonyme")
+        void lectureExemptee(String chemin) {
+            compteur(1L);
+
+            var echange = appelEnLecture(chemin);
+
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .withFailMessage("""
+                            %s est plafonne a 5 appels par minute.
+
+                            C'est le plafond pense contre le bourrage de mots de \
+                            passe. Applique a une LECTURE de son propre compte, il \
+                            casse l'onglet Securite — qui fait cinq lectures a lui \
+                            seul — et bloque la sixieme personne derriere un meme \
+                            NAT.""", chemin)
+                    .isNotEqualTo("5");
+        }
+
+        /**
+         * L'exemption ne doit PAS toucher les ecritures.
+         *
+         * <p>C'est l'autre moitie de la regle, et la plus importante : si un
+         * POST de connexion passait a 100/min, le plafond ne limiterait plus
+         * rien la ou il sert. Le test precedent, pris seul, serait satisfait
+         * par un filtre qui exempte tout.
+         */
+        @ParameterizedTest(name = "POST {0}")
+        @ValueSource(strings = {
+                "/api/v1/auth-sdk/login",
+                "/api/v1/auth-sdk/phone/register-request",
+                "/api/v1/auth-sdk/forgot-password",
+                "/api/v1/auth-sdk/password/change",
+                "/api/v1/auth-sdk/totp/confirm",
+                "/api/v1/auth-sdk/trusted-devices",
+        })
+        @DisplayName("une ECRITURE garde le plafond anonyme, meme authentifiee")
+        void ecritureNonExemptee(String chemin) {
+            compteur(1L);
+
+            var echange = appel(chemin);
+
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .withFailMessage("""
+                            %s n'est plus plafonne a 5 appels par minute.
+
+                            Toutes les surfaces qui portent un secret — mot de \
+                            passe, code OTP, code TOTP — sont des ecritures. Les \
+                            exempter rendrait le plafond inutile la ou il \
+                            existe.""", chemin)
+                    .isEqualTo("5");
+        }
+
+        /**
+         * LE PREAMBULE CORS, ET LA REGRESSION QUE J'AI INTRODUITE.
+         *
+         * <p>Une premiere version de l'exemption ne couvrait que GET. Or tout
+         * appel authentifie depuis un navigateur est PRECEDE d'un preambule en
+         * OPTIONS : le budget de 5/min se consommait donc deux fois plus vite
+         * qu'avant le correctif, et le depassement nourrissait la liste noire
+         * d'adresses.
+         *
+         * <p>Mesure sur le service en marche, huit preambules d'affilee :
+         *
+         * <pre>200 200 200 200 200 429 403 403</pre>
+         *
+         * <p>Les trois derniers etaient refuses par la liste noire, pour avoir
+         * demande l'autorisation de faire une lecture.
+         *
+         * <p>Un preambule ne porte ni corps ni identifiants. Il ne peut pas
+         * etre une tentative de force brute.
+         */
+        @Test
+        @DisplayName("un preambule CORS echappe au plafond anonyme")
+        void preambuleExempte() {
+            compteur(1L);
+
+            MockServerWebExchange echange = MockServerWebExchange.from(
+                    MockServerHttpRequest.options("/api/v1/auth-sdk/profile")
+                            .header("Origin", "http://localhost:5173")
+                            .header("Access-Control-Request-Method", "GET")
+                            .build());
+            filtre.filter(echange, suite -> Mono.empty()).block();
+
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .withFailMessage("""
+                            Un preambule CORS est plafonne a 5 appels par minute.
+
+                            Tout appel authentifie depuis un navigateur en declenche \
+                            un : le budget se consomme deux fois plus vite, et le \
+                            depassement met l'adresse en liste noire. Un preambule \
+                            ne porte ni corps ni identifiants.""")
+                    .isNotEqualTo("5");
+        }
+
+        @Test
+        @DisplayName("une methode inconnue est traitee comme sensible")
+        void methodeInconnueEstSensible() {
+            // Le sens PRUDENT : un verbe qu'on ne reconnait pas ne doit pas
+            // gagner le plafond le plus laxe par defaut.
+            compteur(1L);
+
+            MockServerWebExchange echange = MockServerWebExchange.from(
+                    MockServerHttpRequest.method(HttpMethod.PATCH, "/api/v1/auth-sdk/profile")
+                            .build());
+            filtre.filter(echange, suite -> Mono.empty()).block();
+
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .isEqualTo("5");
+        }
+
+        /**
+         * Le MEME chemin, deux verbes, deux plafonds.
+         *
+         * <p>{@code /trusted-devices} se lit en GET et s'accorde en POST — avec
+         * un code TOTP. C'est le cas qui prouve que la regle porte sur le verbe
+         * et non sur le chemin.
+         */
+        @Test
+        @DisplayName("un meme chemin recoit deux plafonds selon le verbe")
+        void memeCheminDeuxVerbes() {
+            compteur(1L);
+            String enLecture = appelEnLecture("/api/v1/auth-sdk/trusted-devices")
+                    .getResponse().getHeaders().getFirst("X-Rate-Limit-Limit");
+
+            compteur(1L);
+            String enEcriture = appel("/api/v1/auth-sdk/trusted-devices")
+                    .getResponse().getHeaders().getFirst("X-Rate-Limit-Limit");
+
+            assertThat(enLecture).isNotEqualTo(enEcriture);
+            assertThat(enEcriture).isEqualTo("5");
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Le refus est LISIBLE par un navigateur")
+    class RefusLisible {
+
+        private static final String ORIGINE = "http://localhost:5173";
+
+        private void avecCorsConfigure() {
+            CorsConfiguration configuration = new CorsConfiguration();
+            configuration.addAllowedOrigin(ORIGINE);
+            configuration.setAllowCredentials(true);
+            configuration.setExposedHeaders(java.util.List.of("Retry-After"));
+            filtre.avecCors(echange -> configuration);
+        }
+
+        /**
+         * LE DEFAUT QUE CE TEST FERME.
+         *
+         * <p>Ce filtre est pose a {@code SecurityWebFiltersOrder.FIRST}, donc
+         * AVANT la chaine CORS. Quand il court-circuite, la reponse partait sans
+         * {@code Access-Control-Allow-Origin} : le navigateur la bloquait,
+         * {@code fetch} levait un {@code TypeError}, et l'ecran affichait
+         * « Connexion impossible. Verifiez votre reseau. »
+         *
+         * <p>Mesure sur le service en marche : un 200 portait les en-tetes, le
+         * 429 non — alors que {@code Access-Control-Expose-Headers} liste deja
+         * {@code Retry-After}. Le message « reessayez dans 60 secondes » etait
+         * ecrit, traduit en trois langues, et ne pouvait JAMAIS s'afficher.
+         */
+        @Test
+        @DisplayName("un 429 porte les en-tetes CORS de l'origine autorisee")
+        void refusAvecCors() {
+            avecCorsConfigure();
+            compteur(99L);
+
+            var echange = appelDepuisUnNavigateur("/api/v1/auth-sdk/login", ORIGINE);
+
+            assertThat(echange.getResponse().getStatusCode())
+                    .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(echange.getResponse().getHeaders().getAccessControlAllowOrigin())
+                    .withFailMessage("""
+                            Le 429 ne porte pas Access-Control-Allow-Origin.
+
+                            Un navigateur bloque la reponse avant que le code la \
+                            voie : l'application affiche une panne de reseau au \
+                            lieu d'un plafond, et la personne reessaie tout de \
+                            suite.""")
+                    .isEqualTo(ORIGINE);
+        }
+
+        /**
+         * {@code Expose-Headers} est indispensable, et distinct de
+         * {@code Allow-Origin}.
+         *
+         * <p>Sans lui, le navigateur livre la reponse mais CACHE
+         * {@code Retry-After} : le code sait qu'il est plafonne, sans savoir
+         * pour combien de temps. Le message afficherait « trop de tentatives »
+         * sans delai — donc sans ce qu'on vient chercher.
+         */
+        @Test
+        @DisplayName("Retry-After est expose, et pas seulement envoye")
+        void retryAfterExpose() {
+            avecCorsConfigure();
+            compteur(99L);
+
+            var echange = appelDepuisUnNavigateur("/api/v1/auth-sdk/login", ORIGINE);
+
+            assertThat(echange.getResponse().getHeaders().getFirst("Retry-After")).isNotNull();
+            assertThat(echange.getResponse().getHeaders().getAccessControlExposeHeaders())
+                    .withFailMessage("""
+                            Retry-After est envoye mais pas EXPOSE : le navigateur \
+                            le cache au code, qui saura qu'il est plafonne sans \
+                            savoir pour combien de temps.""")
+                    .contains("Retry-After");
+        }
+
+        /**
+         * Une origine NON autorisee ne recoit rien.
+         *
+         * <p>Le refus reste un refus. Echo inconditionnel de l'en-tete
+         * {@code Origin} serait une autorisation universelle, donc exactement
+         * l'inverse de ce que CORS protege.
+         */
+        @Test
+        @DisplayName("une origine non autorisee ne recoit aucun en-tete CORS")
+        void origineNonAutorisee() {
+            avecCorsConfigure();
+            compteur(99L);
+
+            var echange = appelDepuisUnNavigateur(
+                    "/api/v1/auth-sdk/login", "https://site-de-quelquun-dautre.invalid");
+
+            assertThat(echange.getResponse().getStatusCode())
+                    .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(echange.getResponse().getHeaders().getAccessControlAllowOrigin())
+                    .withFailMessage("""
+                            Une origine non autorisee a recu \
+                            Access-Control-Allow-Origin. Un echo inconditionnel de \
+                            l'en-tete Origin est une autorisation universelle.""")
+                    .isNull();
+        }
+
+        /**
+         * Sans configuration CORS, le filtre doit continuer de refuser.
+         *
+         * <p>Le champ est facultatif — les constructeurs existants sont
+         * conserves pour les tests — et un plafond qui leverait faute de
+         * configuration CORS laisserait passer la requete suivante.
+         */
+        @Test
+        @DisplayName("sans configuration CORS, le refus reste un refus")
+        void sansCorsLeRefusTient() {
+            compteur(99L);
+
+            var echange = appelDepuisUnNavigateur("/api/v1/auth-sdk/login", ORIGINE);
+
+            assertThat(echange.getResponse().getStatusCode())
+                    .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            assertThat(echange.getResponse().getHeaders().getAccessControlAllowOrigin()).isNull();
         }
     }
 

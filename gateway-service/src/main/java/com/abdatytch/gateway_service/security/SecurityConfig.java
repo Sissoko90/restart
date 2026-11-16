@@ -311,8 +311,21 @@ public class SecurityConfig {
                 // system.maintenance-mode et rien ne le lisait, donc une
                 // maintenance activee ne coupait rien.
                 .addFilterAfter(new MaintenanceWebFilter(sharedSecurityRedis), SecurityWebFiltersOrder.FIRST)
+                // `avecCors` : ce filtre est pose a SecurityWebFiltersOrder.FIRST,
+                // donc AVANT la chaine CORS. Quand il court-circuite, la reponse
+                // part sans Access-Control-Allow-Origin, le navigateur la bloque,
+                // et l'application voit une panne de reseau au lieu d'un 429.
+                //
+                // Mesure du 2026-11-16 : un 200 portait les en-tetes CORS, le 429
+                // non — alors que Access-Control-Expose-Headers liste deja
+                // Retry-After. Le message « reessayez dans 60 secondes » etait
+                // ecrit et traduit, et ne pouvait jamais s'afficher.
+                //
+                // La MEME source de configuration est passee, pour qu'il n'existe
+                // pas deux listes d'origines autorisees.
                 .addFilterAfter(new RedisRateLimitWebFilter(gatewayRedis, clientIpResolver)
-                        .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
+                        .avecEnregistreur(violationRecorder)
+                        .avecCors(corsConfigurationSource()), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new XssProtectionWebFilter(clientIpResolver)
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new BodyXssScannerWebFilter(clientIpResolver)
