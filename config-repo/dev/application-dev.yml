@@ -149,7 +149,51 @@ spring:
     consul:
       discovery:
         enabled: true
+
+        # L'ADRESSE ANNONCEE EST UN INSTANTANE PRIS AU DEMARRAGE.
+        #
+        # `prefer-ip-address: true` fait annoncer a chaque service l'adresse IP
+        # de la machine, LUE UNE SEULE FOIS au demarrage. Consul sonde ensuite
+        # cette adresse toutes les 10 secondes, pendant toute la vie du service.
+        #
+        # CONSEQUENCE OPERATOIRE : un changement de reseau — autre wifi, veille,
+        # VPN, bail DHCP renouvele — rend l'adresse annoncee fausse, et le
+        # service devient injoignable SANS S'ARRETER. Il faut le redemarrer.
+        #
+        # Constat mesure du 2026-11-16. Les onze services s'etaient enregistres
+        # avec 10.128.52.202 ; la machine portait desormais 192.168.9.9.
+        #
+        #   localhost:8082/actuator/health      -> 200 en 6 ms
+        #   10.128.52.202:8082/actuator/health  -> timeout a 30 s
+        #
+        # Les instances sont passees `critical`, `query-passing: true` ci-dessous
+        # les a — correctement — retirees de l'equilibreur, et la passerelle
+        # rendait « No servers available for service: auth-service ». Plus aucune
+        # connexion n'aboutissait, et le symptome visible etait un 503 qui ne
+        # nommait pas la cause.
+        #
+        # A noter : les 401 des chemins authentifies ne venaient PAS des
+        # services. La passerelle valide le jeton elle-meme et refuse avant de
+        # router — ces appels n'ont jamais atteint personne, ce qui donnait
+        # l'illusion que seul auth-service etait touche.
+        #
+        # DEUX CORRECTIONS ONT ETE ESSAYEES ET ECARTEES, car il n'existe pas de
+        # nom d'hote que les deux sondeurs resolvent de la meme facon :
+        #
+        #   - `hostname: localhost` — Consul tourne EN CONTENEUR, donc
+        #     `localhost` y designe son propre conteneur. Mesure depuis le
+        #     conteneur : `localhost:8082` injoignable.
+        #   - `hostname: host.docker.internal` — resolu dans le conteneur, mais
+        #     la PASSERELLE tourne sur l'hote et n'en sait rien. Mesure :
+        #     `DnsErrorCauseException: Query failed with NXDOMAIN`, et la
+        #     connexion rendait 500.
+        #
+        # L'adresse IP est donc la seule valeur que Consul (en conteneur) ET la
+        # passerelle (sur l'hote) atteignent tous les deux — les deux ont ete
+        # mesurees joignables sur 192.168.9.9:8082. `true` reste la bonne valeur ;
+        # ce qu'il faut retenir est la regle d'exploitation ci-dessus.
         prefer-ip-address: true
+
         health-check-interval: 10s
         health-check-path: /actuator/health
         instance-id: ${spring.application.name}:${random.value}

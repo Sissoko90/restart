@@ -10,6 +10,7 @@ import com.abdatytch.commons.security.PrivateNetworks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -27,7 +28,25 @@ import java.util.Set;
  * PRÉSERVE TOUTE LA LOGIQUE: validation signature HMAC, IP whitelist, paths exclus
  */
 @Component
-@Order(1)
+/*
+ * AVANT la chaine de Spring Security, qui vit a -100.
+ *
+ * `@Order(1)` etait un ordre POSITIF, donc execute APRES Spring Security : un
+ * appelant direct au port etait authentifie — signature du jeton verifiee,
+ * JWKS consulte — avant qu'on constate qu'il n'etait pas passe par la
+ * passerelle.
+ *
+ * Le refus avait bien lieu, ce n'etait donc pas un contournement. Mais la
+ * provenance doit garder tout ce qui lui fait confiance, et non l'inverse :
+ * tout filtre ajoute entre les deux aurait fait confiance a une requete de
+ * provenance non verifiee.
+ *
+ * Mesure du 2026-11-16 : un appel direct a `/users/me` sur le port 8083 rendait
+ * 401 — la chaine de securite parlait avant le filtre — la ou market-service,
+ * order-service et quatre autres rendaient 403. La javadoc du filtre de
+ * market-service nomme precisement `@Order(1)` comme l'erreur a ne pas faire.
+ */
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @RequiredArgsConstructor
 @Slf4j
 public class GatewayAccessFilter implements WebFilter {

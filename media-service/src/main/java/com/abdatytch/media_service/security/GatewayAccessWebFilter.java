@@ -9,6 +9,7 @@ import com.abdatytch.media_service.constants.SecurityConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -64,7 +65,25 @@ import reactor.core.publisher.Mono;
  * de signature invalide et non de chemin.
  */
 @Component
-@Order(1)
+/*
+ * AVANT la chaine de Spring Security, qui vit a -100.
+ *
+ * `@Order(1)` etait un ordre POSITIF, donc execute APRES Spring Security : un
+ * appelant direct au port etait authentifie avant qu'on constate qu'il n'etait
+ * pas passe par la passerelle. Le refus avait bien lieu — ce n'etait pas un
+ * contournement — mais la provenance doit garder tout ce qui lui fait
+ * confiance, et non l'inverse.
+ *
+ * Le cas est plus sensible ici qu'ailleurs : ce service sert des PIECES
+ * JUSTIFICATIVES, et son chemin `/internal/**` est exempte du controle de
+ * passerelle apres verification du reseau prive. Un ordre inverse fait passer
+ * cette exemption apres la validation du jeton.
+ *
+ * Mesure du 2026-11-16 : six services sur neuf utilisaient deja cette
+ * constante, et la javadoc du filtre de market-service nomme `@Order(1)` comme
+ * l'erreur a ne pas faire.
+ */
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 @RequiredArgsConstructor
 @Slf4j
 public class GatewayAccessWebFilter implements WebFilter {
