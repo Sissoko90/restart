@@ -254,10 +254,41 @@ public class RetourServiceImpl implements IRetourService {
                                         .thenReturn(rendre(rembourse, commande.getNumero())))));
     }
 
+    /**
+     * La file de travail : TOUS les dossiers ouverts, et non les seuls non
+     * tranches.
+     *
+     * <h3>Ce que cette methode rendait, et ce que cela coutait</h3>
+     *
+     * Elle filtrait sur {@code DEMANDE} seul. Or c'est la seule lecture de
+     * retours qu'un administrateur puisse appeler — {@code mesRetours} filtre
+     * sur l'acheteur, et l'inventaire des routes de ce service n'en montre
+     * aucune autre. Un retour accepte disparaissait donc de la console, et
+     * avec lui le seul moyen d'atteindre {@code marquerRecu} et
+     * {@code rembourser}, qui demandent son identifiant.
+     *
+     * <p>Autrement dit : <b>le stock d'un retour accepte n'etait jamais rendu
+     * a la boutique, et l'acheteur n'etait jamais rembourse</b>. Les deux
+     * endpoints existaient, repondaient, et n'avaient aucun appelant possible.
+     *
+     * <p>C'est le motif deja rencontre une vingtaine de fois dans ce depot :
+     * du travail qui existe, se voit, et ne fait rien. Il n'a pas ete mesure
+     * sur le service en marche — obtenir un jeton d'administrateur demande le
+     * second facteur de la personne — mais releve en listant les routes de
+     * lecture du service, ce qui suffit a etablir une absence.
+     *
+     * <h3>Le nom n'est plus « en attente d'arbitrage »</h3>
+     *
+     * Il decrivait le filtre, qui etait le defaut. Deux des trois etats rendus
+     * sont deja arbitres : ils attendent une reception, puis un remboursement.
+     * {@code FileDArbitrageFigee} continue de surveiller l'age des seuls
+     * {@code DEMANDE}, par {@code compterEnAttenteDArbitrage} — une file dont
+     * la tete ne bouge plus est bien le signal voulu, et melanger les etats
+     * l'aurait dilue.
+     */
     @Override
-    public Flux<RetourResponse> enAttenteDArbitrage() {
-        return retours.findAll()
-                .filter(retour -> retour.getStatut() == StatutRetour.DEMANDE)
+    public Flux<RetourResponse> dossiersOuverts() {
+        return retours.dossiersOuverts()
                 .concatMap(retour -> commandes.findById(retour.getCommandeId())
                         .map(commande -> rendre(retour, commande.getNumero()))
                         // Une commande introuvable pour un retour existant ne

@@ -408,6 +408,95 @@ class RetourServiceImplTest {
     }
 
     @Nested
+    @DisplayName("La file de travail de Sankadi")
+    class FileDeTravail {
+
+        /**
+         * LE DEFAUT QUE CE TEST FIXE.
+         *
+         * <p>La file ne rendait que les {@code DEMANDE}. Or c'est la seule
+         * lecture de retours qu'un administrateur puisse appeler, et les deux
+         * gestes suivants — {@code marquerRecu}, {@code rembourser} — exigent
+         * l'identifiant du dossier. Un retour accepte quittait donc la console
+         * pour toujours : le stock n'etait jamais rendu a la boutique, et
+         * l'acheteur jamais rembourse.
+         *
+         * <p>Ce test exerce la methode, il ne relit pas son code : il pose un
+         * {@code ACCEPTE} dans le depot et exige de le retrouver dans la file.
+         */
+        @Test
+        @DisplayName("un retour accepte reste dans la file, sinon il est perdu")
+        void leDossierAccepteResteJoignable() {
+            Retour accepte = retour(StatutRetour.ACCEPTE);
+
+            when(retours.dossiersOuverts())
+                    .thenReturn(reactor.core.publisher.Flux.just(accepte));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            StepVerifier.create(service.dossiersOuverts())
+                    .assertNext(rendu -> {
+                        assertThat(rendu.id())
+                                .withFailMessage("""
+                                        La file ne rend pas le dossier accepte.
+
+                                        C'est la SEULE lecture de retours \
+                                        qu'un administrateur puisse appeler. \
+                                        Sans elle, « recu » et « rembourse » \
+                                        n'ont aucun appelant possible : le \
+                                        stock reste perdu et l'acheteur n'est \
+                                        jamais rembourse.""")
+                                .isEqualTo(accepte.getId());
+                        assertThat(rendu.numeroDeCommande()).isEqualTo(commande.getNumero());
+                    })
+                    .verifyComplete();
+        }
+
+        /**
+         * Un dossier clos n'attend plus rien, et le laisser dans la file la
+         * ferait grossir indefiniment jusqu'a devenir illisible. C'est le
+         * depot qui ecarte les etats terminaux, par
+         * {@code statut IN ('DEMANDE', 'ACCEPTE', 'RECU')} : ce test verifie
+         * que le service ne rajoute pas de filtre par-dessus, et surtout qu'il
+         * n'en remet pas un sur {@code DEMANDE}.
+         */
+        @Test
+        @DisplayName("les trois etats ouverts traversent le service sans etre refiltres")
+        void lesTroisEtatsOuvertsTraversent() {
+            when(retours.dossiersOuverts()).thenReturn(reactor.core.publisher.Flux.just(
+                    retour(StatutRetour.DEMANDE),
+                    retour(StatutRetour.ACCEPTE),
+                    retour(StatutRetour.RECU)));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            StepVerifier.create(service.dossiersOuverts())
+                    .expectNextCount(3)
+                    .verifyComplete();
+        }
+
+        /**
+         * Une commande introuvable pour un retour existant est precisement le
+         * dossier qu'il faut regarder. Le faire disparaitre de la file le
+         * rendrait definitivement inatteignable.
+         */
+        @Test
+        @DisplayName("un retour dont la commande est introuvable reste dans la file")
+        void leDossierOrphelinResteDansLaFile() {
+            Retour orphelin = retour(StatutRetour.DEMANDE);
+
+            when(retours.dossiersOuverts())
+                    .thenReturn(reactor.core.publisher.Flux.just(orphelin));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.dossiersOuverts())
+                    .assertNext(rendu -> {
+                        assertThat(rendu.id()).isEqualTo(orphelin.getId());
+                        assertThat(rendu.numeroDeCommande()).isNull();
+                    })
+                    .verifyComplete();
+        }
+    }
+
+    @Nested
     @DisplayName("Ce que l'acheteur voit")
     class VueAcheteur {
 

@@ -31,10 +31,45 @@ public interface RetourRepository extends ReactiveCrudRepository<Retour, UUID> {
             """)
     Mono<Retour> ouvertDe(UUID commandeId);
 
-    /** Meme verrou optimiste que pour la commande. Voir CommandeRepository. */
-        /**
     /**
-     * {@code @Modifying} N'EST PAS DECORATIF.
+     * Les dossiers de retour OUVERTS, les plus anciens d'abord.
+     *
+     * <h3>Le defaut que cette requete ferme</h3>
+     *
+     * {@code enAttenteDArbitrage} ne rendait que les {@code DEMANDE}, et c'est
+     * la SEULE lecture de retours qu'un administrateur puisse appeler :
+     * {@code mesRetours} filtre sur l'acheteur, et il n'existe aucune autre
+     * route. Un retour accepte quittait donc la console pour toujours.
+     *
+     * <p>Consequence, relevee par l'inventaire des routes du 2026-11-16 :
+     * {@code POST /{id}/recu} et {@code POST /{id}/rembourse} n'etaient
+     * joignables que par quelqu'un qui connaissait deja l'UUID du retour,
+     * c'est-a-dire par personne. Le stock de tout retour accepte restait
+     * perdu pour la boutique, et aucun acheteur n'etait jamais rembourse.
+     *
+     * <p>Les trois etats ouverts sont ceux de {@link #ouvertDe} : la file de
+     * travail est exactement l'ensemble des dossiers qui attendent un geste.
+     * Les deux etats terminaux — {@code REFUSE} et {@code REMBOURSE} — n'y
+     * sont pas : un dossier clos n'attend rien.
+     *
+     * <h3>Et ce n'est plus un balayage de table</h3>
+     *
+     * La version precedente faisait {@code findAll()} puis filtrait en
+     * memoire. Elle chargeait donc l'historique entier des retours pour en
+     * afficher trois, et le cout croissait indefiniment sans que rien ne le
+     * signale.
+     */
+    @Query("""
+            SELECT * FROM retour
+             WHERE statut IN ('DEMANDE', 'ACCEPTE', 'RECU')
+             ORDER BY created_at
+            """)
+    Flux<Retour> dossiersOuverts();
+
+    /**
+     * Meme verrou optimiste que pour la commande. Voir CommandeRepository.
+     *
+     * <h3>{@code @Modifying} N'EST PAS DECORATIF.</h3>
      *
      * <p>Sans lui, Spring Data R2DBC traite cette requete comme une LECTURE :
      * elle est bien executee, mais aucun compte de lignes n'est emis et le

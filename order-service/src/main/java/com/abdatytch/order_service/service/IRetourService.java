@@ -63,5 +63,5 @@ public interface IRetourService {
     Mono<RetourResponse> rembourser(UUID retourId, String parQui);
 
     /** La file d'arbitrage de Sankadi : les demandes non tranchees. */
-    Flux<RetourResponse> enAttenteDArbitrage();
+    Flux<RetourResponse> dossiersOuverts();
 }

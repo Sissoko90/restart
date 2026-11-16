@@ -56,16 +56,25 @@ public class AdminRetourController {
     }
 
     /**
-     * La file d'arbitrage : les demandes non tranchees.
+     * La file de travail : les dossiers OUVERTS, quel que soit leur etat.
      *
-     * <p>C'est la file dont l'alerte {@code FileDArbitrageFigee} surveille
-     * l'age. Une file qui monte sans redescendre signifie que plus personne
-     * n'arbitre, et rien d'autre ne le signale : le service repond
-     * normalement, les acheteurs demandent, et leurs dossiers ne bougent pas.
+     * <h3>Pourquoi pas les seuls dossiers non tranches</h3>
+     *
+     * C'est la seule lecture de retours de ce service qu'un administrateur
+     * puisse appeler. Rendre les seuls {@code DEMANDE} faisait disparaitre un
+     * dossier des qu'il etait accepte, et avec lui le seul moyen d'atteindre
+     * les deux routes suivantes — qui exigent son identifiant. Le stock n'etait
+     * donc jamais rendu, et l'acheteur jamais rembourse.
+     *
+     * <p>L'alerte {@code FileDArbitrageFigee}, elle, surveille toujours l'age
+     * des seuls {@code DEMANDE}. Une file qui monte sans redescendre signifie
+     * que plus personne n'arbitre, et rien d'autre ne le signale : le service
+     * repond normalement, les acheteurs demandent, et leurs dossiers ne
+     * bougent pas.
      */
     @GetMapping
-    public Flux<RetourResponse> fileDArbitrage() {
-        return retours.enAttenteDArbitrage();
+    public Flux<RetourResponse> fileDeTravail() {
+        return retours.dossiersOuverts();
     }
 
     /** Sankadi accepte ou refuse. Un refus exige un motif. */
