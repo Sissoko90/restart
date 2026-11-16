@@ -95,32 +95,30 @@ public class ProduitServiceImpl implements IProduitService {
 
     @Override
     public Mono<PageResponse<ProduitResponse>> catalogue(PorteeDuCatalogue portee,
-                                                         UUID categorieId, String recherche,
+                                                         UUID categorieId, UUID vitrineId,
+                                                         String recherche,
                                                          int page, int taille) {
         int decalage = page * taille;
         String motif = motifDeRecherche(recherche);
 
-        Flux<Produit> trouves;
-        Mono<Long> total;
-
-        // Le COUNT porte EXACTEMENT les memes conditions que la liste, clause
-        // de visibilite ET terme de recherche compris.
+        // UNE requete, TROIS criteres, et un COUNT qui porte les memes.
         //
-        // Sans la clause, il compterait des articles que l'appelant n'a pas le
-        // droit de voir. Sans le terme — le defaut d'origine — une recherche
-        // ramenant deux articles annoncait le total du catalogue entier, et
-        // l'ecran affichait quarante-neuf pages vides.
-        if (motif == null) {
-            trouves = produits.catalogue(portee.administrateur(), portee.boutiqueId(),
-                    portee.professionnel(), portee.pays(), categorieId, taille, decalage);
-            total = produits.compterLeCatalogue(portee.administrateur(),
-                    portee.boutiqueId(), portee.professionnel(), portee.pays(), categorieId);
-        } else {
-            trouves = produits.rechercher(portee.administrateur(), portee.boutiqueId(),
-                    portee.professionnel(), portee.pays(), motif, taille, decalage);
-            total = produits.compterLaRecherche(portee.administrateur(),
-                    portee.boutiqueId(), portee.professionnel(), portee.pays(), motif);
-        }
+        // Il y avait deux branches ici — catalogue et recherche — et leurs
+        // criteres avaient diverge : la branche recherche ne passait pas
+        // categorieId. Choisir un rayon puis taper un mot rendait tout le
+        // catalogue, le rayon reste affiche a l'ecran comme s'il filtrait.
+        //
+        // Le meme defaut avait deja frappe le COUNT, qui ignorait le terme et
+        // annoncait quarante-neuf pages vides. Deux occurrences du meme motif
+        // dans la meme methode : le probleme n'etait pas l'oubli, c'etait la
+        // duplication. Les criteres se neutralisent maintenant par IS NULL,
+        // et il n'y a plus de combinaison a oublier.
+        Flux<Produit> trouves = produits.catalogue(portee.administrateur(), portee.boutiqueId(),
+                portee.professionnel(), portee.pays(), categorieId, vitrineId, motif,
+                taille, decalage);
+        Mono<Long> total = produits.compterLeCatalogue(portee.administrateur(),
+                portee.boutiqueId(), portee.professionnel(), portee.pays(), categorieId,
+                vitrineId, motif);
 
         // La duree est mesuree BOUT EN BOUT : lecture, enrichissement et appel
         // a media-service compris. Chronometrer la seule requete SQL

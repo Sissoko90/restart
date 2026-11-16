@@ -57,19 +57,38 @@ public class CatalogueController {
         this.pagination = pagination;
     }
 
+    /**
+     * Le catalogue, avec trois filtres cumulables.
+     *
+     * <h3>{@code boutique} ne donne acces a rien de plus</h3>
+     *
+     * Ce parametre vient d'un inconnu : il RESTREINT la page a une boutique,
+     * il ne contourne pas la portee. Demander la vitrine d'une boutique en
+     * attente, rejetee ou suspendue rend une page vide — le meme resultat que
+     * pour une boutique qui n'existe pas, et c'est voulu : distinguer les deux
+     * dirait a qui enumere des identifiants lesquels correspondent a un
+     * commercant reel.
+     *
+     * <p>C'est pourquoi il n'existe pas de chemin
+     * {@code /boutiques/{id}/produits} : un second chemin serait un second
+     * detenteur de la regle de visibilite, et ce depot a deja paye cinq fois
+     * cette erreur.
+     */
     @GetMapping
     @Operation(summary = "Lister le catalogue",
             description = "Un particulier ne voit que les articles publics de SON pays ; "
-                    + "un compte professionnel voit tous les pays et les prix de gros.")
+                    + "un compte professionnel voit tous les pays et les prix de gros. "
+                    + "Les filtres categorie, boutique et q sont cumulables.")
     public Mono<PageResponse<ProduitResponse>> lister(
             @RequestParam(required = false) UUID categorie,
+            @RequestParam(required = false) UUID boutique,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer taille) {
         int p = pagination.page(page);
         int t = pagination.taille(taille);
         return portees.courante()
-                .flatMap(portee -> produits.catalogue(portee, categorie, q, p, t));
+                .flatMap(portee -> produits.catalogue(portee, categorie, boutique, q, p, t));
     }
 
     @GetMapping("/{produitId}")

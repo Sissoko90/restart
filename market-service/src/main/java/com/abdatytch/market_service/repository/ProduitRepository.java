@@ -35,33 +35,25 @@ import java.util.UUID;
 public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID> {
 
     /**
-     * Le catalogue, page par page.
+     * Le catalogue, page par page, avec ses TROIS criteres optionnels.
      *
      * <p>{@code LIMIT}/{@code OFFSET} et non un curseur : l'ecran attend un
      * numero de page. Le cout de l'OFFSET profond est connu et accepte tant que
      * la recherche reste filtree par pays et categorie.
-     */
-    @Query("SELECT p.* FROM produit p JOIN boutique b ON b.id = p.boutique_id "
-            + "WHERE " + PorteeDuCatalogue.CLAUSE_SQL
-            + " AND (:categorieId IS NULL OR p.categorie_id = :categorieId) "
-            + "ORDER BY p.created_at DESC LIMIT :limite OFFSET :decalage")
-    Flux<Produit> catalogue(boolean administrateur, UUID boutiqueId, boolean professionnel,
-                            String pays, UUID categorieId, int limite, int decalage);
-
-    /** Le nombre total, pour que l'ecran sache combien de pages il reste. */
-    @Query("SELECT COUNT(*) FROM produit p JOIN boutique b ON b.id = p.boutique_id "
-            + "WHERE " + PorteeDuCatalogue.CLAUSE_SQL
-            + " AND (:categorieId IS NULL OR p.categorie_id = :categorieId)")
-    Mono<Long> compterLeCatalogue(boolean administrateur, UUID boutiqueId,
-                                  boolean professionnel, String pays, UUID categorieId);
-
-    /**
-     * Recherche plein texte simple sur le nom et la description.
      *
-     * <p>{@code ILIKE} et non un index textuel : le volume ne le justifie pas
-     * encore, et un index GIN sur deux colonnes se paie a chaque ecriture. Le
-     * jour ou cela ne suffira plus, c'est ici qu'il faudra regarder — pas dans
-     * la clause de visibilite, qui ne change pas.
+     * <h3>Pourquoi UNE requete et non une par combinaison</h3>
+     *
+     * Il y en avait deux — une pour le catalogue, une pour la recherche — et
+     * leurs criteres avaient DIVERGE : la variante « recherche » ne portait pas
+     * {@code categorieId}. Choisir un rayon puis taper un mot rendait donc tout
+     * le catalogue, le rayon reste affiche a l'ecran comme s'il filtrait. Le
+     * meme defaut avait deja frappe le COUNT, qui ignorait le terme et
+     * annoncait quarante-neuf pages vides.
+     *
+     * <p>C'est la forme exacte que la javadoc de {@link PorteeDuCatalogue}
+     * decrit : des conditions recopiees finissent par diverger. La reponse est
+     * la meme ici — un seul endroit, trois criteres neutralises par
+     * {@code :x IS NULL}, et un COUNT qui porte litteralement les memes lignes.
      *
      * <h3>{@code ESCAPE} est EXPLICITE</h3>
      *
@@ -70,34 +62,45 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
      * est une convention du moteur, et que {@code ProduitServiceImpl} echappe
      * de son cote en SUPPOSANT laquelle : enoncer l'hypothese la rend
      * verifiable, et {@code RechercheEchappeeTest} la verifie.
+     *
+     * <h3>{@code vitrineId} n'elargit JAMAIS la portee</h3>
+     *
+     * Il vient de la requete HTTP, donc d'un inconnu. Il est pose en
+     * INTERSECTION de la clause de visibilite, jamais en alternative : demander
+     * la vitrine d'une boutique suspendue rend une page vide, pas ses articles.
+     * Ne pas confondre avec {@code boutiqueId}, qui est la boutique DU
+     * DEMANDEUR, lue dans sa portee et non dans l'URL.
+     *
+     * @param vitrineId la boutique dont on veut la vitrine, ou {@code null}
      */
     @Query("SELECT p.* FROM produit p JOIN boutique b ON b.id = p.boutique_id "
             + "WHERE " + PorteeDuCatalogue.CLAUSE_SQL
-            + " AND (p.nom ILIKE :motif ESCAPE '\\' "
+            + " AND (:categorieId IS NULL OR p.categorie_id = :categorieId) "
+            + " AND (:vitrineId IS NULL OR p.boutique_id = :vitrineId) "
+            + " AND (:motif IS NULL OR p.nom ILIKE :motif ESCAPE '\\' "
             + "     OR p.description ILIKE :motif ESCAPE '\\') "
             + "ORDER BY p.created_at DESC LIMIT :limite OFFSET :decalage")
-    Flux<Produit> rechercher(boolean administrateur, UUID boutiqueId, boolean professionnel,
-                             String pays, String motif, int limite, int decalage);
+    Flux<Produit> catalogue(boolean administrateur, UUID boutiqueId, boolean professionnel,
+                            String pays, UUID categorieId, UUID vitrineId, String motif,
+                            int limite, int decalage);
 
     /**
-     * Le nombre de resultats de la RECHERCHE.
+     * Le nombre total, pour que l'ecran sache combien de pages il reste.
      *
-     * <h3>Le defaut que cette methode ferme</h3>
-     *
-     * {@code compterLeCatalogue} etait appele meme quand une recherche etait
-     * active : il ignore le terme, donc il rendait le total du catalogue
-     * ENTIER. Une recherche ramenant deux articles annoncait cinquante pages,
-     * et l'ecran en affichait quarante-neuf vides.
-     *
-     * <p>Le COUNT porte donc exactement les memes conditions que la liste —
-     * clause de visibilite comprise.
+     * <p>Les conditions sont RECOPIEES de {@link #catalogue} — c'est la seule
+     * duplication qui reste, et elle est inevitable : R2DBC ne compose pas deux
+     * {@code @Query}. Toute modification de l'une doit toucher l'autre, et
+     * {@code CriteresDuCatalogueTest} refuse qu'elles divergent.
      */
     @Query("SELECT COUNT(*) FROM produit p JOIN boutique b ON b.id = p.boutique_id "
             + "WHERE " + PorteeDuCatalogue.CLAUSE_SQL
-            + " AND (p.nom ILIKE :motif ESCAPE '\\' "
+            + " AND (:categorieId IS NULL OR p.categorie_id = :categorieId) "
+            + " AND (:vitrineId IS NULL OR p.boutique_id = :vitrineId) "
+            + " AND (:motif IS NULL OR p.nom ILIKE :motif ESCAPE '\\' "
             + "     OR p.description ILIKE :motif ESCAPE '\\')")
-    Mono<Long> compterLaRecherche(boolean administrateur, UUID boutiqueId,
-                                  boolean professionnel, String pays, String motif);
+    Mono<Long> compterLeCatalogue(boolean administrateur, UUID boutiqueId,
+                                  boolean professionnel, String pays, UUID categorieId,
+                                  UUID vitrineId, String motif);
 
     /**
      * Un produit par son identifiant, SI la portee le permet.

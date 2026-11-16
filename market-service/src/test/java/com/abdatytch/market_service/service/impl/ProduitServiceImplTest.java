@@ -428,12 +428,12 @@ class ProduitServiceImplTest {
         void catalogueChronometre() {
             var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
             when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
-                    any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
             when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
-                    anyString(), any())).thenReturn(Mono.just(0L));
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
 
             long avant = metriques.dureeDuCatalogue().count();
-            service.catalogue(portee, null, null, 0, 20).block();
+            service.catalogue(portee, null, null, null, 0, 20).block();
 
             assertThat(metriques.dureeDuCatalogue().count())
                     .withFailMessage("""
@@ -461,16 +461,70 @@ class ProduitServiceImplTest {
         void porteeTransmise() {
             var portee = new PorteeDuCatalogue("u-1", "ML", MA_BOUTIQUE, true, false);
             when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
-                    any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
             when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
-                    anyString(), any())).thenReturn(Mono.just(0L));
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
 
-            service.catalogue(portee, null, null, 2, 10).block();
+            service.catalogue(portee, null, null, null, 2, 10).block();
 
             verify(produits).catalogue(eq(false), eq(MA_BOUTIQUE), eq(true), eq("ML"),
-                    eq(null), eq(10), eq(20));
+                    eq(null), eq(null), eq(null), eq(10), eq(20));
             verify(produits).compterLeCatalogue(eq(false), eq(MA_BOUTIQUE), eq(true),
-                    eq("ML"), eq(null));
+                    eq("ML"), eq(null), eq(null), eq(null));
+        }
+
+        /**
+         * Le defaut que ce test ferme.
+         *
+         * <p>Il y avait deux branches : une requete « catalogue » qui portait
+         * la categorie, et une requete « recherche » qui ne la portait pas.
+         * Choisir un rayon puis taper un mot rendait TOUT le catalogue, le
+         * rayon reste affiche a l'ecran comme s'il filtrait — un 200 avec le
+         * mauvais ensemble, donc rien d'anormal a voir.
+         */
+        @Test
+        @DisplayName("un rayon et un mot-cle se CUMULENT")
+        void categorieEtRechercheSeCumulent() {
+            var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
+            UUID rayon = UUID.randomUUID();
+            when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+            when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
+
+            service.catalogue(portee, rayon, null, "bazin", 0, 20).block();
+
+            verify(produits).catalogue(eq(false), eq(null), eq(false), eq("ML"),
+                    eq(rayon), eq(null), eq("%bazin%"), eq(20), eq(0));
+            verify(produits).compterLeCatalogue(eq(false), eq(null), eq(false),
+                    eq("ML"), eq(rayon), eq(null), eq("%bazin%"));
+        }
+
+        /**
+         * La vitrine d'une boutique passe par le catalogue, pas par un chemin
+         * a elle.
+         *
+         * <p>Un chemin {@code /boutiques/{id}/produits} serait un second
+         * detenteur de la regle de visibilite. Le filtre arrive donc jusqu'au
+         * depot a cote des deux autres, et la clause de visibilite reste la
+         * seule a decider ce qui sort.
+         */
+        @Test
+        @DisplayName("le filtre de vitrine arrive jusqu'au depot")
+        void vitrineTransmise() {
+            var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
+            UUID vitrine = UUID.randomUUID();
+            when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+            when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
+
+            service.catalogue(portee, null, vitrine, null, 1, 12).block();
+
+            verify(produits).catalogue(eq(false), eq(null), eq(false), eq("ML"),
+                    eq(null), eq(vitrine), eq(null), eq(12), eq(12));
+            verify(produits).compterLeCatalogue(eq(false), eq(null), eq(false),
+                    eq("ML"), eq(null), eq(vitrine), eq(null));
         }
 
         @Test

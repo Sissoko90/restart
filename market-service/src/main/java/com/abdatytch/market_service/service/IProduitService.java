@@ -15,9 +15,23 @@ import java.util.UUID;
 /** Le catalogue, et la gestion des articles par leur vendeur. */
 public interface IProduitService {
 
-    /** Le catalogue, filtre par la portee du demandeur. */
+    /**
+     * Le catalogue, filtre par la portee du demandeur.
+     *
+     * <p>Les trois criteres sont independants et cumulables. {@code null}
+     * neutralise un critere ; il n'elargit jamais la portee, qui vient de
+     * {@code portee} seule.
+     *
+     * @param categorieId le rayon, ou {@code null} pour tous
+     * @param vitrineId   la boutique dont on veut la vitrine, ou {@code null}.
+     *                    Pose en INTERSECTION de la portee : demander la
+     *                    vitrine d'une boutique non approuvee rend une page
+     *                    vide, jamais ses articles
+     * @param recherche   le terme, ou {@code null}/vide pour tout
+     */
     Mono<PageResponse<ProduitResponse>> catalogue(PorteeDuCatalogue portee, UUID categorieId,
-                                                  String recherche, int page, int taille);
+                                                  UUID vitrineId, String recherche,
+                                                  int page, int taille);
 
     /** Une fiche, si la portee la permet. Sinon introuvable. */
     Mono<ProduitResponse> fiche(PorteeDuCatalogue portee, UUID produitId);
