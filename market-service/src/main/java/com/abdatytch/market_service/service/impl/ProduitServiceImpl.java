@@ -160,8 +160,34 @@ public class ProduitServiceImpl implements IProduitService {
                 .flatMap(boutique -> produits
                         .parBoutique(boutique.getId(), taille, page * taille)
                         .collectList()
-                        .flatMap(liste -> enrichir(liste, false))
-                        .map(liste -> PageResponse.de(liste, liste.size(), page, taille)));
+                        // `true` : LES DECLINAISONS SONT INCLUSES.
+                        //
+                        // C'etait `false`, comme pour le catalogue public — et
+                        // c'est juste la-bas : une page de vingt cartes n'en
+                        // montre aucune. Mais sur SA PROPRE vitrine, le
+                        // vendeur vient precisement verifier son stock par
+                        // declinaison.
+                        //
+                        // Mesure du 2026-11-16 : la liste rendait
+                        // `variantes: []` sur trois articles qui en ont, et
+                        // l'ecran vendeur affichait « aucune declinaison :
+                        // l'article n'est pas commandable » — une affirmation
+                        // fausse, qui envoie ajouter ce qui existe deja.
+                        //
+                        // Le cout est un N+1 borne par la taille de la page,
+                        // sur un chemin qu'un seul vendeur appelle pour sa
+                        // seule boutique. Rien a voir avec le catalogue, que
+                        // tout visiteur traverse.
+                        .flatMap(liste -> enrichir(liste, true))
+                        .flatMap(liste -> produits.compterParBoutique(boutique.getId())
+                                // LE VRAI TOTAL, et non `liste.size()`.
+                                //
+                                // Le total valait la taille de la page : un
+                                // vendeur de cent cinquante articles en voyait
+                                // cent, et l'ecran annoncait cent. Il CACHAIT
+                                // ce qui existe, et le vendeur ne cherche pas
+                                // ce qu'il croit absent.
+                                .map(total -> PageResponse.de(liste, total, page, taille))));
     }
 
     // ================================================================

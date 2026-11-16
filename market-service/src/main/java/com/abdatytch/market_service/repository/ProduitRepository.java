@@ -118,6 +118,28 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
             + "ORDER BY created_at DESC LIMIT :limite OFFSET :decalage")
     Flux<Produit> parBoutique(UUID boutiqueId, int limite, int decalage);
 
+    /**
+     * Le nombre d'articles d'une boutique.
+     *
+     * <h3>Le defaut que cette methode ferme</h3>
+     *
+     * {@code mesProduits} construisait sa page avec
+     * {@code PageResponse.de(liste, liste.size(), page, taille)} : le TOTAL
+     * valait la taille de la page. Un vendeur de cent cinquante articles en
+     * voyait cent, et l'ecran annoncait cent — donc « vous avez tout vu ».
+     *
+     * <p>C'est le meme defaut que le COUNT du catalogue, qui ignorait le terme
+     * de recherche et annoncait des pages vides. Celui-ci va dans l'autre
+     * sens : il CACHE ce qui existe, ce qui est pire — le vendeur ne cherche
+     * pas ce qu'il croit absent.
+     *
+     * <p>Pas de clause de visibilite ici, pour la meme raison que
+     * {@code parBoutique} : l'appelant a retrouve la boutique par le sujet du
+     * jeton, et un vendeur compte SES articles quel que soit leur etat.
+     */
+    @Query("SELECT COUNT(*) FROM produit WHERE boutique_id = :boutiqueId")
+    Mono<Long> compterParBoutique(UUID boutiqueId);
+
     /** La file de moderation, les plus anciens d'abord. */
     @Query("SELECT * FROM produit WHERE statut_moderation = 'EN_ATTENTE' "
             + "ORDER BY created_at LIMIT :limite OFFSET :decalage")
