@@ -1,6 +1,7 @@
 package com.abdatytch.order_service.service.impl;
 
 import com.abdatytch.order_service.client.ClientMarketStock;
+import com.abdatytch.order_service.dto.request.PassageEnCaisseRequest;
 import com.abdatytch.order_service.dto.response.CommandeResponse;
 import com.abdatytch.order_service.dto.response.LigneCommandeResponse;
 import com.abdatytch.order_service.entities.Commande;
@@ -107,7 +108,8 @@ public class CommandeServiceImpl implements ICommandeService {
     }
 
     @Override
-    public Mono<List<CommandeResponse>> passerCommande(PorteeDeLAcheteur portee) {
+    public Mono<List<CommandeResponse>> passerCommande(PorteeDeLAcheteur portee,
+                                                        PassageEnCaisseRequest livraison) {
         // Le pays d'abord, avant toute reservation : refuser ici ne coute rien,
         // refuser apres avoir reserve obligerait a compenser.
         if (!portee.paysConnu()) {
@@ -124,7 +126,7 @@ public class CommandeServiceImpl implements ICommandeService {
                         .flatMap(lignes -> lignes.isEmpty()
                                 ? Mono.error(new RefusExplique(HttpStatus.BAD_REQUEST,
                                         "Le panier est vide"))
-                                : reserverPuisEcrire(portee, panier, lignes)))
+                                : reserverPuisEcrire(portee, panier, lignes, livraison)))
                 // Le refus de stock est compte ici et non dans le client : le
                 // client sert aussi l'affichage du panier, ou un article epuise
                 // n'est pas un refus de caisse. C'est le CHEMIN qui donne son
@@ -143,7 +145,8 @@ public class CommandeServiceImpl implements ICommandeService {
     }
 
     private Mono<List<CommandeResponse>> reserverPuisEcrire(
-            PorteeDeLAcheteur portee, Panier panier, List<PanierLigne> lignes) {
+            PorteeDeLAcheteur portee, Panier panier, List<PanierLigne> lignes,
+            PassageEnCaisseRequest livraison) {
 
         ClientMarketStock.ReservationDeStock demande = new ClientMarketStock.ReservationDeStock(
                 portee.authUserId(),
@@ -153,7 +156,7 @@ public class CommandeServiceImpl implements ICommandeService {
                         .toList());
 
         return stock.reserver(demande)
-                .flatMap(reservees -> ecrireLesCommandes(portee, panier, reservees)
+                .flatMap(reservees -> ecrireLesCommandes(portee, panier, reservees, livraison)
                         // La COMPENSATION. Elle ne s'applique qu'a un echec
                         // POSTERIEUR a la reservation : une reservation refusee
                         // n'a rien pris, et rendre du stock jamais pris le
@@ -206,7 +209,8 @@ public class CommandeServiceImpl implements ICommandeService {
      */
     private Mono<List<CommandeResponse>> ecrireLesCommandes(
             PorteeDeLAcheteur portee, Panier panier,
-            List<ClientMarketStock.LigneReservee> reservees) {
+            List<ClientMarketStock.LigneReservee> reservees,
+            PassageEnCaisseRequest livraison) {
 
         Map<UUID, List<ClientMarketStock.LigneReservee>> parBoutique = reservees.stream()
                 .collect(Collectors.groupingBy(ClientMarketStock.LigneReservee::boutiqueId));
@@ -215,14 +219,16 @@ public class CommandeServiceImpl implements ICommandeService {
                 // concatMap : les commandes sont ecrites une a une. En
                 // parallele, deux insertions pourraient tirer le meme numero,
                 // et le second echouerait sur la contrainte d'unicite.
-                .concatMap(entree -> ecrireUneCommande(portee, entree.getKey(), entree.getValue()))
+                .concatMap(entree -> ecrireUneCommande(portee, entree.getKey(), entree.getValue(),
+                        livraison))
                 .collectList()
                 .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites));
     }
 
     private Mono<CommandeResponse> ecrireUneCommande(
             PorteeDeLAcheteur portee, UUID boutiqueId,
-            List<ClientMarketStock.LigneReservee> reservees) {
+            List<ClientMarketStock.LigneReservee> reservees,
+            PassageEnCaisseRequest livraison) {
 
         long montantArticles = reservees.stream()
                 .mapToLong(r -> r.prixUnitaire() * r.quantite())
@@ -248,6 +254,28 @@ public class CommandeServiceImpl implements ICommandeService {
         commande.setDevise(reservees.get(0).devise());
         commande.setAPayerJusquAu(
                 LocalDateTime.now().plusMinutes(delaiDePaiementMinutes));
+
+        // L'ADRESSE EST COPIEE, PAS REFERENCEE.
+        //
+        // Un panier de trois boutiques produit trois commandes, et les trois
+        // portent la MEME adresse : c'est un seul colis a trois expediteurs,
+        // du point de vue de l'acheteur. Les trois en gardent chacune sa
+        // copie, parce que chacune vit ensuite sa vie — expediee, livree,
+        // retournee — et qu'une jointure vers une adresse partagee les
+        // ferait toutes mentir le jour ou l'une est corrigee.
+        commande.setLivraisonDestinataire(livraison.destinataire().trim());
+        commande.setLivraisonTelephone(livraison.telephone().trim());
+        commande.setLivraisonAdresse(livraison.adresse().trim());
+        commande.setLivraisonVille(livraison.ville().trim());
+        commande.setLivraisonCodePostal(vide(livraison.codePostal()));
+        // Le pays de DESTINATION. A defaut, celui de l'acheteur : c'est le cas
+        // de loin le plus frequent, et le deviner autrement n'aurait aucun
+        // fondement.
+        commande.setLivraisonPays(livraison.pays() == null || livraison.pays().isBlank()
+                ? portee.pays()
+                : livraison.pays());
+        commande.setLivraisonInstructions(vide(livraison.instructions()));
+
         commande.preparerAvantEcriture();
 
         return commandes.save(commande)
@@ -509,6 +537,27 @@ public class CommandeServiceImpl implements ICommandeService {
                 commande.getDevise(), commande.getAPayerJusquAu(), commande.getPayeeLe(),
                 commande.getExpedieeLe(), commande.getLivreeLe(),
                 commande.getRetourPossibleJusquAu(), commande.getClotureeLe(),
-                commande.getMotifAnnulation(), commande.getCreatedAt(), lignes);
+                commande.getMotifAnnulation(), commande.getCreatedAt(),
+                commande.getLivraisonDestinataire(), commande.getLivraisonTelephone(),
+                commande.getLivraisonAdresse(), commande.getLivraisonVille(),
+                commande.getLivraisonCodePostal(), commande.getLivraisonPays(),
+                commande.getLivraisonInstructions(),
+                lignes);
+    }
+
+    /**
+     * Normalise un champ optionnel : une chaine vide devient {@code null}.
+     *
+     * <p>Un formulaire envoie {@code ""} pour un champ non rempli, jamais
+     * {@code null}. Sans cette normalisation, « pas de code postal » et
+     * « code postal vide » seraient deux valeurs differentes en base, et
+     * {@code codePostal != null} serait vrai sur une commande qui n'en a pas.
+     */
+    private static String vide(String valeur) {
+        if (valeur == null) {
+            return null;
+        }
+        String net = valeur.trim();
+        return net.isEmpty() ? null : net;
     }
 }

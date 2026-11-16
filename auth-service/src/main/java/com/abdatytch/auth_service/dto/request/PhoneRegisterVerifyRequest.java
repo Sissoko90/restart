@@ -1,7 +1,6 @@
 package com.abdatytch.auth_service.dto.request;
 
 import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.enums.UserRole;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -35,11 +34,18 @@ public class PhoneRegisterVerifyRequest {
              message = AppConstants.PASSWORD_PATTERN_MESSAGE)
     private String password;
     
-    /**
-     * Rôle souhaité par l'utilisateur lors de l'inscription
-     * Si null ou non fourni, ROLE_USER sera attribué par défaut
-     * Valeurs possibles: USER, DRIVER, MERCHANT, PHARMACY, RESTAURANT, SUPERMARKET, DISPATCHER
-     * Note: ADMIN ne peut être attribué que par un administrateur existant
+    /* LE CHAMP `desiredRole` A ETE RETIRE.
+     *
+     * Il laissait le demandeur choisir son role. Le serveur refusait ADMIN et
+     * SUPER_ADMIN, et acceptait tout le reste : MERCHANT, DRIVER, PHARMACY,
+     * RESTAURANT, SUPERMARKET et DISPATCHER etaient auto-attribuables par un
+     * inconnu, au corps de la requete d'inscription.
+     *
+     * Une inscription donne USER. Tout autre role se donne par une
+     * administration, ou se gagne par un dossier valide — et dans ce dernier
+     * cas ce n'est pas un role : etre professionnel, c'est avoir une boutique
+     * APPROUVEE, ce que market-service sait seul.
+     *
+     * Voir AuthServiceImpl.roleDUneInscription pour le raisonnement complet.
      */
-    private UserRole desiredRole;
 }

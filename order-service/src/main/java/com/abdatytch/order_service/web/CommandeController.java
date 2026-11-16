@@ -2,6 +2,7 @@ package com.abdatytch.order_service.web;
 
 import com.abdatytch.order_service.constants.CheminsDesCommandes;
 import com.abdatytch.order_service.dto.request.DemandeDeRetourRequest;
+import com.abdatytch.order_service.dto.request.PassageEnCaisseRequest;
 import com.abdatytch.order_service.dto.response.CommandeResponse;
 import com.abdatytch.order_service.dto.response.RetourResponse;
 import com.abdatytch.order_service.security.ResolveurDePortee;
@@ -55,10 +56,22 @@ public class CommandeController {
      * <p>Rend donc une LISTE, et non une commande. Un panier de trois boutiques
      * en produit trois, et masquer cela derriere un objet unique obligerait le
      * client a le redecouvrir au premier suivi de livraison.
+     *
+     * <h3>Le corps porte l'adresse de livraison, et il est OBLIGATOIRE</h3>
+     *
+     * Cet appel n'en prenait aucun. Une commande naissait donc sans adresse, et
+     * la boutique recevait les articles, les montants, et aucun endroit ou
+     * livrer. Rien n'echouait : 201 ici, et la machine a etats acceptait
+     * ensuite PREPAREE puis EXPEDIEE — un colis « expedie » vers nulle part.
+     *
+     * <p>L'adresse n'est pas optionnelle avec un repli sur le profil : un
+     * profil vide redonnerait une commande sans adresse, et un compte neuf qui
+     * commande tout de suite est justement le cas ou le profil est vide.
      */
     @PostMapping
-    public Mono<List<CommandeResponse>> passerCommande() {
-        return portees.courante().flatMap(commandes::passerCommande);
+    public Mono<List<CommandeResponse>> passerCommande(
+            @Valid @RequestBody PassageEnCaisseRequest livraison) {
+        return portees.courante().flatMap(portee -> commandes.passerCommande(portee, livraison));
     }
 
     /** Mes commandes, la plus recente d'abord. */

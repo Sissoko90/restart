@@ -796,12 +796,33 @@ public class AuthServiceImpl implements IAuthService {
                                     .countryCode(PhoneNumbers.prefixeIndicatif(
                                             request.getPhoneNumber()))
                                     .passwordHash(empreinte)
-                                    .role(determineUserRole(request.getDesiredRole()))
+                                    .role(roleDUneInscription(null))
                                     .isPhoneVerified(true)
                                     .build())
                             .flatMap(userRepository::save);
                 })
-                .flatMap(user -> logWithGeoLocation(user, EventType.REGISTER, ipAddress, userAgent)
+                // publishUserCreatedEvent EST OBLIGATOIRE ICI, ET IL MANQUAIT.
+                //
+                // Le chemin courriel le publiait, celui-ci non. Consequence
+                // mesuree : un compte cree par telephone — la voie principale
+                // au Mali — n'avait AUCUN profil chez user-service.
+                //
+                //     GET /users/me -> 404 « Utilisateur introuvable avec
+                //                      authUserId: 6bfd22da-… »
+                //
+                // Et ce n'est pas qu'un ecran vide. user-service est le
+                // detenteur du PAYS de la personne, que market-service lit
+                // pour sa portee de catalogue et qu'order-service lit pour
+                // creer une commande. Sans profil, l'inscription aboutissait,
+                // la session s'ouvrait, et plus rien de personnel ne
+                // fonctionnait ensuite.
+                //
+                // Rien n'echouait a l'inscription : elle rendait 200 avec un
+                // jeton valide. Le defaut n'apparaissait qu'au premier appel
+                // qui lit le profil, et ressemblait alors a une panne de
+                // user-service.
+                .flatMap(user -> publishUserCreatedEvent(user)
+                        .then(logWithGeoLocation(user, EventType.REGISTER, ipAddress, userAgent))
                         .then(Mono.fromRunnable(() -> {
                             authMetrics.recordRegistration("phone");
                             authMetrics.recordOtpVerification(true);
@@ -900,7 +921,7 @@ public class AuthServiceImpl implements IAuthService {
                             .phoneNumber(request.getPhoneNumber())
                             .countryCode(request.getCountryCode())
                             .passwordHash(null)
-                            .role(determineUserRole(request.getDesiredRole()))
+                            .role(roleDUneInscription(null))
                             .isEmailVerified(true)
                             .isPhoneVerified(false)
                             .build();
@@ -942,22 +963,44 @@ public class AuthServiceImpl implements IAuthService {
      * défaut classique d'une liste tenue à la main : elle est exacte le jour où
      * on l'écrit.
      *
-     * <p>La question posée est désormais « ce rôle est-il un rôle
-     * d'administration ? », à laquelle {@link UserRole} répond — un nouveau rôle
-     * d'administration sera donc couvert sans que ce code change.
+     * <p>La version suivante demandait « ce rôle est-il un rôle
+     * d'administration ? ». C'était mieux, et encore insuffisant :
+     * {@code estRoleDAdministration()} ne couvre que {@code ADMIN} et
+     * {@code SUPER_ADMIN}. {@code MERCHANT}, {@code DRIVER}, {@code DELIVERY},
+     * {@code PHARMACY}, {@code RESTAURANT}, {@code SUPERMARKET} et surtout
+     * {@code DISPATCHER} étaient donc AUTO-ATTRIBUABLES : il suffisait
+     * d'envoyer {@code "desiredRole":"DISPATCHER"} au corps de l'inscription.
+     *
+     * <p>Aucun service ne s'appuie sur ces rôles aujourd'hui — vérifié, et
+     * c'est pourquoi ce n'était pas une faille ouverte. Mais le premier
+     * {@code hasRole('DISPATCHER')} écrit quelque part l'aurait ouverte
+     * rétroactivement à tous les comptes déjà créés, et personne n'aurait fait
+     * le lien.
+     *
+     * <h2>La règle est donc inversée : liste BLANCHE</h2>
+     *
+     * Une inscription donne {@code USER}, et rien d'autre. Tout autre rôle se
+     * donne par une administration ({@code POST /admin/users/.../roles}) ou se
+     * gagne par un dossier validé — et dans ce dernier cas ce n'est même pas un
+     * rôle : être professionnel, c'est avoir une boutique APPROUVEE, ce que
+     * market-service sait seul.
+     *
+     * <p>Une liste blanche à une entrée ne peut pas se périmer : un rôle ajouté
+     * demain n'y entre pas tout seul. C'est exactement ce que les deux versions
+     * précédentes n'arrivaient pas à garantir.
+     *
+     * <p>{@code desiredRole} a été retiré des deux DTO d'inscription. Cette
+     * méthode reste, et journalise en WARN, pour le cas d'un appel direct à
+     * l'API qui porterait encore le champ.
      */
-    private UserRole determineUserRole(UserRole desiredRole) {
-        if (desiredRole == null) {
-            log.info("Aucun rôle spécifié, attribution du rôle USER par défaut");
+    private UserRole roleDUneInscription(UserRole roleDemande) {
+        if (roleDemande == null || roleDemande == UserRole.USER) {
             return UserRole.USER;
         }
-        if (desiredRole.estRoleDAdministration()) {
-            log.warn("Tentative d'auto-attribution du rôle {} refusée, attribution du rôle USER",
-                    desiredRole);
-            return UserRole.USER;
-        }
-        log.info("Attribution du rôle demandé: {}", desiredRole);
-        return desiredRole;
+        // Journalise en WARN meme si aucun client n'envoie plus ce champ : si
+        // la ligne apparait, quelqu'un appelle l'API directement.
+        log.warn("Role {} demande a l'inscription : ignore, attribution de USER", roleDemande);
+        return UserRole.USER;
     }
 
 }

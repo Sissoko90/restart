@@ -1,5 +1,6 @@
 package com.abdatytch.order_service.service.impl;
 
+import com.abdatytch.order_service.dto.request.PassageEnCaisseRequest;
 import com.abdatytch.order_service.client.ClientMarketStock;
 import com.abdatytch.order_service.entities.Commande;
 import com.abdatytch.order_service.entities.CommandeLigne;
@@ -55,6 +56,18 @@ class CommandeServiceImplTest {
     private static final String ACHETEUR = "acheteur-1";
     private static final PorteeDeLAcheteur PORTEE =
             new PorteeDeLAcheteur(ACHETEUR, "ML", null, false);
+    /**
+     * Une adresse de livraison valable, pour les tests qui ne portent pas sur
+     * elle.
+     *
+     * <p>Nommee et non reecrite a chaque appel : le passage en caisse l'exige
+     * maintenant, et sept tests qui la recopient divergeraient au premier
+     * champ ajoute.
+     */
+    private static final PassageEnCaisseRequest LIVRAISON = new PassageEnCaisseRequest(
+            "Aminata Traore", "+223 76 54 32 10", "ACI 2000, rue 347",
+            "Bamako", null, "ML", "En face de la mairie");
+
     private static final PorteeDeLAcheteur SANS_PAYS =
             new PorteeDeLAcheteur(ACHETEUR, null, null, false);
 
@@ -123,6 +136,31 @@ class CommandeServiceImplTest {
                 .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
     }
 
+    /**
+     * La meme chose, en gardant la DERNIERE commande ecrite sous la main.
+     *
+     * <p>Plusieurs tests ont besoin de relire ce qui est parti en base, et non
+     * seulement ce que le service rend : un champ peut etre pose sur la
+     * reponse et jamais sur l'entite — c'est exactement la forme du defaut que
+     * l'adresse de livraison vient de fermer.
+     */
+    private void laBaseAccepteLesEcrituresEnCapturant(
+            java.util.concurrent.atomic.AtomicReference<Commande> capture) {
+        when(commandes.save(any(Commande.class))).thenAnswer(appel -> {
+            Commande c = appel.getArgument(0);
+            if (c.getId() == null) {
+                c.setId(UUID.randomUUID());
+            }
+            capture.set(c);
+            return Mono.just(c);
+        });
+        when(lignesDeCommande.save(any(CommandeLigne.class)))
+                .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
+        when(machine.inscrireLaCreation(any(UUID.class), any())).thenReturn(Mono.empty());
+        when(paniers.save(any(Panier.class)))
+                .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
+    }
+
     @Nested
     @DisplayName("L'ordre des operations")
     class OrdreDesOperations {
@@ -135,7 +173,7 @@ class CommandeServiceImplTest {
         @Test
         @DisplayName("un pays inconnu refuse AVANT de reserver quoi que ce soit")
         void paysInconnuRefuseAvantDeReserver() {
-            StepVerifier.create(service.passerCommande(SANS_PAYS))
+            StepVerifier.create(service.passerCommande(SANS_PAYS, LIVRAISON))
                     .expectErrorSatisfies(erreur -> assertThat(erreur)
                             .isInstanceOf(OrderException.class))
                     .verify();
@@ -151,7 +189,7 @@ class CommandeServiceImplTest {
             when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
                     .thenReturn(Flux.empty());
 
-            StepVerifier.create(service.passerCommande(PORTEE))
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
                     .expectError(RefusExplique.class)
                     .verify();
 
@@ -163,11 +201,204 @@ class CommandeServiceImplTest {
         void sansPanierRefuse() {
             when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.empty());
 
-            StepVerifier.create(service.passerCommande(PORTEE))
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
                     .expectError(RefusExplique.class)
                     .verify();
 
             verify(stock, never()).reserver(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("L'adresse de livraison")
+    class AdresseDeLivraison {
+
+        /**
+         * LE DEFAUT QUE CES TESTS FERMENT.
+         *
+         * <p>Une commande naissait sans adresse. La boutique recevait, par
+         * {@code GET /orders/boutique/commandes}, l'identifiant de l'acheteur,
+         * les articles et les montants — et aucun endroit ou envoyer le colis.
+         *
+         * <p>Rien n'echouait : 201 a la caisse, et la machine a etats
+         * acceptait ensuite PREPAREE puis EXPEDIEE. Un colis « expedie » vers
+         * nulle part. La place de marche ne pouvait pas livrer, et aucun test
+         * ne pouvait le dire — parce qu'il n'y avait rien a verifier.
+         */
+        @Test
+        @DisplayName("l'adresse est COPIEE sur la commande ecrite")
+        void adresseCopiee() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+
+            var ecrite = new java.util.concurrent.atomic.AtomicReference<Commande>();
+            laBaseAccepteLesEcrituresEnCapturant(ecrite);
+
+            service.passerCommande(PORTEE, LIVRAISON).block();
+
+            Commande c = ecrite.get();
+            assertThat(c).isNotNull();
+            assertThat(c.getLivraisonDestinataire())
+                    .withFailMessage("""
+                            Le destinataire n'est pas arrive sur la commande. La \
+                            boutique ne saura pas a QUI remettre le colis.""")
+                    .isEqualTo("Aminata Traore");
+            assertThat(c.getLivraisonTelephone())
+                    .withFailMessage("""
+                            Le telephone n'est pas arrive. Au Mali le livreur appelle : \
+                            une adresse sans numero est une adresse qu'on ne trouve pas.""")
+                    .isEqualTo("+223 76 54 32 10");
+            assertThat(c.getLivraisonAdresse()).isEqualTo("ACI 2000, rue 347");
+            assertThat(c.getLivraisonVille()).isEqualTo("Bamako");
+            assertThat(c.getLivraisonInstructions())
+                    .withFailMessage("""
+                            Le repere n'est pas arrive. C'est souvent la SEULE chose \
+                            qui permet de trouver.""")
+                    .isEqualTo("En face de la mairie");
+        }
+
+        /**
+         * Un panier de trois boutiques produit trois commandes, et les TROIS
+         * portent la meme adresse.
+         *
+         * <p>Du point de vue de l'acheteur c'est un seul envoi ; du point de
+         * vue du systeme, trois expediteurs. Si une seule des trois portait
+         * l'adresse, deux boutiques sur trois ne pourraient pas livrer — et
+         * laquelle dependrait de l'ordre de parcours d'une {@code HashMap}.
+         */
+        @Test
+        @DisplayName("les commandes d'un meme panier portent TOUTES l'adresse")
+        void memeAdressePourChaqueBoutique() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier(), lignePanier(), lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1),
+                    reservee(UUID.randomUUID(), 20000L, 1),
+                    reservee(UUID.randomUUID(), 30000L, 1))));
+            laBaseAccepteLesEcritures();
+
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
+                    .assertNext(rendues -> {
+                        assertThat(rendues).hasSize(3);
+                        assertThat(rendues)
+                                .withFailMessage("""
+                                        Une des commandes du panier n'a pas l'adresse. \
+                                        La boutique concernee ne pourra pas livrer, et \
+                                        laquelle depend de l'ordre de parcours d'une \
+                                        HashMap.""")
+                                .allSatisfy(r -> {
+                                    assertThat(r.livraisonAdresse()).isEqualTo("ACI 2000, rue 347");
+                                    assertThat(r.livraisonVille()).isEqualTo("Bamako");
+                                    assertThat(r.livraisonTelephone()).isNotBlank();
+                                });
+                    })
+                    .verifyComplete();
+        }
+
+        /**
+         * Sans pays de destination, celui de l'ACHETEUR.
+         *
+         * <p>C'est le cas de loin le plus frequent, et le deviner autrement
+         * n'aurait aucun fondement. Laisser le champ nul ferait echouer
+         * l'insertion sur la contrainte NOT NULL — au dernier ecran du
+         * parcours, apres la reservation du stock.
+         */
+        @Test
+        @DisplayName("le pays de livraison retombe sur celui de l'acheteur")
+        void paysParDefaut() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+
+            var ecrite = new java.util.concurrent.atomic.AtomicReference<Commande>();
+            laBaseAccepteLesEcrituresEnCapturant(ecrite);
+
+            var sansPays = new PassageEnCaisseRequest(
+                    "Aminata Traore", "76543210", "ACI 2000", "Bamako", null, null, null);
+            service.passerCommande(PORTEE, sansPays).block();
+
+            assertThat(ecrite.get().getLivraisonPays())
+                    .withFailMessage("""
+                            Le pays de livraison est nul : l'insertion echouerait sur \
+                            la contrainte NOT NULL, au dernier ecran du parcours et \
+                            APRES la reservation du stock.""")
+                    .isEqualTo("ML");
+        }
+
+        /**
+         * Une destination differente du pays de l'acheteur est CONSERVEE.
+         *
+         * <p>{@code pays} et {@code livraisonPays} ne disent pas la meme
+         * chose : le premier determine la portee de catalogue et la fiscalite,
+         * le second ou va le colis. Ecraser l'un par l'autre donnerait soit la
+         * mauvaise portee, soit le mauvais colis.
+         */
+        @Test
+        @DisplayName("livrer a l'etranger ne change pas le pays de l'acheteur")
+        void destinationDistincteDuPaysDeLAcheteur() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+
+            var ecrite = new java.util.concurrent.atomic.AtomicReference<Commande>();
+            laBaseAccepteLesEcrituresEnCapturant(ecrite);
+
+            var versLeSenegal = new PassageEnCaisseRequest(
+                    "Fatou Diop", "+221 77 123 45 67", "Sacre-Coeur 3",
+                    "Dakar", "12000", "SN", null);
+            service.passerCommande(PORTEE, versLeSenegal).block();
+
+            Commande c = ecrite.get();
+            assertThat(c.getLivraisonPays()).isEqualTo("SN");
+            assertThat(c.getPays())
+                    .withFailMessage("""
+                            Le pays de l'ACHETEUR a ete ecrase par la destination. Sa \
+                            portee de catalogue et sa fiscalite en dependent.""")
+                    .isEqualTo("ML");
+        }
+
+        /**
+         * Un champ optionnel vide devient {@code null}.
+         *
+         * <p>Un formulaire envoie {@code ""} pour un champ non rempli, jamais
+         * {@code null}. Sans normalisation, « pas de code postal » et « code
+         * postal vide » seraient deux valeurs differentes en base, et
+         * {@code codePostal != null} serait vrai sur une commande qui n'en a
+         * pas — ce que tout affichage conditionnel lirait a l'envers.
+         */
+        @Test
+        @DisplayName("un champ optionnel vide devient null, pas une chaine vide")
+        void champVideNormalise() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+
+            var ecrite = new java.util.concurrent.atomic.AtomicReference<Commande>();
+            laBaseAccepteLesEcrituresEnCapturant(ecrite);
+
+            var avecDesVides = new PassageEnCaisseRequest(
+                    "  Aminata Traore  ", " 76543210 ", "  ACI 2000  ", " Bamako ",
+                    "   ", "ML", "  ");
+            service.passerCommande(PORTEE, avecDesVides).block();
+
+            Commande c = ecrite.get();
+            assertThat(c.getLivraisonCodePostal()).isNull();
+            assertThat(c.getLivraisonInstructions()).isNull();
+            // Et les champs obligatoires sont rognes : la contrainte SQL
+            // refuse une chaine faite d'espaces, et un nom precede de deux
+            // espaces s'imprime de travers sur une etiquette.
+            assertThat(c.getLivraisonDestinataire()).isEqualTo("Aminata Traore");
+            assertThat(c.getLivraisonVille()).isEqualTo("Bamako");
         }
     }
 
@@ -194,7 +425,7 @@ class CommandeServiceImplTest {
                     reservee(boutiqueB, 20000L, 1))));
             laBaseAccepteLesEcritures();
 
-            StepVerifier.create(service.passerCommande(PORTEE))
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
                     .assertNext(rendues -> assertThat(rendues)
                             .withFailMessage("""
                                     Un panier de deux boutiques n'a pas produit deux \
@@ -218,7 +449,7 @@ class CommandeServiceImplTest {
                     reservee(UUID.randomUUID(), 10000L, 1))));
             laBaseAccepteLesEcritures();
 
-            service.passerCommande(PORTEE).block();
+            service.passerCommande(PORTEE, LIVRAISON).block();
 
             assertThat(panier.getStatut()).isEqualTo(StatutPanier.CONVERTI);
             verify(lignesDePanier, never()).deleteByPanierId(any());
@@ -254,7 +485,7 @@ class CommandeServiceImplTest {
             when(paniers.save(any(Panier.class)))
                     .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
 
-            service.passerCommande(PORTEE).block();
+            service.passerCommande(PORTEE, LIVRAISON).block();
 
             Commande c = ecrite.get();
             assertThat(c.getMontantArticles()).isEqualTo(10000L);
@@ -337,7 +568,7 @@ class CommandeServiceImplTest {
                     .thenReturn(Mono.error(new IllegalStateException("base indisponible")));
             when(stock.rendre(any())).thenReturn(Mono.just(1));
 
-            StepVerifier.create(service.passerCommande(PORTEE))
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
                     .expectErrorSatisfies(erreur -> assertThat(erreur)
                             .withFailMessage("""
                                     L'erreur d'origine n'est pas propagee.
@@ -371,7 +602,7 @@ class CommandeServiceImplTest {
 
             double avant = compteur(OrderMetrics.COMPENSATIONS_ECHOUEES);
 
-            StepVerifier.create(service.passerCommande(PORTEE))
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
                     .expectErrorSatisfies(erreur -> assertThat(erreur)
                             .withFailMessage("L'echec de compensation a masque l'erreur "
                                     + "d'origine : l'appelant ne saurait pas pourquoi "
@@ -403,7 +634,7 @@ class CommandeServiceImplTest {
             when(stock.reserver(any()))
                     .thenReturn(Mono.error(OrderException.stockIndisponible()));
 
-            StepVerifier.create(service.passerCommande(PORTEE))
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
                     .expectError(OrderException.class)
                     .verify();
 

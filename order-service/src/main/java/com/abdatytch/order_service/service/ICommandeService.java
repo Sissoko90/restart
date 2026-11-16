@@ -1,5 +1,6 @@
 package com.abdatytch.order_service.service;
 
+import com.abdatytch.order_service.dto.request.PassageEnCaisseRequest;
 import com.abdatytch.order_service.dto.response.CommandeResponse;
 import com.abdatytch.order_service.enums.RoleDeTransition;
 import com.abdatytch.order_service.enums.StatutCommande;
@@ -27,7 +28,8 @@ public interface ICommandeService {
      *         article n'est plus disponible, 503 si le pays de l'acheteur n'a
      *         pas pu etre resolu, 400 si le panier est vide
      */
-    Mono<List<CommandeResponse>> passerCommande(PorteeDeLAcheteur portee);
+    Mono<List<CommandeResponse>> passerCommande(PorteeDeLAcheteur portee,
+                                                    PassageEnCaisseRequest livraison);
 
     /** Les commandes de l'acheteur, la plus recente d'abord. */
     Flux<CommandeResponse> mesCommandes(PorteeDeLAcheteur portee);

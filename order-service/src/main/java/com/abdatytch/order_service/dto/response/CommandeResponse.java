@@ -20,6 +20,21 @@ import java.util.UUID;
  * <p>C'est le service qui masque ces deux champs, pas le client. Compter sur le
  * client pour ne pas afficher un champ qu'on lui envoie n'est pas une
  * protection.
+ *
+ * <h2>L'adresse de livraison n'est PAS masquee</h2>
+ *
+ * Elle est rendue aux trois lecteurs possibles, et chacun en a besoin :
+ * l'acheteur verifie ou part son colis, la boutique l'expedie, Sankadi arbitre
+ * un litige de livraison.
+ *
+ * <p>Il n'y a pas de quatrieme lecteur : chaque chemin qui rend un
+ * {@code CommandeResponse} est deja borne a l'acheteur ({@code auth_user_id}),
+ * a la boutique ({@code boutique_id}) ou a {@code ROLE_ADMIN}. Une boutique ne
+ * voit donc jamais l'adresse d'une commande passee chez une autre.
+ *
+ * <p>C'est pourquoi le masquage n'ajouterait rien ici — contrairement a la
+ * commission, qui a un lecteur legitime de MOINS que les chemins qui la
+ * portent.
  */
 public record CommandeResponse(
         UUID id,
@@ -39,5 +54,22 @@ public record CommandeResponse(
         LocalDateTime clotureeLe,
         String motifAnnulation,
         LocalDateTime creeeLe,
+
+        /* ------------------------------------------------------------------
+           L'ADRESSE DE LIVRAISON, telle qu'elle etait AU MOMENT DE LA COMMANDE.
+
+           Ce n'est pas l'adresse courante du profil, et l'ecart est voulu : un
+           litige de livraison se tranche sur l'adresse du jour de la commande.
+           L'ecran ne doit donc jamais la remplacer par celle du profil.
+           ------------------------------------------------------------------ */
+        String livraisonDestinataire,
+        String livraisonTelephone,
+        String livraisonAdresse,
+        String livraisonVille,
+        String livraisonCodePostal,
+        /** La DESTINATION du colis, distincte de {@code pays} (celui de l'acheteur). */
+        String livraisonPays,
+        String livraisonInstructions,
+
         List<LigneCommandeResponse> lignes) {
 }

@@ -81,6 +81,62 @@ public class Commande extends BaseEntity {
     @Column("motif_annulation")
     private String motifAnnulation;
 
+    /* ----------------------------------------------------------------------
+       L'ADRESSE DE LIVRAISON — UN INSTANTANE
+
+       Copiee a la creation, exactement comme le nom et le prix de chaque
+       ligne. Le profil de l'acheteur changera ; cette commande doit continuer
+       de dire OU elle a ete livree. Un litige se tranche sur l'adresse du jour
+       de la commande, pas sur celle d'aujourd'hui.
+
+       Et on ne livre pas toujours chez soi : un cadeau, un bureau, un parent.
+       L'adresse de livraison n'est pas une propriete de la personne.
+       -------------------------------------------------------------------- */
+
+    @Column("livraison_destinataire")
+    private String livraisonDestinataire;
+
+    /**
+     * Obligatoire, et non optionnel : au Mali, le livreur APPELLE.
+     *
+     * <p>Une adresse sans numero, dans une ville sans plan d'adressage
+     * complet, est une adresse qu'on ne trouve pas.
+     */
+    @Column("livraison_telephone")
+    private String livraisonTelephone;
+
+    @Column("livraison_adresse")
+    private String livraisonAdresse;
+
+    @Column("livraison_ville")
+    private String livraisonVille;
+
+    /** Nul : tous les pays n'en ont pas, et l'exiger ferait inventer un chiffre. */
+    @Column("livraison_code_postal")
+    private String livraisonCodePostal;
+
+    /**
+     * La DESTINATION du colis. Distinct de {@link #pays}, qui est le pays de
+     * l'acheteur.
+     *
+     * <p>Un Malien qui fait livrer au Senegal a deux valeurs differentes.
+     * {@code pays} determine sa portee de catalogue et sa fiscalite ;
+     * celui-ci determine ou va le colis. Les confondre donnerait soit la
+     * mauvaise portee, soit le mauvais colis.
+     */
+    @Column("livraison_pays")
+    private String livraisonPays;
+
+    /**
+     * Le repere, libre : « en face de la mairie », « portail bleu apres la
+     * pharmacie ».
+     *
+     * <p>C'est souvent la SEULE chose qui permet de trouver, et aucune liste
+     * fermee ne peut la prevoir.
+     */
+    @Column("livraison_instructions")
+    private String livraisonInstructions;
+
     public String getNumero() {
         return numero;
     }
@@ -215,5 +271,61 @@ public class Commande extends BaseEntity {
 
     public void setMotifAnnulation(String motifAnnulation) {
         this.motifAnnulation = motifAnnulation;
+    }
+
+    public String getLivraisonDestinataire() {
+        return livraisonDestinataire;
+    }
+
+    public void setLivraisonDestinataire(String livraisonDestinataire) {
+        this.livraisonDestinataire = livraisonDestinataire;
+    }
+
+    public String getLivraisonTelephone() {
+        return livraisonTelephone;
+    }
+
+    public void setLivraisonTelephone(String livraisonTelephone) {
+        this.livraisonTelephone = livraisonTelephone;
+    }
+
+    public String getLivraisonAdresse() {
+        return livraisonAdresse;
+    }
+
+    public void setLivraisonAdresse(String livraisonAdresse) {
+        this.livraisonAdresse = livraisonAdresse;
+    }
+
+    public String getLivraisonVille() {
+        return livraisonVille;
+    }
+
+    public void setLivraisonVille(String livraisonVille) {
+        this.livraisonVille = livraisonVille;
+    }
+
+    public String getLivraisonCodePostal() {
+        return livraisonCodePostal;
+    }
+
+    public void setLivraisonCodePostal(String livraisonCodePostal) {
+        this.livraisonCodePostal = livraisonCodePostal;
+    }
+
+    public String getLivraisonPays() {
+        return livraisonPays;
+    }
+
+    public void setLivraisonPays(String livraisonPays) {
+        this.livraisonPays = livraisonPays;
+    }
+
+    public String getLivraisonInstructions() {
+        return livraisonInstructions;
+    }
+
+    public void setLivraisonInstructions(String livraisonInstructions) {
+        this.livraisonInstructions = livraisonInstructions;
     }
 }
