@@ -102,29 +102,44 @@ services:
     image: mongo:7.0
     container_name: mongodb
     ports:
-      - "27017:27017"
+      # LIE A 127.0.0.1, ET NON A TOUTES LES INTERFACES.
+      #
+      # `"27017:27017"` publie sur 0.0.0.0 : la base devenait joignable depuis
+      # tout le reseau local — ici un wifi. Les services de la plateforme
+      # tournent sur l'hote et passent par localhost ; aucun n'a besoin d'un
+      # acces depuis le reseau.
+      #
+      # Le port reste publie, et non supprime : les services ne sont PAS dans le
+      # reseau `microservices-network`, ils tournent sur l'hote. Sans publication
+      # ils ne joindraient pas la base du tout.
+      - "127.0.0.1:27017:27017"
     environment:
-      # AUCUN IDENTIFIANT ROOT, ET C'EST DELIBERE.
+      # L'AUTHENTIFICATION RESTE ACTIVE, ET LES DEUX COTES CONCORDENT.
       #
-      # J'avais ecrit ici « ces identifiants ne sont pas utilises pour se
-      # connecter, le conteneur ne passe pas --auth ». C'ETAIT FAUX : l'image
-      # officielle active l'authentification des que MONGO_INITDB_ROOT_* est
-      # pose, sans qu'on ait a passer --auth.
+      # Historique de ce bloc, qui explique sa forme actuelle :
       #
-      # Constat mesure du 2026-11-16 : media-service se connecte par
-      # MONGODB_URI, qui ne porte AUCUN identifiant. Son journal portait seize
-      # « Command createIndexes requires authentication » — donc ses collections
-      # n'avaient aucun index, et toute lecture reelle aurait echoue de meme.
+      # 1. il portait `admin` / `admin123` EN DUR, donc un secret suivi par Git ;
+      # 2. ces identifiants ne correspondaient PAS a MONGODB_URI, qui n'en
+      #    portait aucun. media-service echouait donc a l'authentification :
+      #    seize « Command createIndexes requires authentication » dans son
+      #    journal, aucun index cree, et toute lecture reelle vouee a l'echec.
+      #    Pendant ce temps sa sonde affichait `mongo: UP`, parce que
+      #    l'indicateur de Spring execute un `ping` que MongoDB autorise sans
+      #    authentification ;
+      # 3. j'ai d'abord RETIRE ces deux variables pour aligner le conteneur sur
+      #    l'URI. C'etait une regression : cela laissait MongoDB **sans
+      #    authentification** sur un port publie, et cette machine est sur un
+      #    reseau wifi.
       #
-      # Et sa sonde affichait `mongo: UP` pendant ce temps : l'indicateur de
-      # Spring execute un `ping`, que MongoDB autorise sans authentification. Un
-      # controle de sante qui passe sur une dependance inutilisable.
+      # La bonne reponse n'etait pas de baisser le controle mais de faire
+      # concorder les deux cotes : l'authentification reste active ICI, et
+      # MONGODB_URI porte les MEMES identifiants avec `authSource=admin`.
       #
-      # Les retirer est plus juste que de les parametrer : cela aligne le
-      # conteneur sur la facon dont l'application se connecte, et supprime un
-      # secret du depot au lieu de le deplacer. Le jour ou l'authentification
-      # sera voulue, il faudra AUSSI porter les identifiants dans MONGODB_URI —
-      # les deux vont ensemble, et c'est leur separation qui a produit ce defaut.
+      # A noter : MONGO_INITDB_ROOT_* n'agit qu'au PREMIER demarrage sur un
+      # volume vide. Sur un volume deja initialise, l'utilisateur doit etre cree
+      # a la main — ce qui a ete fait, sans perdre les donnees.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
       MONGO_INITDB_DATABASE: media_service_db
     volumes:
       - mongodb-data:/data/db
