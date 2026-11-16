@@ -52,7 +52,31 @@ public record UserCreationDTO(
     LocalDate dateOfBirth,
     String address,
     String bio,
-    String profilePicture
+    String profilePicture,
+
+    /**
+     * Le pays du profil, en ISO 3166-1 alpha-2.
+     *
+     * <p>Il est DÉTENU par ce service — la personne peut le changer par
+     * {@code PUT /users/me} — et il est <b>semé</b> à la création depuis
+     * l'indicatif du numéro de téléphone, que auth-service a vérifié par un
+     * code SMS.
+     *
+     * <h3>Le défaut que ce champ ferme</h3>
+     *
+     * {@code user_profiles.country} n'était jamais renseigné à la création.
+     * order-service le lit pour figer le pays sur une commande, et refuse de
+     * deviner : mesuré de bout en bout, {@code POST /orders/commandes} rendait
+     * {@code 503 « Votre pays n'a pas pu être déterminé »}. <b>Aucun compte
+     * neuf ne pouvait commander</b>, et rien ne le disait avant le dernier
+     * clic du parcours d'achat.
+     *
+     * <p>Noter qu'il ne double PAS {@code countryCode}, qui est l'indicatif
+     * téléphonique détenu par auth-service. Les deux ne disent pas la même
+     * chose : {@code +223} est une ligne, {@code ML} est un pays de
+     * résidence, et quelqu'un peut déménager sans changer de numéro.
+     */
+    String country
 ) {
 
     /**
@@ -65,9 +89,22 @@ public record UserCreationDTO(
      * des {@code String}.
      */
     public static UserCreationDTO pourAuthUserId(String authUserId) {
+        return pourAuthUserId(authUserId, null);
+    }
+
+    /**
+     * Création minimale, avec le pays déduit du numéro.
+     *
+     * <p>C'est la forme que le listener Kafka utilise : {@code UserCreatedEvent}
+     * porte le numéro de téléphone, et {@code PaysDuNumero} en tire le pays.
+     * Un indicatif inconnu rend {@code null}, et le pays reste à renseigner —
+     * ce qui est la vérité, plutôt qu'un défaut qui ferait des Sénégalais des
+     * Maliens en silence.
+     */
+    public static UserCreationDTO pourAuthUserId(String authUserId, String country) {
         return new UserCreationDTO(authUserId,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, country);
     }
 
     /** Vrai si l'appelant a fourni au moins un champ de profil déclaratif. */

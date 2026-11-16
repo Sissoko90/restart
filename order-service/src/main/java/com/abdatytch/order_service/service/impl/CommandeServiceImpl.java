@@ -283,7 +283,25 @@ public class CommandeServiceImpl implements ICommandeService {
                         .then(machine.inscrireLaCreation(ecrite.getId(), portee.authUserId()))
                         .then(Mono.fromCallable(() -> {
                             metriques.commandeCreee();
-                            return rendreDepuisLesReservees(ecrite, reservees, true);
+                            // `false` : LA COMMISSION EST MASQUEE A L'ACHETEUR.
+                            //
+                            // Ce `true` etait une FUITE. Le passage en caisse
+                            // est le chemin de l'acheteur, et tous les autres
+                            // chemins acheteur passent bien `false` :
+                            // mesCommandes, detail, annulation. Celui-ci, non.
+                            //
+                            // Mesure sur le service en marche : la reponse de
+                            // POST /orders/commandes portait
+                            // `commissionMontant: 750` sur une commande de
+                            // 15 000 F — soit le taux de Sankadi, 5 %, rendu
+                            // lisible a l'acheteur au moment precis ou il
+                            // commande.
+                            //
+                            // Ce que Sankadi prend sur une vente est une
+                            // affaire entre Sankadi et la boutique. La javadoc
+                            // de CommandeResponse le dit depuis le debut ; un
+                            // seul appel sur six l'ignorait.
+                            return rendreDepuisLesReservees(ecrite, reservees, false);
                         })));
     }
 

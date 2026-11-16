@@ -88,6 +88,10 @@ public class UserServiceReactiveImpl implements UserService {
                                 profil.setUserId(enregistre.getId());
                                 profil.setAddress(dto.address());
                                 profil.setBio(dto.bio());
+                                // LE PAYS EST SEME ICI. Il ne l'etait pas, et
+                                // order-service refusait toute commande d'un
+                                // compte neuf : 503 « pays non determine ».
+                                profil.setCountry(dto.country());
                                 return profileRepository.save(profil).thenReturn(enregistre);
                             })
                             .doOnNext(enregistre -> {

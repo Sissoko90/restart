@@ -461,19 +461,33 @@ class ChaineReelleTest {
         }
 
         /**
-         * Non signée et sans jeton : <b>401</b>, pas 403.
+         * Non signée et sans jeton : <b>403</b>, et c'est un CHANGEMENT.
          *
-         * <p>La différence avec setting et quotas est ici, et elle est réelle :
-         * leur filtre d'accès précède la chaîne Security et rend 403 ; celui-ci
-         * la suit, donc Security répond d'abord et rend 401. Rien n'est ouvert,
-         * mais le code diffère — et le jeton est décodé, donc la liste de
-         * révocation interrogée, sur une connexion directe hors passerelle.
+         * <p>Ce test attendait 401, et sa javadoc expliquait pourquoi :
+         * « leur filtre d'accès précède la chaîne Security et rend 403 ;
+         * celui-ci la suit, donc Security répond d'abord ». Elle nommait aussi
+         * le coût de cet ordre — « le jeton est décodé, donc la liste de
+         * révocation interrogée, sur une connexion directe hors passerelle ».
+         *
+         * <p>{@code GatewayAccessFilter} est passé de {@code @Order(1)} — un
+         * ordre POSITIF, donc après Spring Security — à
+         * {@code HIGHEST_PRECEDENCE + 10}. Le refus arrive désormais AVANT que
+         * le jeton soit décodé et que la liste de révocation soit interrogée :
+         * un appelant direct au port ne fait plus travailler le service.
+         *
+         * <p>user-service rend donc 403 comme market-service, order-service et
+         * quatre autres. Les sept services répondent enfin la même chose à la
+         * même question, ce qui est le vrai gain : un code de refus qui dépend
+         * du service interrogé n'apprend rien à qui le reçoit.
+         *
+         * <p>Ce test était resté rouge après ce changement. Il décrivait
+         * fidèlement un ordre de filtres qui n'existait plus.
          */
         @Test
-        @DisplayName("Non signee et sans jeton : 401, car Security repond avant")
+        @DisplayName("Non signee et sans jeton : 403, le filtre repond avant Security")
         void sansSignatureSansJeton() {
             appel(HttpMethod.GET, SURFACE_UTILISATEUR, null, false, null)
-                    .expectStatus().isUnauthorized();
+                    .expectStatus().isForbidden();
         }
 
         @Test
@@ -614,7 +628,10 @@ class ChaineReelleTest {
         @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/httptrace"})
         @DisplayName("Le reste d'actuator exige la signature")
         void actuatorNestPasOuvert(String chemin) {
-            appel(HttpMethod.GET, chemin, null, false, null).expectStatus().isUnauthorized();
+            /* 403 et non 401 : le filtre d'accès précède la chaîne Security
+               depuis que son ordre est passé en négatif. Voir
+               `sansSignatureSansJeton` pour le raisonnement complet. */
+            appel(HttpMethod.GET, chemin, null, false, null).expectStatus().isForbidden();
             appel(HttpMethod.GET, chemin, jeton(List.of("USER")), true, null)
                     .expectStatus().isForbidden();
         }

@@ -7,6 +7,7 @@ import com.abdatytch.user_service.event.UserCreatedEvent;
 import com.abdatytch.user_service.exception.ResourceNotFoundException;
 import com.abdatytch.user_service.metrics.UserMetrics;
 import com.abdatytch.user_service.service.UserProfileSyncService;
+import com.abdatytch.user_service.util.PaysDuNumero;
 import com.abdatytch.user_service.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -226,7 +227,18 @@ public class UserEventListener {
                 })
                 .onErrorResume(ResourceNotFoundException.class, absent ->
                         userService.createUser(UserCreationDTO.pourAuthUserId(
-                                        evenement.getAuthUserId()))
+                                        evenement.getAuthUserId(),
+                                        // LE PAYS, DEDUIT de l'indicatif du
+                                        // numero — que auth-service a verifie
+                                        // par un code SMS. La colonne
+                                        // `user_profiles.country` n'etait
+                                        // JAMAIS posee, et order-service la lit
+                                        // pour figer le pays d'une commande :
+                                        // POST /orders/commandes rendait 503
+                                        // « pays non determine » pour tout
+                                        // compte neuf, au dernier clic du
+                                        // parcours d'achat. Voir PaysDuNumero.
+                                        PaysDuNumero.deduire(evenement.getPhoneNumber())))
                                 .doOnSuccess(cree -> log.info(
                                         ListenerConstants.LOG_INFO_PROFILE_CREATED,
                                         evenement.getAuthUserId()))

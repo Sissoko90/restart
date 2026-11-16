@@ -507,7 +507,8 @@ class UserMapperTest {
                     LocalDate.of(1995, 3, 12),
                     "Rue 12, Badalabougou",
                     "Commercante a Bamako",
-                    "http://fournisseur/photo.jpg");
+                    "http://fournisseur/photo.jpg",
+                    "ML");
         }
     }
 }
