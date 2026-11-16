@@ -62,6 +62,54 @@ public class GatewayRoutesConfig {
             "x-client-ip");
 
     /**
+     * Les en-tetes de CONTEXTE NAVIGATEUR, qui ne traversent pas la passerelle.
+     *
+     * <h3>Le defaut mesure le 2026-11-16</h3>
+     *
+     * Une connexion depuis un navigateur rendait <b>403 avec un corps vide</b>,
+     * la ou le meme appel en ligne de commande rendait 401 et le code
+     * {@code AUTH_1001}. Experience controlee, trois appels espaces :
+     *
+     * <pre>
+     *   sans Origin -> 401
+     *   avec Origin -> 403
+     *   sans Origin -> 401   (controle)
+     * </pre>
+     *
+     * La cause : auth-service porte sa <b>propre</b> configuration CORS, et sa
+     * liste d'origines autorisees — heritee de {@code application-dev.yml} —
+     * valait {@code 3000, 8080, 4200}. La passerelle transmettait fidelement
+     * l'{@code Origin} du navigateur, le filtre CORS du service y voyait une
+     * origine inconnue, et refusait en 403 sans corps. La passerelle relayait
+     * ce corps vide en {@code "{}"}, donc <b>sans code d'erreur</b> : le client
+     * ne pouvait rien en dire de plus precis que « vous n'avez pas acces ».
+     *
+     * <h3>Pourquoi purger plutot qu'allonger les listes</h3>
+     *
+     * Un appel de la passerelle vers un service est un appel <b>de serveur a
+     * serveur</b> : il n'a pas d'origine. Appliquer une politique d'origine de
+     * navigateur a un tel appel est une erreur de categorie, et la rustine —
+     * ajouter chaque nouvelle origine dans la configuration des onze services —
+     * serait a refaire a chaque port de developpement et a chaque domaine.
+     *
+     * La passerelle est la seule porte, et c'est elle qui detient CORS : elle a
+     * deja repondu au prevol et pose les en-tetes de reponse avant d'arriver
+     * ici. Retirer ces en-tetes a la copie SORTANTE ne touche donc pas son
+     * propre traitement CORS — les purger a l'entree le casserait.
+     *
+     * <h3>Distinct de {@link #GATEWAY_OWNED_HEADERS}</h3>
+     *
+     * Cette liste-la signifie « seule la passerelle a le droit de les
+     * emettre » : ce sont des en-tetes d'identite qu'un client pourrait forger.
+     * Celle-ci signifie « sans signification de serveur a serveur ». Deux
+     * raisons differentes, deux listes.
+     */
+    private static final java.util.Set<String> EN_TETES_DE_CONTEXTE_NAVIGATEUR = java.util.Set.of(
+            "origin",
+            "access-control-request-method",
+            "access-control-request-headers");
+
+    /**
      * Delai maximal d'une proxification vers un service aval.
      *
      * <p>Plus long que les delais internes des services (5 s) : le Gateway
@@ -787,8 +835,15 @@ public class GatewayRoutesConfig {
                         // des claims validés et de l'IP résolue, jamais recopiés depuis
                         // le client.
                         request.headers().asHttpHeaders().forEach((key, value) -> {
+                            String cle = key.toLowerCase(java.util.Locale.ROOT);
                             if (!key.equalsIgnoreCase(HttpHeaders.HOST)
-                                    && !GATEWAY_OWNED_HEADERS.contains(key.toLowerCase(java.util.Locale.ROOT))) {
+                                    && !GATEWAY_OWNED_HEADERS.contains(cle)
+                                    // Voir EN_TETES_DE_CONTEXTE_NAVIGATEUR : un
+                                    // appel de serveur a serveur n'a pas
+                                    // d'origine, et la transmettre faisait
+                                    // refuser toute connexion venue d'un
+                                    // navigateur.
+                                    && !EN_TETES_DE_CONTEXTE_NAVIGATEUR.contains(cle)) {
                                 headers.addAll(key, value);
                             }
                         });
