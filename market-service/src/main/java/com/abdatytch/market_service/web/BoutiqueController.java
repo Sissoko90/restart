@@ -108,6 +108,17 @@ public class BoutiqueController {
         return boutiques.vitrine(boutiqueId);
     }
 
+    @GetMapping
+    @Operation(summary = "Les boutiques approuvees",
+            description = "La liste publique des commerces valides, paginee, sans leur "
+                    + "dossier administratif. Un visiteur ne voit que les boutiques "
+                    + "APPROUVEE — meme critere que la vitrine.")
+    public Mono<PageResponse<BoutiqueResponse>> lesBoutiques(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer taille) {
+        return boutiques.lesBoutiques(pagination.page(page), pagination.taille(taille));
+    }
+
     // --------------------------------------------------------------- articles
 
     @GetMapping("/moi/produits")

@@ -5,6 +5,7 @@ import com.abdatytch.market_service.client.ClientProfilUtilisateur;
 import com.abdatytch.market_service.dto.request.CreationBoutiqueRequest;
 import com.abdatytch.market_service.dto.request.PieceJustificativeRequest;
 import com.abdatytch.market_service.dto.response.BoutiqueResponse;
+import com.abdatytch.market_service.dto.response.PageResponse;
 import com.abdatytch.market_service.entities.Boutique;
 import com.abdatytch.market_service.entities.BoutiqueDocument;
 import com.abdatytch.market_service.enums.StatutBoutique;
@@ -233,6 +234,18 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                 // INTROUVABLE pour un visiteur, et non « interdite » : un 403
                 // confirmerait qu'elle existe.
                 .switchIfEmpty(Mono.error(MarketException.introuvable()));
+    }
+
+    @Override
+    public Mono<PageResponse<BoutiqueResponse>> lesBoutiques(int page, int taille) {
+        // La liste et son total portent le MEME critere (statut = APPROUVEE),
+        // sans quoi le total annoncerait des pages de boutiques invisibles.
+        return boutiques.approuvees(taille, page * taille)
+                .map(MarketMapper::versReponse)
+                .map(BoutiqueResponse::publique)
+                .collectList()
+                .zipWith(boutiques.compterApprouvees())
+                .map(t -> PageResponse.de(t.getT1(), t.getT2(), page, taille));
     }
 
     @Override

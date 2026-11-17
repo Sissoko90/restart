@@ -31,6 +31,21 @@ public interface BoutiqueRepository extends ReactiveCrudRepository<Boutique, UUI
     Flux<Boutique> aModerer(int limite, int decalage);
 
     /**
+     * La liste publique des boutiques approuvees, de la plus recente a la plus
+     * ancienne. Meme critere que {@link #parIdentifiantSiApprouvee(UUID)} : une
+     * boutique n'est visible d'un visiteur que si elle est APPROUVEE. On ne
+     * filtre que sur le statut de la BOUTIQUE, jamais sur la visibilite d'un
+     * produit — cette regle-la vit dans {@code PorteeDuCatalogue}.
+     */
+    @Query("SELECT * FROM boutique WHERE statut = 'APPROUVEE' "
+            + "ORDER BY created_at DESC LIMIT :limite OFFSET :decalage")
+    Flux<Boutique> approuvees(int limite, int decalage);
+
+    /** Le nombre de boutiques approuvees, pour paginer la liste publique. */
+    @Query("SELECT COUNT(*) FROM boutique WHERE statut = 'APPROUVEE'")
+    Mono<Long> compterApprouvees();
+
+    /**
      * Les boutiques declarant le meme RCCM.
      *
      * <p>Le RCCM n'est pas unique en base : la contrainte appartient a

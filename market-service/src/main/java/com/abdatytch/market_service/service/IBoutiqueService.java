@@ -3,6 +3,7 @@ package com.abdatytch.market_service.service;
 import com.abdatytch.market_service.dto.request.CreationBoutiqueRequest;
 import com.abdatytch.market_service.dto.request.PieceJustificativeRequest;
 import com.abdatytch.market_service.dto.response.BoutiqueResponse;
+import com.abdatytch.market_service.dto.response.PageResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -36,6 +37,13 @@ public interface IBoutiqueService {
 
     /** La vitrine d'une boutique approuvee, sans son dossier administratif. */
     Mono<BoutiqueResponse> vitrine(UUID boutiqueId);
+
+    /**
+     * La liste publique des boutiques approuvees, paginee et sans leur dossier
+     * administratif. Meme portee qu'une vitrine : un visiteur ne voit que les
+     * boutiques APPROUVEE.
+     */
+    Mono<PageResponse<BoutiqueResponse>> lesBoutiques(int page, int taille);
 
     /** La file de moderation. */
     Flux<BoutiqueResponse> aModerer(int page, int taille);
