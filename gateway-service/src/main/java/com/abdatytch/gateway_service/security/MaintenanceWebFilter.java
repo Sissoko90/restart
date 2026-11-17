@@ -103,9 +103,24 @@ public class MaintenanceWebFilter implements WebFilter {
             "/api/v1/admin",
             "/api/v1/auth-sdk/admin");
 
+    /**
+     * Correspondance ANCRÉE sur une frontière de segment.
+     *
+     * <p>Un simple {@code startsWith(prefixe)} ferait correspondre
+     * {@code /api/v1/admin-public} ou {@code /api/v1/administration} à
+     * {@code /api/v1/admin} — un chemin forgé contournerait alors le coupe-feu
+     * de maintenance. On exige donc le préfixe EXACT, ou suivi d'un {@code /}.
+     * {@code chemin} est déjà le chemin de décision décodé et normalisé que le
+     * routeur emploie (voir {@link CheminDeDecision}), donc {@code %2F} et les
+     * paramètres matriciels ne peuvent pas franchir cette frontière.
+     */
+    private static boolean sousPrefixe(String chemin, String prefixe) {
+        return chemin.equals(prefixe) || chemin.startsWith(prefixe + "/");
+    }
+
     private static boolean estSurfaceAdmin(String chemin) {
         for (String prefixe : SURFACES_ADMIN_EXEMPTES) {
-            if (chemin.startsWith(prefixe)) {
+            if (sousPrefixe(chemin, prefixe)) {
                 return true;
             }
         }
@@ -141,7 +156,7 @@ public class MaintenanceWebFilter implements WebFilter {
         // maintenance globale : la premiere pour ne pas transformer la coupure
         // en panne, les secondes pour que l'operateur puisse se connecter et
         // lever la coupure (voir SURFACES_ADMIN_EXEMPTES).
-        if (chemin.startsWith(PREFIXE_ACTUATOR) || estSurfaceAdmin(chemin)) {
+        if (sousPrefixe(chemin, PREFIXE_ACTUATOR) || estSurfaceAdmin(chemin)) {
             return chaine.filter(echange);
         }
 
