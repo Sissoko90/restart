@@ -76,6 +76,42 @@ public class MaintenanceWebFilter implements WebFilter {
      */
     private static final String PREFIXE_ACTUATOR = "/actuator";
 
+    /**
+     * Surfaces d'administration, qui passent MEME en maintenance globale.
+     *
+     * <p>Une maintenance s'adresse aux utilisateurs, pas a l'operateur. Sans
+     * cette exemption, une coupure globale ({@code *}) se refermerait sur
+     * l'administration elle-meme : le super-administrateur ne pourrait ni se
+     * connecter ni LEVER la coupure qu'il vient de poser — il se verrouillerait
+     * lui-meme, et seul un acces direct a security-service (hors passerelle) l'en
+     * sortirait.
+     *
+     * <p>Les exempter n'ouvre rien : ces chemins restent gardes par le role en
+     * aval ({@code hasRole("ADMIN")} / {@code SUPER_ADMIN}). Un non-admin y
+     * recoit toujours 401/403 ; seul un operateur deja autorise passe.
+     *
+     * <ul>
+     *   <li>{@code /api/v1/security-admin} — la gestion de la coupure elle-meme ;</li>
+     *   <li>{@code /api/v1/auth-admin} — comptes, roles, journaux ;</li>
+     *   <li>{@code /api/v1/admin} — interface-service : connexion admin, escalade, info ;</li>
+     *   <li>{@code /api/v1/auth-sdk/admin} — la connexion super-administrateur.</li>
+     * </ul>
+     */
+    private static final java.util.List<String> SURFACES_ADMIN_EXEMPTES = java.util.List.of(
+            "/api/v1/security-admin",
+            "/api/v1/auth-admin",
+            "/api/v1/admin",
+            "/api/v1/auth-sdk/admin");
+
+    private static boolean estSurfaceAdmin(String chemin) {
+        for (String prefixe : SURFACES_ADMIN_EXEMPTES) {
+            if (chemin.startsWith(prefixe)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private final ReactiveRedisTemplate<String, String> redis;
 
     public MaintenanceWebFilter(ReactiveRedisTemplate<String, String> redis) {
@@ -101,7 +137,11 @@ public class MaintenanceWebFilter implements WebFilter {
         // l'un a l'autre.
         String chemin = CheminDeDecision.de(echange);
 
-        if (chemin.startsWith(PREFIXE_ACTUATOR)) {
+        // Les sondes ET les surfaces d'administration passent meme en
+        // maintenance globale : la premiere pour ne pas transformer la coupure
+        // en panne, les secondes pour que l'operateur puisse se connecter et
+        // lever la coupure (voir SURFACES_ADMIN_EXEMPTES).
+        if (chemin.startsWith(PREFIXE_ACTUATOR) || estSurfaceAdmin(chemin)) {
             return chaine.filter(echange);
         }
 
