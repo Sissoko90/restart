@@ -242,6 +242,50 @@ public class AdminController {
      * devient ainsi à usage unique, adossé à un facteur que l'attaquant ne
      * possède pas.
      */
+    /**
+     * Débloque un compte ADMIN coincé « en attente de confirmation » (ou
+     * verrouillé) — <b>réservé SUPER_ADMIN</b>.
+     *
+     * <p>C'est l'escalade légitime du mécanisme de confirmation par courriel :
+     * normalement, seul celui qui a accès à la boîte de l'admin peut lever le
+     * blocage (en cliquant le lien de {@code /admin/confirm}). Un
+     * super-administrateur, plus fiable, peut le faire sans ce jeton. La porte
+     * reste étroite : {@code SecurityConfig} réserve {@code /admin/escalade/**}
+     * à {@code hasRole("SUPER_ADMIN")}, déclaré AVANT {@code /admin/**} — un
+     * simple ADMIN ne peut donc pas se débloquer lui-même, ce qui viderait la
+     * protection de son sens.
+     */
+    @PostMapping("/escalade/deblocage")
+    @Operation(summary = "Débloquer un admin (SUPER_ADMIN)",
+            description = "Lève « en attente de confirmation » et le verrouillage d'un compte ADMIN.")
+    public Mono<ResponseEntity<Map<String, String>>> debloquerAdmin(
+            @RequestBody Map<String, String> requete) {
+        String email = requete.get("email");
+        if (email == null || email.isBlank()) {
+            return Mono.just(ResponseEntity.badRequest()
+                    .body(Map.of("error", "email est requis")));
+        }
+        return userRepository.findByEmail(email)
+                .filter(user -> "ADMIN".equals(user.getRole()))
+                .flatMap(user -> {
+                    user.setAdminConfirmationPending(false);
+                    user.setAdminConfirmationToken(null);
+                    user.setAdminConfirmationExpiresAt(null);
+                    user.setAdminConfirmationIp(null);
+                    user.resetFailedLoginAttempts();
+                    user.resetPostConfirmationAttempts();
+                    user.setAccountLockedUntil(null);
+                    log.warn("Compte admin {} debloque par escalade super-admin", email);
+                    return userRepository.save(user).thenReturn(ResponseEntity.ok(Map.of(
+                            "message", "Compte administrateur debloque",
+                            "email", email)));
+                })
+                // Un compte inexistant et un compte non-admin donnent la meme
+                // reponse : distinguer les deux permettrait d'enumerer.
+                .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("error", "Aucun compte administrateur pour cette adresse"))));
+    }
+
     @PostMapping("/totp/enroll")
     @Operation(summary = "Enrôler le second facteur (une seule fois)",
                description = "Exige le mot de passe. Ne renvoie le secret que tant que "

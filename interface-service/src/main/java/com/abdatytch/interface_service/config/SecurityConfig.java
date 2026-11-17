@@ -184,6 +184,13 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.POST, "/admin/totp/enroll").permitAll()
                         .pathMatchers("/admin/confirm").permitAll()
 
+                        // L'escalade (debloquer un admin) est reservee au
+                        // SUPER_ADMIN, et declaree AVANT /admin/** : sinon la
+                        // regle hasRole("ADMIN") ci-dessous la capturerait et un
+                        // simple admin pourrait se debloquer lui-meme, ce qui
+                        // viderait la protection « en attente de confirmation ».
+                        .pathMatchers("/admin/escalade/**").hasRole("SUPER_ADMIN")
+
                         // Tout le RESTE de /admin/** est reserve a un ADMIN.
                         // Declare APRES les trois permitAll ci-dessus (login,
                         // enrolement TOTP, confirmation), evalues en premier, donc
