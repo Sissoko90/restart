@@ -8,6 +8,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.PropertySource;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import com.abdatytch.commons.totp.TotpService;
 import com.abdatytch.commons.totp.TotpServiceImpl;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -57,6 +59,32 @@ public class PlatformSecurityAutoConfiguration {
     @ConditionalOnMissingBean
     public HMACSignatureUtil hmacSignatureUtil() {
         return new HMACSignatureUtil();
+    }
+
+    /**
+     * La hierarchie des roles d'administration, partagee par TOUS les services.
+     *
+     * <p>{@code ROLE_SUPER_ADMIN} implique {@code ROLE_ADMIN} : un
+     * super-administrateur passe donc partout ou un administrateur passe, sans
+     * qu'on ait a reecrire {@code hasRole("ADMIN")} en
+     * {@code hasAnyRole("ADMIN","SUPER_ADMIN")} dans les 11 services. Spring
+     * Security 6.3+ applique automatiquement un bean {@link RoleHierarchy} aux
+     * regles {@code authorizeExchange().hasRole(...)}, servlet comme reactif.
+     *
+     * <p>C'etait le chainon manquant : le compte SUPER_ADMIN (auth-service)
+     * portait {@code ROLE_SUPER_ADMIN} seul, et chaque endpoint garde par
+     * {@code hasRole("ADMIN")} le refusait par 403 — la console super-admin
+     * voyait les rubriques admin mais chaque appel echouait.
+     *
+     * <p>{@code @ConditionalOnMissingBean} : un service qui a besoin d'une
+     * hierarchie differente la fournit, celle-ci ne s'impose pas.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public RoleHierarchy roleHierarchy() {
+        return RoleHierarchyImpl.withDefaultRolePrefix()
+                .role("SUPER_ADMIN").implies("ADMIN")
+                .build();
     }
 
     /**
