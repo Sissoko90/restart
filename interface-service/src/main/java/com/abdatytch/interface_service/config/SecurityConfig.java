@@ -184,6 +184,18 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.POST, "/admin/totp/enroll").permitAll()
                         .pathMatchers("/admin/confirm").permitAll()
 
+                        // Tout le RESTE de /admin/** est reserve a un ADMIN.
+                        // Declare APRES les trois permitAll ci-dessus (login,
+                        // enrolement TOTP, confirmation), evalues en premier, donc
+                        // ceux-la restent ouverts. Sans cette ligne, /admin/info
+                        // retombait sous anyExchange().authenticated() : n'importe
+                        // quel compte CLIENT connecte lisait l'email, le telephone,
+                        // l'etat du second facteur, la derniere connexion et le
+                        // verrouillage du compte admin. getAdminInfo ignore l'appelant,
+                        // donc la seule barriere est ici. Meme motif que
+                        // /actuator/** (hasRole ADMIN) et /dev/admin/keys/**.
+                        .pathMatchers("/admin/**").hasRole("ADMIN")
+
                         // Endpoints maintenance (protégés par MaintenanceJwtFilter avec token JWT + rôle MAINTENANCE)
                         .pathMatchers("/maintenance/**").permitAll()
 
