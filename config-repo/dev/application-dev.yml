@@ -54,8 +54,15 @@ netty:
     max-messages-per-read: 16
     auto-read: true
   # Configuration de compression
+  # DESACTIVEE : la reponse compressee d'un service, en transit par la passerelle,
+  # arrivait au navigateur avec un en-tete Content-Encoding sur un corps devenu
+  # indecodable (ERR_CONTENT_DECODING_FAILED) -> ecrans bloques en shimmer sur
+  # toute reponse non vide (Parametres, files de moderation, pieces). La
+  # compression client se fait, au besoin, a la frontiere (passerelle), pas entre
+  # la passerelle et les services. Le WebClient de la passerelle est aussi passe
+  # a .compress(false) (voir NettyConfig).
   compression:
-    enabled: ${NETTY_COMPRESSION:true}
+    enabled: false
     level: 6
     window-bits: 15
     mem-level: 8
@@ -499,7 +506,7 @@ logging:
 jwt:
   expiration: 86400000  # 24 heures en millisecondes
   issuer: interface-service
-  audience: restart-developers,quotas-service,setting-service,media-service,user-service,gateway-service
+  audience: restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service
   refresh-expiration: 604800000  # 7 jours (en millisecondes)
   # JWKS - Récupération des clés publiques depuis interface-service (développeurs)
   jwks:

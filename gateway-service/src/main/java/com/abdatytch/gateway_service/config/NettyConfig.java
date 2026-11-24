@@ -80,7 +80,15 @@ public class NettyConfig {
                 .addHandlerLast(new ReadTimeoutHandler(readTimeout, TimeUnit.SECONDS))
                 .addHandlerLast(new WriteTimeoutHandler(writeTimeout, TimeUnit.SECONDS))
             )
-            .compress(true)
+            // .compress(false) et NON true : avec true, le WebClient envoyait
+            // Accept-Encoding: gzip aux services, qui compressaient leur reponse ;
+            // l'en-tete Content-Encoding: gzip fuyait alors jusqu'au navigateur
+            // sur un corps que la passerelle avait deja decode -> le navigateur
+            // echouait a le decompresser (ERR_CONTENT_DECODING_FAILED), et les
+            // ecrans restaient en shimmer sur toute reponse non vide. Sans
+            // negociation gzip entre passerelle et services, le corps reste en
+            // clair de bout en bout.
+            .compress(false)
             .responseTimeout(Duration.ofSeconds(responseTimeout));
 
         return WebClient.builder()

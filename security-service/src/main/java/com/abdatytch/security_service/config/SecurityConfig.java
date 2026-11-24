@@ -87,12 +87,12 @@ public class SecurityConfig {
                         // `/api-docs/**`, alias springfox, n'a pas ete repris : la
                         // plateforme emploie springdoc, rien ne le sert.
                         .pathMatchers(CHEMINS_PUBLICS.motifsPermitAll()).permitAll()
-                        .pathMatchers("/actuator/**").hasRole("ADMIN")
+                        .pathMatchers("/actuator/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         // Le prefixe de CE service est /security-admin, pas
                         // /admin : voir SecurityConstants.ADMIN_BASE_PATH. Y
                         // mettre /admin ne protegerait rien, et la regle aurait
                         // l'air d'etre la.
-                        .pathMatchers("/security-admin/**").hasRole("ADMIN")
+                        .pathMatchers("/security-admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .anyExchange().authenticated()
                 )
                 .addFilterAt(jwtAuthenticationWebFilter, SecurityWebFiltersOrder.AUTHENTICATION)

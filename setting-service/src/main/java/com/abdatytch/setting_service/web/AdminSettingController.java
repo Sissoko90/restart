@@ -32,7 +32,7 @@ public class AdminSettingController {
     private final ISettingService settingService;
 
     @PutMapping("/system/{key}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Modifier un paramètre système",
             description = "La valeur est validée contre le type déclaré. Clé hors catalogue : 404.")
     public Mono<SettingResponse> updateSystemSetting(
@@ -44,7 +44,7 @@ public class AdminSettingController {
     }
 
     @DeleteMapping("/system/{key}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Réinitialiser un paramètre système",
             description = "Supprime la surcharge : le paramètre reprend sa valeur de configuration")
     public Mono<SettingResponse> resetSystemSetting(@PathVariable String key) {
@@ -52,7 +52,7 @@ public class AdminSettingController {
     }
 
     @DeleteMapping("/users/{userId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Supprimer toutes les préférences d'un utilisateur",
             description = "Utilisé lors de la suppression d'un compte")
     public Mono<ResponseEntity<Void>> deleteAllUserSettings(@PathVariable String userId) {

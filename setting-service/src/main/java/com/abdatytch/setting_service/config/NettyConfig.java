@@ -56,7 +56,14 @@ public class NettyConfig {
                     .option(ChannelOption.SO_KEEPALIVE, keepAlive)
                     .option(ChannelOption.SO_REUSEADDR, true)
                     .option(ChannelOption.ALLOCATOR, io.netty.buffer.PooledByteBufAllocator.DEFAULT)
-                    .compress(true);
+                    // .compress(false) et NON true : ce serveur est DERRIERE la
+                    // passerelle. Compresser ici produisait une reponse gzip qui,
+                    // proxifiee, arrivait indecodable au navigateur
+                    // (ERR_CONTENT_DECODING_FAILED / corps vide) -> ecrans en
+                    // shimmer. La compression cliente, au besoin, se fait a la
+                    // passerelle, pas ici. Ce .compress(true) ignorait d'ailleurs
+                    // la config netty.compression.enabled.
+                    .compress(false);
             }
         });
 

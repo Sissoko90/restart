@@ -22,8 +22,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -104,13 +106,15 @@ public class UserAdminReactiveController {
             @ApiResponse(responseCode = "401", description = "Non authentifié"),
             @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis")
     })
-    public ResponseEntity<Flux<UserDetailDTO>> getAllUsers(
+    public Flux<UserDetailDTO> getAllUsers(
             @Parameter(description = "Numéro de page, à partir de 0")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Taille de page")
             @RequestParam(defaultValue = "20") int size) {
         log.info(AdminConstants.LOG_GET_ALL_USERS, page, size);
-        return ResponseEntity.ok(userService.getAllUsers(size, page * size));
+        // WebFlux refuse un ResponseEntity brut comme type de retour (il exige un
+        // Publisher) : on rend le Flux directement. 200 par defaut.
+        return userService.getAllUsers(size, page * size);
     }
 
     @GetMapping("/search")
@@ -123,13 +127,13 @@ public class UserAdminReactiveController {
             @ApiResponse(responseCode = "401", description = "Non authentifié"),
             @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis")
     })
-    public ResponseEntity<Flux<UserDetailDTO>> searchUsers(
+    public Flux<UserDetailDTO> searchUsers(
             @Parameter(description = "Terme recherché", required = true)
             @RequestParam String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         log.info(AdminConstants.LOG_SEARCH_USERS, q);
-        return ResponseEntity.ok(userService.searchUsers(q, size, page * size));
+        return userService.searchUsers(q, size, page * size);
     }
 
     /**
@@ -147,7 +151,7 @@ public class UserAdminReactiveController {
             @ApiResponse(responseCode = "400", description = "Statut inconnu"),
             @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis")
     })
-    public ResponseEntity<Flux<UserDetailDTO>> getUsersByStatus(
+    public Flux<UserDetailDTO> getUsersByStatus(
             @PathVariable String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -157,11 +161,12 @@ public class UserAdminReactiveController {
         if (statut == null) {
             // `valueOf` levait une IllegalArgumentException, qui remontait en
             // 500 : une faute de frappe dans l'URL passait pour une panne du
-            // service.
+            // service. Un Flux en erreur 400 rend le bon code sans 500.
             log.warn(AdminConstants.ERROR_STATUT_INCONNU + "{}", status);
-            return ResponseEntity.badRequest().build();
+            return Flux.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    AdminConstants.ERROR_STATUT_INCONNU + status));
         }
-        return ResponseEntity.ok(userService.getUsersByStatus(statut, size, page * size));
+        return userService.getUsersByStatus(statut, size, page * size);
     }
 
     private static UserStatus statutOuNull(String valeur) {
@@ -193,7 +198,7 @@ public class UserAdminReactiveController {
             @ApiResponse(responseCode = "400", description = "Nature de décision inconnue"),
             @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis")
     })
-    public ResponseEntity<Flux<AuditLogDTO>> getAuditLogs(
+    public Flux<AuditLogDTO> getAuditLogs(
             @Parameter(description = "Restreint aux décisions de cet administrateur "
                     + "(son authUserId)")
             @RequestParam(required = false) String adminId,
@@ -205,8 +210,7 @@ public class UserAdminReactiveController {
         int decalage = page * size;
 
         if (adminId != null && !adminId.isBlank()) {
-            return ResponseEntity.ok(
-                    auditLogService.journalDunAdministrateur(adminId, size, decalage));
+            return auditLogService.journalDunAdministrateur(adminId, size, decalage);
         }
 
         ActionType nature = null;
@@ -214,10 +218,11 @@ public class UserAdminReactiveController {
             nature = natureOuNull(actionType);
             if (nature == null) {
                 log.warn(AdminConstants.ERROR_ACTION_INCONNUE + "{}", actionType);
-                return ResponseEntity.badRequest().build();
+                return Flux.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        AdminConstants.ERROR_ACTION_INCONNUE + actionType));
             }
         }
-        return ResponseEntity.ok(auditLogService.journalComplet(nature, size, decalage));
+        return auditLogService.journalComplet(nature, size, decalage);
     }
 
     private static ActionType natureOuNull(String valeur) {
@@ -236,13 +241,12 @@ public class UserAdminReactiveController {
             @ApiResponse(responseCode = "200", description = "Journal récupéré"),
             @ApiResponse(responseCode = "403", description = "Rôle ADMIN requis")
     })
-    public ResponseEntity<Flux<AuditLogDTO>> getAuditLogsOfUser(
+    public Flux<AuditLogDTO> getAuditLogsOfUser(
             @PathVariable UUID userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         log.info(AdminConstants.LOG_GET_AUDIT_LOGS_OF_USER, userId);
-        return ResponseEntity.ok(
-                auditLogService.journalDuCompte(userId, size, page * size));
+        return auditLogService.journalDuCompte(userId, size, page * size);
     }
 
     @GetMapping("/{userId}")

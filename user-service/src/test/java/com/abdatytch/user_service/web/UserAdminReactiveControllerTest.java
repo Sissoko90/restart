@@ -19,7 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -213,10 +213,9 @@ class UserAdminReactiveControllerTest {
         void paginationTraduite() {
             when(userService.getAllUsers(20, 40)).thenReturn(Flux.just(compte));
 
-            ResponseEntity<Flux<UserDetailDTO>> reponse = controller.getAllUsers(2, 20);
-
-            assertThat(reponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-            StepVerifier.create(reponse.getBody()).expectNext(compte).verifyComplete();
+            // Le controleur rend un Flux directement (WebFlux refuse un
+            // ResponseEntity brut comme type de retour) : 200 est implicite.
+            StepVerifier.create(controller.getAllUsers(2, 20)).expectNext(compte).verifyComplete();
             // Page 2 de 20 commence au 40e : c'est le service qui recoit
             // l'offset, et c'est lui qui le passe en SQL.
             verify(userService).getAllUsers(20, 40);
@@ -227,7 +226,7 @@ class UserAdminReactiveControllerTest {
         void rechercheTransmise() {
             when(userService.searchUsers("bamako", 20, 0)).thenReturn(Flux.just(compte));
 
-            StepVerifier.create(controller.searchUsers("bamako", 0, 20).getBody())
+            StepVerifier.create(controller.searchUsers("bamako", 0, 20))
                     .expectNext(compte)
                     .verifyComplete();
 
@@ -239,10 +238,11 @@ class UserAdminReactiveControllerTest {
         void statutInconnu() {
             // `UserStatus.valueOf` levait une IllegalArgumentException : une
             // faute de frappe dans l'URL passait pour une panne du service.
-            ResponseEntity<Flux<UserDetailDTO>> reponse =
-                    controller.getUsersByStatus("ACTIVF", 0, 20);
-
-            assertThat(reponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            // Un statut inconnu rend un Flux en erreur 400 (et non un 500).
+            StepVerifier.create(controller.getUsersByStatus("ACTIVF", 0, 20))
+                    .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                            .isEqualTo(HttpStatus.BAD_REQUEST))
+                    .verify();
             verifyNoInteractions(userService);
         }
 
@@ -252,10 +252,9 @@ class UserAdminReactiveControllerTest {
             when(userService.getUsersByStatus(UserStatus.BLOCKED, 20, 0))
                     .thenReturn(Flux.just(compte));
 
-            ResponseEntity<Flux<UserDetailDTO>> reponse =
-                    controller.getUsersByStatus("blocked", 0, 20);
-
-            assertThat(reponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+            StepVerifier.create(controller.getUsersByStatus("blocked", 0, 20))
+                    .expectNext(compte)
+                    .verifyComplete();
             verify(userService).getUsersByStatus(UserStatus.BLOCKED, 20, 0);
         }
 
@@ -333,11 +332,9 @@ class UserAdminReactiveControllerTest {
             when(auditLogService.journalDuCompte(compteId, 20, 0))
                     .thenReturn(Flux.just(entree));
 
-            ResponseEntity<Flux<AuditLogDTO>> reponse =
-                    controller.getAuditLogsOfUser(compteId, 0, 20);
-
-            assertThat(reponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-            StepVerifier.create(reponse.getBody()).expectNext(entree).verifyComplete();
+            StepVerifier.create(controller.getAuditLogsOfUser(compteId, 0, 20))
+                    .expectNext(entree)
+                    .verifyComplete();
             verify(auditLogService).journalDuCompte(compteId, 20, 0);
         }
 
@@ -347,7 +344,7 @@ class UserAdminReactiveControllerTest {
             when(auditLogService.journalDuCompte(compteId, 50, 100))
                     .thenReturn(Flux.just(entree));
 
-            controller.getAuditLogsOfUser(compteId, 2, 50).getBody().blockLast();
+            controller.getAuditLogsOfUser(compteId, 2, 50).blockLast();
 
             // Page 2 de 50 commence au 100e. La pagination est en SQL : la
             // version precedente du service chargeait TOUT l'historique puis
@@ -361,7 +358,7 @@ class UserAdminReactiveControllerTest {
             when(auditLogService.journalDunAdministrateur("admin-7", 20, 0))
                     .thenReturn(Flux.just(entree));
 
-            controller.getAuditLogs("admin-7", "DELETE", 0, 20).getBody().blockLast();
+            controller.getAuditLogs("admin-7", "DELETE", 0, 20).blockLast();
 
             verify(auditLogService).journalDunAdministrateur("admin-7", 20, 0);
             verify(auditLogService, never()).journalComplet(any(), org.mockito.ArgumentMatchers.anyInt(),
@@ -373,7 +370,7 @@ class UserAdminReactiveControllerTest {
         void journalComplet() {
             when(auditLogService.journalComplet(null, 20, 0)).thenReturn(Flux.just(entree));
 
-            controller.getAuditLogs(null, null, 0, 20).getBody().blockLast();
+            controller.getAuditLogs(null, null, 0, 20).blockLast();
 
             verify(auditLogService).journalComplet(null, 20, 0);
         }
@@ -381,10 +378,10 @@ class UserAdminReactiveControllerTest {
         @Test
         @DisplayName("une nature de décision inconnue rend 400, et non 500")
         void natureInconnue() {
-            ResponseEntity<Flux<AuditLogDTO>> reponse =
-                    controller.getAuditLogs(null, "SUPPRIMER", 0, 20);
-
-            assertThat(reponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            StepVerifier.create(controller.getAuditLogs(null, "SUPPRIMER", 0, 20))
+                    .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                            .isEqualTo(HttpStatus.BAD_REQUEST))
+                    .verify();
             verifyNoInteractions(auditLogService);
         }
 
@@ -394,7 +391,7 @@ class UserAdminReactiveControllerTest {
             when(auditLogService.journalComplet(ActionType.DELETE, 20, 0))
                     .thenReturn(Flux.just(entree));
 
-            controller.getAuditLogs(null, "delete", 0, 20).getBody().blockLast();
+            controller.getAuditLogs(null, "delete", 0, 20).blockLast();
 
             verify(auditLogService).journalComplet(ActionType.DELETE, 20, 0);
         }

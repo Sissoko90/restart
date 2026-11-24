@@ -84,8 +84,17 @@ public class SecurityConfig {
                         // `/api-docs/**`, alias springfox, n'a pas ete repris : la
                         // plateforme emploie springdoc, rien ne le sert.
                         .pathMatchers(CHEMINS_PUBLICS.motifsPermitAll()).permitAll()
-                        .pathMatchers("/actuator/**").hasRole("ADMIN")
-                        .pathMatchers("/admin/**").hasRole("ADMIN")
+                        // hasAnyRole("ADMIN","SUPER_ADMIN") et non hasRole("ADMIN") :
+                        // le bean RoleHierarchy de platform-commons (SUPER_ADMIN
+                        // implique ADMIN) N'EST PAS applique a
+                        // authorizeExchange().hasRole(...) en Spring Security 7
+                        // reactif, contrairement a ce qu'affirme le commentaire
+                        // de PlatformSecurityAutoConfiguration. Un SUPER_ADMIN ne
+                        // porte que ROLE_SUPER_ADMIN et serait refuse par 403 sur
+                        // l'ecriture d'un parametre, alors que le gateway, lui, le
+                        // laisse passer. Meme correctif que security-service.
+                        .pathMatchers("/actuator/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .pathMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         // Appels de service a service : le secret partage fait
                         // foi, pas un jeton d'utilisateur — un service qui lit
                         // un consentement n'agit pour personne en particulier.
