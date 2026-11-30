@@ -84,7 +84,8 @@ class VerrouillageEtSessionsTest {
     private IRefreshTokenService revocationQuiEnregistre() {
         return new IRefreshTokenService() {
             @Override
-            public Mono<RefreshToken> createRefreshToken(User user, String ip, String ua) {
+            public Mono<RefreshToken> createRefreshToken(User user, String ip, String ua,
+                                                         String accessJti) {
                 return Mono.empty();
             }
 

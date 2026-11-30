@@ -10,13 +10,17 @@ import com.abdatytch.auth_service.repository.RefreshTokenRepository;
 import com.abdatytch.auth_service.service.IRefreshTokenService;
 import com.abdatytch.commons.security.EmpreinteDeSecret;
 import com.abdatytch.commons.security.SecretMasking;
+import com.abdatytch.auth_service.config.ParametresDeSession;
+import com.abdatytch.auth_service.util.ReactiveRequestUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 
 /**
  * Gestion réactive des refresh tokens.
@@ -31,37 +35,141 @@ public class RefreshTokenServiceImpl implements IRefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
 
+    private final ParametresDeSession parametresDeSession;
+
     @Override
     @Transactional
-    public Mono<RefreshToken> createRefreshToken(User user, String ipAddress, String userAgent) {
+    public Mono<RefreshToken> createRefreshToken(User user, String ipAddress, String userAgent,
+                                                 String accessJti) {
         log.info(ServiceConstants.LOG_INFO_CREATING_REFRESH_TOKEN, user.getId());
 
-        // Le secret est tire ICI et n'est jamais ecrit : seule son empreinte
-        // part en base. C'est la seule occasion de le connaitre, et c'est
-        // pourquoi il voyage sur le champ transitoire valeurEnClair.
-        String secret = EmpreinteDeSecret.nouveauSecret();
+        // L'identifiant d'appareil voyage par le CONTEXTE Reactor (pose par le
+        // controleur depuis l'en-tete X-Device-Id) : ainsi aucune signature de la
+        // chaine de connexion n'a eu a changer pour le transporter jusqu'ici.
+        return Mono.deferContextual(contexte -> {
+            String deviceId = contexte
+                    .<String>getOrEmpty(ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID)
+                    .orElse(null);
 
-        RefreshToken refreshToken = RefreshToken.builder()
-                .userId(user.getId())
-                .empreinte(EmpreinteDeSecret.empreinte(secret))
-                .expiresAt(LocalDateTime.now().plusDays(AppConstants.REFRESH_TOKEN_VALIDITY_DAYS))
-                .ipAddress(ipAddress)
-                .userAgent(userAgent)
-                .build();
+            // Le secret est tire ICI et n'est jamais ecrit : seule son empreinte
+            // part en base. C'est la seule occasion de le connaitre, et c'est
+            // pourquoi il voyage sur le champ transitoire valeurEnClair.
+            String secret = EmpreinteDeSecret.nouveauSecret();
 
-        return refreshTokenRepository.save(refreshToken)
-                // Repose le secret APRES l'enregistrement. save() rend l'entite
-                // telle que la base la connait, donc sans le champ transitoire :
-                // le poser avant serait perdu, et l'appelant transmettrait un
-                // jeton vide au client.
-                .map(enregistre -> {
-                    enregistre.setValeurEnClair(secret);
-                    return enregistre;
+            RefreshToken refreshToken = RefreshToken.builder()
+                    .userId(user.getId())
+                    .empreinte(EmpreinteDeSecret.empreinte(secret))
+                    .expiresAt(LocalDateTime.now().plusDays(AppConstants.REFRESH_TOKEN_VALIDITY_DAYS))
+                    .ipAddress(ipAddress)
+                    .userAgent(userAgent)
+                    .deviceId(deviceId)
+                    .accessJti(accessJti)
+                    .build();
+
+            // 1) Une seule session par appareil : on revoque la precedente du
+            //    MEME appareil. 2) Puis on fait de la place sous le plafond en
+            //    evincant les plus anciennes. La nouvelle connexion ne doit
+            //    jamais echouer pour ces deux motifs.
+            return revoquerMemeAppareil(user.getId(), deviceId)
+                    .then(evincerLesPlusAnciennes(user.getId()))
+                    .then(refreshTokenRepository.save(refreshToken))
+                    // Repose le secret APRES l'enregistrement. save() rend
+                    // l'entite telle que la base la connait, donc sans le champ
+                    // transitoire : le poser avant serait perdu, et l'appelant
+                    // transmettrait un jeton vide au client.
+                    .map(enregistre -> {
+                        enregistre.setValeurEnClair(secret);
+                        return enregistre;
+                    });
+        });
+    }
+
+    /**
+     * Revoque les sessions ACTIVES du meme appareil pour ce compte, avant d'en
+     * creer une nouvelle : une connexion sur un appareil deja connecte remplace
+     * sa session au lieu d'en empiler une seconde.
+     *
+     * <p>Sans identifiant d'appareil (ancien client, OAuth2, biometrie), on ne
+     * deduplique pas — on n'a rien de fiable pour reconnaitre l'appareil.
+     */
+    private Mono<Void> revoquerMemeAppareil(String userId, String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            return Mono.empty();
+        }
+        return refreshTokenRepository.findByUserIdAndIsRevokedFalse(userId)
+                .filter(jeton -> deviceId.equals(jeton.getDeviceId()) && !jeton.isExpired())
+                .flatMap(this::revoquerSession)
+                .then();
+    }
+
+    /**
+     * Révoque les sessions LES PLUS ANCIENNES pour que, la nouvelle comprise, le
+     * compte reste sous son plafond ({@link ParametresDeSession#maxParCompte()}).
+     *
+     * <p>Fenêtre glissante, et c'est un choix : une connexion sur un nouvel
+     * appareil REUSSIT toujours, et c'est la session la plus ancienne qui cede —
+     * jamais un refus qui enfermerait dehors quelqu'un dont de vieilles sessions
+     * trainent. Un plafond {@code <= 0} desactive la regle.
+     *
+     * <p>On ne compte que les sessions VALIDES (ni revoquees — deja exclues par
+     * la requete — ni expirees) : une session expiree n'occupe pas une place.
+     */
+    private Mono<Void> evincerLesPlusAnciennes(String userId) {
+        int max = parametresDeSession.maxParCompte();
+        if (max <= 0) {
+            return Mono.empty();
+        }
+        return refreshTokenRepository.findByUserIdAndIsRevokedFalse(userId)
+                .filter(jeton -> !jeton.isExpired())
+                .collectSortedList(Comparator.comparing(
+                        RefreshToken::getCreatedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .flatMap(actives -> {
+                    // On laisse la place pour la nouvelle : au plus (max - 1)
+                    // anciennes survivent.
+                    int aEvincer = actives.size() - (max - 1);
+                    if (aEvincer <= 0) {
+                        return Mono.empty();
+                    }
+                    log.info("Plafond de sessions atteint pour {} : eviction de {} session(s) ancienne(s)",
+                            userId, aEvincer);
+                    return Flux.fromIterable(actives.subList(0, aEvincer))
+                            .flatMap(this::revoquerSession)
+                            .then();
                 });
     }
 
+    private Mono<RefreshToken> revoquerSession(RefreshToken jeton) {
+        jeton.setIsRevoked(true);
+        jeton.setRevokedAt(LocalDateTime.now());
+        return refreshTokenRepository.save(jeton);
+    }
+
     @Override
+    public Mono<Boolean> appareilDejaVu(String userId, String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            // Sans identifiant d'appareil, aucune comparaison fiable : on ne
+            // prétend pas découvrir un « nouvel appareil ».
+            return Mono.just(true);
+        }
+        // TOUT l'historique (revoquees comprises) : un appareil déjà vu dont la
+        // session a expiré ne doit pas redéclencher l'alerte « nouvel appareil ».
+        return refreshTokenRepository.findByUserId(userId)
+                .any(jeton -> deviceId.equals(jeton.getDeviceId()));
+    }
+
     @Transactional
+    @Override
+    public Mono<Void> majAccessJti(RefreshToken session, String accessJti) {
+        if (session == null || accessJti == null || accessJti.isBlank()) {
+            return Mono.empty();
+        }
+        session.setAccessJti(accessJti);
+        return refreshTokenRepository.save(session).then();
+    }
+
+    @Transactional
+    @Override
     public Mono<RefreshToken> validateAndGetRefreshToken(String token) {
         // Une EMPREINTE, jamais le jeton. Un jeton de rafraichissement dans les
         // journaux permet de renouveler une session indefiniment : c'est un

@@ -84,6 +84,39 @@ public class RedisRateLimitWebFilter implements WebFilter {
 
     private static final String KEY_PREFIX = "rate_limit:";
 
+    /**
+     * Actions de gestion AUTHENTIFIÉES qui ne VÉRIFIENT aucun secret et n'ENVOIENT
+     * aucun code. Un POST qui en relève ET porte un jeton {@code Bearer} obtient
+     * le plafond protégé au lieu du plafond anonyme : l'appelant tient déjà un
+     * jeton valide, et comme ces appels ne portent ni mot de passe ni code OTP/TOTP
+     * à deviner, les marteler n'ouvre aucune attaque par force brute.
+     *
+     * <h3>Ce qui N'EST PAS ici, et pourquoi — la règle qui prime</h3>
+     *
+     * Toute écriture qui VÉRIFIE un secret reste au plafond anonyme (5/min), même
+     * authentifiée : {@code password/change} (mot de passe courant),
+     * {@code totp/confirm} et le retrait TOTP (code TOTP), {@code backup-codes}
+     * (code), la DÉSACTIVATION d'un 2FA (mot de passe), et les {@code confirm-verify}
+     * / {@code change-verify} (code). Les élever laisserait un jeton d'accès VOLÉ
+     * brute-forcer le mot de passe ou un code — exactement ce que le plafond
+     * protège (voir {@code RedisRateLimitWebFilterTest#ecritureNonExemptee}). Les
+     * demandes d'envoi d'OTP ({@code confirm-request}, {@code auth-request})
+     * restent aussi à 5/min, contre le spam de SMS/e-mail.
+     *
+     * <h3>Fail-closed</h3>
+     *
+     * Tout ce qui n'est pas dans cette liste — surface anonyme, écriture
+     * vérifiant un secret, ou endpoint ajouté plus tard — reste à 5/min. Un oubli
+     * est donc toujours SÛR, jamais exposé.
+     */
+    private static final java.util.Set<String> GESTION_AUTHENTIFIEE = java.util.Set.of(
+            "/api/v1/auth-sdk/totp/enroll",
+            "/api/v1/auth-sdk/2fa/sms/enable",
+            "/api/v1/auth-sdk/2fa/email/enable",
+            "/api/v1/auth-sdk/sessions",
+            "/api/v1/auth-sdk/logout",
+            "/api/v1/auth-sdk/alerts/");
+
     private final ReactiveRedisTemplate<String, String> redisTemplate;
     private final ClientIpResolver clientIpResolver;
     private final LocalRateLimiter fallbackLimiter;
@@ -106,6 +139,13 @@ public class RedisRateLimitWebFilter implements WebFilter {
      * precedent.
      */
     private CorsConfigurationSource corsSource;
+
+    /**
+     * Les plafonds, réglables et rechargeables à chaud. Peut être {@code null} :
+     * les constructeurs des tests ne le posent pas, et on retombe alors sur les
+     * constantes ci-dessus — comportement identique à l'origine.
+     */
+    private ParametresDeDebit parametres;
 
     public RedisRateLimitWebFilter(ReactiveRedisTemplate<String, String> redisTemplate,
                                    ClientIpResolver clientIpResolver) {
@@ -132,11 +172,49 @@ public class RedisRateLimitWebFilter implements WebFilter {
         return this;
     }
 
+    /** Branche les plafonds réglables/rechargeables (voir {@link ParametresDeDebit}). */
+    public RedisRateLimitWebFilter avecParametres(ParametresDeDebit parametres) {
+        this.parametres = parametres;
+        return this;
+    }
+
+    private int limitePublique() {
+        return parametres != null ? parametres.publicAuth() : PUBLIC_AUTH_LIMIT;
+    }
+
+    private int limiteAdmin() {
+        return parametres != null ? parametres.admin() : ADMIN_LIMIT;
+    }
+
+    private int limiteProtegee() {
+        return parametres != null ? parametres.protege() : PROTECTED_LIMIT;
+    }
+
+    private Duration fenetre() {
+        return parametres != null ? parametres.fenetre() : WINDOW;
+    }
+
+    /** Un jeton d'accès est présent : l'appel se réclame d'une session ouverte. */
+    private static boolean porteJeton(ServerWebExchange exchange) {
+        String entete = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        return entete != null && entete.startsWith("Bearer ") && entete.length() > "Bearer ".length();
+    }
+
+    /** Le chemin relève-t-il d'une action de gestion authentifiée (allowlist) ? */
+    private static boolean estGestionAuthentifiee(String path) {
+        for (String prefixe : GESTION_AUTHENTIFIEE) {
+            if (path.startsWith(prefixe)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String clientIp = clientIpResolver.resolve(exchange);
         String path = exchange.getRequest().getPath().value();
-        int limit = determineLimit(path, exchange.getRequest().getMethod());
+        int limit = determineLimit(exchange, path);
 
         String redisKey = KEY_PREFIX + clientIp + ":" + normalizePath(path);
 
@@ -166,7 +244,7 @@ public class RedisRateLimitWebFilter implements WebFilter {
                 // definitivement limitee a cause d'un incident Redis d'une
                 // seconde.
                 .flatMap(count -> count == 1
-                        ? redisTemplate.expire(redisKey, WINDOW).thenReturn(count)
+                        ? redisTemplate.expire(redisKey, fenetre()).thenReturn(count)
                         : assurerExpiration(redisKey).thenReturn(count))
                 .flatMap(count -> {
                     if (count > limit) {
@@ -195,7 +273,7 @@ public class RedisRateLimitWebFilter implements WebFilter {
     private Mono<Boolean> assurerExpiration(String cle) {
         return redisTemplate.getExpire(cle)
                 .flatMap(duree -> duree == null || duree.isNegative() || duree.isZero()
-                        ? redisTemplate.expire(cle, WINDOW)
+                        ? redisTemplate.expire(cle, fenetre())
                         : Mono.just(true))
                 .defaultIfEmpty(true);
     }
@@ -211,7 +289,7 @@ public class RedisRateLimitWebFilter implements WebFilter {
         exchange.getResponse().getHeaders().add("X-Rate-Limit-Limit", String.valueOf(limit));
         exchange.getResponse().getHeaders().add("X-Rate-Limit-Remaining", "0");
         exchange.getResponse().getHeaders()
-                .add("Retry-After", String.valueOf(WINDOW.getSeconds()));
+                .add("Retry-After", String.valueOf(fenetre().getSeconds()));
         appliquerCors(exchange);
         return exchange.getResponse().setComplete();
     }
@@ -277,7 +355,8 @@ public class RedisRateLimitWebFilter implements WebFilter {
         entetes.add(HttpHeaders.VARY, HttpHeaders.ORIGIN);
     }
 
-    private int determineLimit(String path, HttpMethod methode) {
+    private int determineLimit(ServerWebExchange exchange, String path) {
+        HttpMethod methode = exchange.getRequest().getMethod();
         // Tout l'espace d'authentification anonyme est traité comme sensible :
         // énumérer les chemins un par un laissait sans protection les endpoints
         // ajoutés ensuite — inscription, OTP, réinitialisation de mot de passe.
@@ -327,12 +406,30 @@ public class RedisRateLimitWebFilter implements WebFilter {
             //
             // Les deux seuls GET anonymes ici — /oauth2/providers et le rappel
             // OAuth2 — ne portent aucun secret : les marteler n'apprend rien.
-            return estSansEffet(methode) ? PROTECTED_LIMIT : PUBLIC_AUTH_LIMIT;
+            if (estSansEffet(methode)) {
+                return limiteProtegee();
+            }
+            // POST/PUT/DELETE. Le plafond anonyme (5/min) vise le bourrage de
+            // mots de passe et de codes sur les surfaces SANS jeton : login,
+            // inscription, OTP, reset. Mais l'onglet Securite enchaine des
+            // actions de gestion AUTHENTIFIEES (enroler le TOTP, activer un 2FA,
+            // engendrer des codes, verifier un contact) qui, elles, portent un
+            // jeton valide — les marteler n'aide a deviner aucun identifiant, et
+            // les surfaces sensibles ont deja leur compteur d'essais par compte.
+            //
+            // On leur rend donc le plafond protege, mais SEULEMENT si le chemin
+            // est dans l'allowlist ET qu'un Bearer est present. Fail-closed :
+            // tout le reste — y compris une surface anonyme a qui on aurait
+            // ajoute un faux Bearer, ou un endpoint futur — reste a 5/min.
+            if (porteJeton(exchange) && estGestionAuthentifiee(path)) {
+                return limiteProtegee();
+            }
+            return limitePublique();
         }
         if (path.startsWith("/api/v1/admin/") || path.startsWith("/actuator/")) {
-            return ADMIN_LIMIT;
+            return limiteAdmin();
         }
-        return PROTECTED_LIMIT;
+        return limiteProtegee();
     }
 
     /**

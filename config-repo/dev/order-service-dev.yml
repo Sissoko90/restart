@@ -1,9 +1,9 @@
 # ==========================================================
 # order-service — panier, commandes et retours
 # ==========================================================
-# SANKADI EST L'INTERMEDIAIRE. L'acheteur commande aupres de Sankadi, et c'est
-# Sankadi qui arbitre les retours : une boutique ne peut pas refuser un retour
-# que Sankadi a accepte.
+# RESTART EST L'INTERMEDIAIRE. L'acheteur commande aupres de Restart, et c'est
+# Restart qui arbitre les retours : une boutique ne peut pas refuser un retour
+# que Restart a accepte.
 #
 # Ce service ne connait pas le catalogue : market-service detient les produits,
 # les prix et le STOCK, que ce module reserve par un appel interne sans le
@@ -135,7 +135,7 @@ order:
     fenetre-jours: ${ORDER_RETOUR_FENETRE_JOURS:7}
 
   commission:
-    # La part de Sankadi, en pourcentage du montant des articles.
+    # La part de Restart, en pourcentage du montant des articles.
     #
     # Le taux est FIGE SUR CHAQUE COMMANDE a sa creation. Le changer ici
     # n'affecte que les commandes suivantes : une commande passee sous

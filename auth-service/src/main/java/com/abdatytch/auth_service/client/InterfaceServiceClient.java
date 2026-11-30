@@ -202,6 +202,32 @@ public class InterfaceServiceClient {
     }
 
     /**
+     * Révoque un jeton d'accès par son {@code jti}, dans le magasin de liste
+     * noire que LA PASSERELLE consulte à chaque requête (possédé par
+     * interface-service). Utilisé à la fermeture d'une session pour expulser
+     * l'appareil <b>immédiatement</b>, sans attendre la péremption du jeton.
+     *
+     * @param tokenId le {@code jti} du jeton d'accès de la session fermée
+     * @param expirationMs durée de vie de l'entrée de liste noire (doit dépasser
+     *        la vie restante du jeton ; le {@code jti} étant unique, trop long
+     *        est sans effet de bord)
+     */
+    public Mono<Void> revokeToken(String tokenId, long expirationMs) {
+        return borner(generateServiceToken()
+                .flatMap(serviceToken ->
+                    webClient.post()
+                            .uri(interfaceServiceUrl + "/internal/jwt/revoke")
+                            .header("X-Service-Token", serviceToken)
+                            .header("X-Internal-Secret", internalSecret)
+                            .bodyValue(Map.of("tokenId", tokenId, "expirationMs", expirationMs))
+                            .retrieve()
+                            .bodyToMono(Void.class)
+                ), "revocation de jeton")
+                .doOnError(e -> log.error("Echec de la revocation via interface-service : {}",
+                        e.getClass().getSimpleName()));
+    }
+
+    /**
 
      * Vérifie un token via interface-service
      */

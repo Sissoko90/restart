@@ -266,6 +266,116 @@ public class ConfirmationDeContactServiceImpl implements IConfirmationDeContactS
                         .thenReturn(enregistre));
     }
 
+    // ==================================================================
+    // Changement d'adresse electronique (jumeau du numero)
+    // ==================================================================
+
+    @Override
+    @Transactional
+    public Mono<VerificationResponse> demanderChangementDEmail(
+            String userId, String nouvelEmail, String motDePasseActuel) {
+        log.info(AppConstants.LOG_INFO_CHANGEMENT_EMAIL_DEMANDE, userId);
+
+        return compte(userId)
+                // Le verrouillage s'applique, comme au numero.
+                .flatMap(accountLockoutService::assurerNonVerrouille)
+                .flatMap(user -> verifierLeMotDePasse(user, motDePasseActuel))
+                .flatMap(user -> verifierLAdresseDemandee(user, nouvelEmail))
+                .flatMap(user -> {
+                    // L'adresse est POSEE EN ATTENTE ; le compte garde l'actuelle
+                    // tant que le code n'a pas prouve la nouvelle. Une faute de
+                    // frappe s'annule par l'inaction.
+                    user.setEmailEnAttente(nouvelEmail);
+                    user.setEmailEnAttenteJusquA(LocalDateTime.now()
+                            .plusMinutes(AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
+                    return userRepository.save(user);
+                })
+                // Le code part a la NOUVELLE adresse, par courriel seul : le
+                // numero FACTICE (prefixe temp_) force le canal e-mail, et le
+                // code est enregistre sous l'adresse, ce que la confirmation lira
+                // par validateCodeByEmail.
+                .flatMap(enregistre -> verificationCodeService.generateAndSendCode(
+                        AppConstants.TEMP_PHONE_PREFIX + Math.abs(nouvelEmail.hashCode()),
+                        nouvelEmail, VerificationCodeType.EMAIL_CHANGE))
+                // La reponse dit si le courriel est REELLEMENT parti : l'adresse
+                // en attente est deja enregistree, annoncer un envoi qui n'a pas
+                // eu lieu laisserait attendre un code sur un changement cru engage.
+                .map(envoi -> verificationResponseMapper.toSuccessResponse(
+                        IVerificationCodeService.EnvoiDuCode.message(
+                                envoi.courrielAccepte(),
+                                AppConstants.CHANGEMENT_EMAIL_CODE_ENVOYE),
+                        AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
+    }
+
+    @Override
+    @Transactional
+    public Mono<Void> confirmerChangementDEmail(
+            String userId, String code, ContexteDeSecurite contexte) {
+        return compte(userId)
+                .flatMap(user -> {
+                    if (!user.aUneDemandeDEmailEnCours(LocalDateTime.now())) {
+                        // Aucune demande, ou expiree : meme refus pour les deux,
+                        // pour ne pas apprendre a un jeton vole qu'une demande a
+                        // eu lieu ni quelle adresse viser.
+                        log.warn(AppConstants.LOG_WARN_CHANGEMENT_EMAIL_SANS_DEMANDE, userId);
+                        return Mono.error(new AuthException(ErrorCode.VALIDATION_ERROR));
+                    }
+                    String nouvelEmail = user.getEmailEnAttente();
+
+                    return verificationCodeService.validateCodeByEmail(
+                                    nouvelEmail, code, VerificationCodeType.EMAIL_CHANGE)
+                            // Unicite reverifiee : une autre inscription a pu
+                            // prendre l'adresse entre la demande et ici.
+                            .then(userRepository.existsByEmail(nouvelEmail))
+                            .flatMap(pris -> Boolean.TRUE.equals(pris)
+                                    ? Mono.<User>error(new AuthException(
+                                            ErrorCode.EMAIL_ALREADY_EXISTS))
+                                    : Mono.just(user))
+                            .flatMap(valide -> remplacerLAdresse(valide, contexte));
+                })
+                .then();
+    }
+
+    /**
+     * Pose la nouvelle adresse, puis previent l'ANCIENNE.
+     *
+     * <p>L'ancienne adresse et son etat de verification sont lus AVANT
+     * l'ecriture : les relire apres rendrait la nouvelle, et l'alerte partirait a
+     * celui qui vient de la choisir.
+     */
+    private Mono<User> remplacerLAdresse(User user, ContexteDeSecurite contexte) {
+        String ancienneAdresse = user.getEmail();
+        boolean ancienneEtaitVerifiee = Boolean.TRUE.equals(user.getIsEmailVerified());
+
+        user.setEmail(user.getEmailEnAttente());
+        // VERIFIEE : la personne vient de prouver qu'elle detient cette adresse
+        // en recevant le code dessus.
+        user.setIsEmailVerified(true);
+        // La demande est consommee : sans cela, le meme code resservirait tant
+        // que l'echeance tient.
+        user.setEmailEnAttente(null);
+        user.setEmailEnAttenteJusquA(null);
+
+        return userRepository.save(user)
+                .doOnSuccess(enregistre -> log.info(
+                        AppConstants.LOG_INFO_EMAIL_CHANGE, enregistre.getId()))
+                .flatMap(enregistre -> alerteDeSecuriteService.adresseModifiee(
+                                enregistre, ancienneAdresse, ancienneEtaitVerifiee, contexte)
+                        .thenReturn(enregistre));
+    }
+
+    private Mono<User> verifierLAdresseDemandee(User user, String nouvelEmail) {
+        if (nouvelEmail.equalsIgnoreCase(user.getEmail())) {
+            // Repondre « code envoye » enverrait un courriel pour rien et
+            // laisserait croire a une operation en cours.
+            return Mono.error(new AuthException(ErrorCode.VALIDATION_ERROR));
+        }
+        return userRepository.existsByEmail(nouvelEmail)
+                .flatMap(pris -> Boolean.TRUE.equals(pris)
+                        ? Mono.error(new AuthException(ErrorCode.EMAIL_ALREADY_EXISTS))
+                        : Mono.just(user));
+    }
+
     private Mono<User> verifierLeMotDePasse(User user, String motDePasseActuel) {
         if (user.getPasswordHash() == null) {
             // Compte cree par OAuth2 : aucun mot de passe a opposer.

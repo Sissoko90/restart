@@ -36,6 +36,15 @@ public enum VerificationCodeType {
     PHONE_CHANGE("Changement de numéro de téléphone"),
     /** Confirmation de la possession de l'adresse. Voir {@link #PHONE_CONFIRMATION}. */
     EMAIL_CONFIRMATION("Confirmation de l'adresse électronique"),
+    /**
+     * Changement d'adresse : le code part à la NOUVELLE adresse.
+     *
+     * <p>Jumeau de {@link #PHONE_CHANGE}, pour la même raison : distinct de
+     * {@code EMAIL_CONFIRMATION}, qui confirme l'adresse courante. Les confondre
+     * permettrait de confirmer un changement avec un code demandé pour une
+     * simple vérification, et inversement.
+     */
+    EMAIL_CHANGE("Changement d'adresse électronique"),
     TWO_FACTOR_AUTH("Authentification à deux facteurs");
     
     private final String description;

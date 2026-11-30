@@ -129,6 +129,54 @@ public interface IAlerteDeSecuriteService {
     Mono<Void> nouvelleConnexion(User user, ContexteDeSecurite contexte);
 
     /**
+     * Connexion depuis un appareil JAMAIS vu sur ce compte.
+     *
+     * <p>Distincte de {@link #nouvelleConnexion} (gouvernée par une préférence
+     * et répétée à chaque connexion) : celle-ci est RARE et toujours notable,
+     * donc envoyée sans condition de préférence, par TOUS les canaux riches
+     * (e-mail + IN_APP + push + websocket), et elle porte une action
+     * « ce n'est pas moi » qui révoque <b>cette</b> session (le jeton d'accès de
+     * l'appareil suspect cesse d'être accepté immédiatement).
+     *
+     * @param deviceId l'identifiant d'appareil (X-Device-Id) de cette connexion,
+     *        pour que « ce n'est pas moi » révoque les sessions de CET appareil.
+     */
+    default Mono<Void> nouvelleConnexionNouvelAppareil(User user, ContexteDeSecurite contexte,
+                                                       String deviceId) {
+        return Mono.empty();
+    }
+
+    /**
+     * Une sécurité vient d'être activée (TOTP, 2FA SMS/e-mail, biométrie) ou un
+     * contact a changé.
+     *
+     * <p>Un attaquant qui a pénétré assez loin pour poser un second facteur ou
+     * changer un contact tient le compte : l'action « ce n'est pas moi » ici
+     * <b>verrouille le compte entier</b> (toutes les sessions coupées) et exige
+     * une réinitialisation du mot de passe — l'escalade est proportionnée à la
+     * gravité de l'événement signalé.
+     *
+     * @param libelleActivation libellé lisible de ce qui a été activé
+     *        (« authentification à deux facteurs », « biométrie »…), pour le
+     *        corps du message.
+     */
+    default Mono<Void> securiteActivee(User user, String libelleActivation,
+                                       ContexteDeSecurite contexte) {
+        return Mono.empty();
+    }
+
+    /**
+     * Le message de SUIVI, envoyé juste après un « ce n'est pas moi ».
+     *
+     * <p>Le blocage vient d'avoir lieu ; il reste à dire à la personne que ses
+     * identifiants sont compromis et qu'elle doit les changer. Envoyé par tous
+     * les canaux riches, sans action (il n'y a plus rien à désavouer).
+     */
+    default Mono<Void> identifiantsMenaces(User user) {
+        return Mono.empty();
+    }
+
+    /**
      * Active ou désactive l'alerte de nouvelle connexion.
      *
      * @throws com.abdatytch.auth_service.exception.AuthException

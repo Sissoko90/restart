@@ -105,7 +105,7 @@ public class AuthServiceImpl implements IAuthService {
                 .switchIfEmpty(Mono.defer(() -> userNotFound(identifiant, ipAddress, userAgent)))
                 .flatMap(user -> ensureNotLocked(user)
                         .flatMap(unlocked -> verifyPassword(unlocked, request.getPassword(), ipAddress, userAgent))
-                        .flatMap(this::ensureVerifiedAndActive)
+                        .flatMap(verifie -> ensureVerifiedAndActive(verifie, identifiant))
                         // Le second facteur est oppose ICI, et il manquait.
                         //
                         // Ce chemin ne l'a jamais verifie : il lisait le mot de
@@ -134,38 +134,102 @@ public class AuthServiceImpl implements IAuthService {
                         // est le comportement par defaut.
                         .flatMap(actif -> appareilDeConfianceService
                                 .estDeConfiance(actif.getId(), request.getDeviceToken())
-                                .flatMap(deConfiance -> Boolean.TRUE.equals(deConfiance)
-                                        ? Mono.just(actif)
-                                        : secondFacteurService.verifier(
-                                                actif, request.getTotpCode(),
-                                                ipAddress)))
-                        .flatMap(verified -> {
-                            verified.setFailedLoginAttempts(0);
-                            verified.setLastLogin(LocalDateTime.now());
-                            return userRepository.save(verified);
-                        })
-                        .flatMap(saved -> journaliserEtRendreLaGeo(
-                                        saved, EventType.LOGIN, ipAddress, userAgent)
-                                .flatMap(geo -> publishLoginEvent(saved, ipAddress, userAgent)
-                                        // Alerte de nouvelle connexion, si la
-                                        // personne l'a demandee.
-                                        //
-                                        // Dans la chaine, donc la reponse attend
-                                        // l'envoi. C'est assume : le cas courant
-                                        // est un reglage inactif, qui se termine
-                                        // immediatement sans rien envoyer, et la
-                                        // convention de ce service est l'envoi
-                                        // chaine — l'inscription attend deja son
-                                        // courriel de bienvenue.
-                                        .then(alerteDeSecuriteService.nouvelleConnexion(
-                                                saved,
-                                                com.abdatytch.auth_service.dto
-                                                        .ContexteDeSecurite.de(
-                                                        ipAddress, userAgent,
-                                                        geo.orElse(null))))
-                                        .then(Mono.fromRunnable(
-                                                () -> authMetrics.recordLoginSuccess("credentials")))
-                                        .then(generateAuthResponse(saved, ipAddress, userAgent)))));
+                                .flatMap(deConfiance -> gererSecondFacteur(
+                                        actif, Boolean.TRUE.equals(deConfiance),
+                                        request, ipAddress, userAgent))));
+    }
+
+    /**
+     * Après le mot de passe : décide si un second facteur est requis, et lequel.
+     *
+     * <p>Par défaut aucun 2FA n'est activé et la connexion aboutit. Si le compte a
+     * activé au moins une méthode (TOTP, SMS, e-mail) et que l'appareil n'est pas
+     * de confiance : un code TOTP fourni EN LIGNE (et TOTP activé) est vérifié
+     * ici ; sinon on NE délivre PAS de jetons et on renvoie {@code twoFactorRequired}
+     * avec la liste des méthodes activées — SMS et e-mail s'achèvent alors sur
+     * leurs endpoints {@code auth-verify} (mot de passe + code).
+     *
+     * <p>Tout se décide avec les drapeaux du compte, LUS LOCALEMENT : aucun appel
+     * à un autre service sur le chemin de connexion. C'est le bounded context du
+     * second facteur, déjà détenu par auth-service.
+     */
+    private Mono<AuthResponse> gererSecondFacteur(User user, boolean deConfiance,
+                                                  LoginRequest request, String ipAddress, String userAgent) {
+        if (deConfiance) {
+            return finaliserConnexion(user, ipAddress, userAgent);
+        }
+        java.util.List<String> methodes = methodes2faActivees(user);
+        if (methodes.isEmpty()) {
+            return finaliserConnexion(user, ipAddress, userAgent);
+        }
+        String totpCode = request.getTotpCode();
+        if (methodes.contains(ServiceConstants.METHODE_2FA_TOTP)
+                && totpCode != null && !totpCode.isBlank()) {
+            return secondFacteurService.verifier(user, totpCode, ipAddress)
+                    .flatMap(verifie -> finaliserConnexion(verifie, ipAddress, userAgent));
+        }
+        return Mono.just(AuthResponse.builder()
+                .twoFactorRequired(true)
+                .availableMethods(methodes)
+                .build());
+    }
+
+    /** Les méthodes de second facteur activées sur ce compte, dans un ordre stable. */
+    private java.util.List<String> methodes2faActivees(User user) {
+        java.util.List<String> methodes = new java.util.ArrayList<>();
+        if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+            methodes.add(ServiceConstants.METHODE_2FA_TOTP);
+        }
+        if (Boolean.TRUE.equals(user.getTwofaSmsEnabled())) {
+            methodes.add(ServiceConstants.METHODE_2FA_SMS);
+        }
+        if (Boolean.TRUE.equals(user.getTwofaEmailEnabled())) {
+            methodes.add(ServiceConstants.METHODE_2FA_EMAIL);
+        }
+        return methodes;
+    }
+
+    /** Finalise une connexion réussie : remet le compteur, journalise, géo, alerte, jetons. */
+    private Mono<AuthResponse> finaliserConnexion(User user, String ipAddress, String userAgent) {
+        user.setFailedLoginAttempts(0);
+        user.setLastLogin(LocalDateTime.now());
+        return userRepository.save(user)
+                .flatMap(saved -> journaliserEtRendreLaGeo(saved, EventType.LOGIN, ipAddress, userAgent)
+                        .flatMap(geo -> publishLoginEvent(saved, ipAddress, userAgent)
+                                .then(alerterConnexion(saved,
+                                        com.abdatytch.auth_service.dto.ContexteDeSecurite.de(
+                                                ipAddress, userAgent, geo.orElse(null))))
+                                .then(Mono.fromRunnable(
+                                        () -> authMetrics.recordLoginSuccess("credentials")))
+                                .then(generateAuthResponse(saved, ipAddress, userAgent))));
+    }
+
+    /**
+     * Alerte de connexion, avec détection du NOUVEL appareil.
+     *
+     * <p>L'identifiant d'appareil ({@code X-Device-Id}) voyage par le contexte
+     * Reactor (posé par le contrôleur). Un appareil JAMAIS vu déclenche l'alerte
+     * « nouvel appareil » — riche, multi-canal, avec l'action « ce n'est pas moi »
+     * qui révoque cet appareil. Un appareil connu, ou l'absence d'identifiant,
+     * retombe sur l'alerte « chaque connexion » habituelle, gouvernée par la
+     * préférence du compte.
+     */
+    private Mono<Void> alerterConnexion(User user,
+            com.abdatytch.auth_service.dto.ContexteDeSecurite contexte) {
+        return Mono.deferContextual(vue -> {
+            String deviceId = vue
+                    .getOrEmpty(com.abdatytch.auth_service.util.ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID)
+                    .map(Object::toString)
+                    .orElse(null);
+            if (deviceId == null || deviceId.isBlank()) {
+                return alerteDeSecuriteService.nouvelleConnexion(user, contexte);
+            }
+            return refreshTokenService.appareilDejaVu(user.getId(), deviceId)
+                    .flatMap(connu -> Boolean.TRUE.equals(connu)
+                            ? alerteDeSecuriteService.nouvelleConnexion(user, contexte)
+                            : alerteDeSecuriteService.nouvelleConnexionNouvelAppareil(
+                                    user, contexte, deviceId));
+        });
     }
 
     /**
@@ -260,9 +324,31 @@ public class AuthServiceImpl implements IAuthService {
                 });
     }
 
-    private Mono<User> ensureVerifiedAndActive(User user) {
-        if (!Boolean.TRUE.equals(user.getIsPhoneVerified())) {
-            return Mono.error(new AuthException(ErrorCode.PHONE_NOT_VERIFIED));
+    private Mono<User> ensureVerifiedAndActive(User user, String identifiant) {
+        // Le canal UTILISE pour se connecter doit etre verifie — pas « un canal
+        // quelconque ».
+        //
+        // La version precedente acceptait la connexion des qu'UN canal etait
+        // verifie (telephone OU adresse). Elle corrigeait un vrai defaut — un
+        // compte cree par courriel, dont le telephone n'est pas verifie, etait
+        // bloque au login — mais ouvrait une faille symetrique : ce meme compte
+        // se connectait PAR SON NUMERO jamais verifie, l'adresse verifiee
+        // couvrant une porte qu'elle n'aurait pas du couvrir. S'authentifier par
+        // un canal qu'on n'a pas prouve tenir est precisement ce qu'on interdit.
+        //
+        // On exige donc la verification du canal de l'IDENTIFIANT presente, lu
+        // comme ailleurs (une arobase = adresse, sinon numero — voir
+        // IdentifiantDeCompte). Un compte cree par courriel se connecte toujours
+        // par son adresse ; il ne peut plus se connecter par un numero non
+        // verifie. L'appareil de confiance n'y change rien : il ne dispense que
+        // du second facteur, en aval.
+        boolean parAdresse = identifiant != null && identifiant.contains("@");
+        boolean canalVerifie = parAdresse
+                ? Boolean.TRUE.equals(user.getIsEmailVerified())
+                : Boolean.TRUE.equals(user.getIsPhoneVerified());
+        if (!canalVerifie) {
+            return Mono.error(new AuthException(
+                    parAdresse ? ErrorCode.EMAIL_NOT_VERIFIED : ErrorCode.PHONE_NOT_VERIFIED));
         }
         if (!Boolean.TRUE.equals(user.getIsActive())) {
             return Mono.error(new AuthException(ErrorCode.ACCOUNT_DISABLED));
@@ -352,10 +438,21 @@ public class AuthServiceImpl implements IAuthService {
      * Émet l'access token et le refresh token de la session.
      */
     private Mono<AuthResponse> generateAuthResponse(User user, String ipAddress, String userAgent) {
-        return jwtService.generateToken(user)
-                .flatMap(accessToken -> refreshTokenService.createRefreshToken(user, ipAddress, userAgent)
-                        .map(refreshToken -> authResponseMapper.toAuthResponse(
-                                accessToken, refreshToken, jwtService.getExpirationMs() / 1000, user)));
+        // GARDE-FOU FINAL : aucun compte verrouillé n'obtient de jeton, quel que
+        // soit le chemin de connexion.
+        //
+        // `login` (mot de passe) vérifie déjà le verrou en amont — mais les
+        // parcours OTP (téléphone/e-mail) ne le faisaient PAS : un compte
+        // verrouillé par « ce n'est pas moi » pouvait se reconnecter par OTP.
+        // Ce point est le SEUL qu'empruntent tous ces chemins (login, OTP,
+        // inscription) avant d'émettre le jeton ; le verrou s'y oppose une fois
+        // pour toutes. `ensureNotLocked` lève ACCOUNT_LOCKED si le verrou court.
+        return ensureNotLocked(user)
+                .flatMap(compte -> jwtService.generateToken(compte)
+                        .flatMap(accessToken -> refreshTokenService.createRefreshToken(compte, ipAddress, userAgent,
+                                        jwtService.getTokenIdFromToken(accessToken))
+                                .map(refreshToken -> authResponseMapper.toAuthResponse(
+                                        accessToken, refreshToken, jwtService.getExpirationMs() / 1000, compte))));
     }
 
     /**
@@ -411,8 +508,12 @@ public class AuthServiceImpl implements IAuthService {
 
     @Override
     @Transactional
-    public Mono<VerificationResponse> initiateForgotPassword(String phoneNumber) {
-        log.info(ServiceConstants.LOG_INFO_FORGOT_PASSWORD, phoneNumber);
+    public Mono<VerificationResponse> initiateForgotPassword(ForgotPasswordRequest request) {
+        // UN canal, et un seul : le @AssertTrue du DTO le garantit. On journalise
+        // l'identifiant effectivement fourni, sans supposer lequel.
+        boolean parAdresse = request.getEmail() != null && !request.getEmail().isBlank();
+        String identifiant = parAdresse ? request.getEmail() : request.getPhoneNumber();
+        log.info(ServiceConstants.LOG_INFO_FORGOT_PASSWORD, identifiant);
 
         // La reponse est IDENTIQUE, que le compte existe ou non.
         //
@@ -422,7 +523,9 @@ public class AuthServiceImpl implements IAuthService {
         //   {"phoneNumber":"+22399999998"} -> 404 "Utilisateur non trouve"
         //
         // N'importe qui pouvait donc determiner quels numeros sont inscrits, un
-        // appel a la fois, sur un endpoint PUBLIC et sans rien forger.
+        // appel a la fois, sur un endpoint PUBLIC et sans rien forger. La meme
+        // garde vaut pour l'adresse : une reponse qui differe dirait aussi
+        // « cette adresse a un compte ».
         //
         // Le 409 de l'inscription est un compromis different et assume :
         // l'utilisateur doit savoir qu'il possede deja un compte, sinon il ne
@@ -432,20 +535,37 @@ public class AuthServiceImpl implements IAuthService {
         // Ce que ce changement ne corrige PAS : le temps de reponse reste plus
         // long quand un code est reellement genere et envoye. Fermer ce canal
         // demanderait un delai constant, ce qui n'est pas fait ici.
-        return userRepository.findByPhoneNumber(phoneNumber)
-                .flatMap(user -> verificationCodeService.generateAndSendCode(
-                        phoneNumber, user.getEmail(), VerificationCodeType.PASSWORD_RESET))
-                // Compte inconnu : on ne genere rien, on ne journalise pas le
-                // numero comme une erreur, et on rend la MEME reponse.
-                //
-                // `thenReturn` et NON `Mono.fromCallable` : fromCallable
-                // transforme un retour null en Mono VIDE, donc en reponse 200
-                // sans corps, silencieusement. thenReturn leve tout de suite si
-                // le mapper rend null — un defaut bruyant valant mieux qu'une
-                // reponse vide qu'aucun appelant ne saurait interpreter.
-                .thenReturn(verificationResponseMapper.toSuccessResponse(
-                        AppConstants.FORGOT_PASSWORD_NEUTRAL_MESSAGE,
-                        AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
+        //
+        // Par ADRESSE : on cherche le compte sur l'e-mail, et le numero FACTICE
+        // (`tempPhoneFor`) force l'envoi par courriel seul — `sendCode` bascule
+        // sur le canal e-mail des que le numero porte le prefixe `temp_`, et le
+        // code est alors enregistre sous l'adresse, ce que le depot du mot de
+        // passe ira valider par `validateCodeByEmail`.
+        //
+        // Par TELEPHONE : comportement d'origine inchange — SMS, plus le courriel
+        // du compte en doublon de courtoisie.
+        Mono<Void> envoi;
+        if (parAdresse) {
+            envoi = userRepository.findByEmail(request.getEmail())
+                    .flatMap(user -> verificationCodeService.generateAndSendCode(
+                            tempPhoneFor(request.getEmail()), request.getEmail(),
+                            VerificationCodeType.PASSWORD_RESET))
+                    .then();
+        } else {
+            envoi = userRepository.findByPhoneNumber(request.getPhoneNumber())
+                    .flatMap(user -> verificationCodeService.generateAndSendCode(
+                            request.getPhoneNumber(), user.getEmail(),
+                            VerificationCodeType.PASSWORD_RESET))
+                    .then();
+        }
+
+        // Compte inconnu : `envoi` se termine VIDE, on ne genere rien, on ne
+        // journalise pas l'identifiant comme une erreur, et on rend la MEME
+        // reponse. `thenReturn` leve si le mapper rend null — un defaut bruyant
+        // valant mieux qu'une reponse vide qu'aucun appelant ne saurait lire.
+        return envoi.thenReturn(verificationResponseMapper.toSuccessResponse(
+                AppConstants.FORGOT_PASSWORD_NEUTRAL_MESSAGE,
+                AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
     }
 
     @Override
@@ -524,15 +644,29 @@ public class AuthServiceImpl implements IAuthService {
     public Mono<Void> resetPassword(ResetPasswordRequest request,
                                     com.abdatytch.auth_service.dto
                                             .ContexteDeSecurite contexte) {
-        log.info(ServiceConstants.LOG_INFO_RESET_PASSWORD, request.getPhoneNumber());
+        // UN canal, garanti par le @AssertTrue du DTO.
+        boolean parAdresse = request.getEmail() != null && !request.getEmail().isBlank();
+        String identifiant = parAdresse ? request.getEmail() : request.getPhoneNumber();
+        log.info(ServiceConstants.LOG_INFO_RESET_PASSWORD, identifiant);
 
         if (!request.getNewPassword().equals(request.getConfirmPassword())) {
             return Mono.error(new AuthException(ErrorCode.VALIDATION_ERROR));
         }
 
-        return verificationCodeService.validateCode(
-                        request.getPhoneNumber(), request.getCode(), VerificationCodeType.PASSWORD_RESET)
-                .then(userRepository.findByPhoneNumber(request.getPhoneNumber()))
+        // Le code a ete stocke sous le NUMERO (voie SMS) ou sous l'ADRESSE (voie
+        // courriel — il a voyage sous un numero factice). On le valide la ou il
+        // vit, et on retrouve le compte par le meme identifiant.
+        Mono<Void> validation = parAdresse
+                ? verificationCodeService.validateCodeByEmail(
+                        request.getEmail(), request.getCode(), VerificationCodeType.PASSWORD_RESET)
+                : verificationCodeService.validateCode(
+                        request.getPhoneNumber(), request.getCode(), VerificationCodeType.PASSWORD_RESET);
+        Mono<User> compte = parAdresse
+                ? userRepository.findByEmail(request.getEmail())
+                : userRepository.findByPhoneNumber(request.getPhoneNumber());
+
+        return validation
+                .then(compte)
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
                 .flatMap(user -> motDePasseService.chiffrer(request.getNewPassword())
                         .flatMap(empreinte -> {
@@ -547,16 +681,18 @@ public class AuthServiceImpl implements IAuthService {
                         // L'alerte compte DOUBLE sur ce chemin-ci.
                         //
                         // `changerMotDePasse` exige l'ancien mot de passe ;
-                        // celui-ci n'exige qu'un code reçu par SMS. C'est donc
-                        // le chemin qu'emprunte une reprise de compte par
-                        // interception de SMS ou echange de carte SIM — et la
-                        // seule chose qui la rende visible au titulaire est
-                        // cette alerte, envoyee a son adresse de courriel,
-                        // qu'un detournement de numero n'atteint pas.
+                        // celui-ci n'exige qu'un code a usage unique (SMS OU
+                        // courriel). C'est donc le chemin qu'emprunte une reprise
+                        // de compte par interception du canal — SMS, carte SIM,
+                        // ou boite aux lettres — et la seule chose qui la rende
+                        // visible au titulaire est cette alerte. Elle part vers
+                        // son adresse ET, quand on la connait, par un second
+                        // canal, pour qu'un detournement d'un seul canal ne la
+                        // masque pas.
                         .then(alerteDeSecuriteService.motDePasseModifie(
                                 enregistre, contexte)))
                 .then(Mono.fromRunnable(() -> authMetrics.recordPasswordReset()))
-                .doOnSuccess(unused -> log.info(ServiceConstants.LOG_INFO_RESET_PASSWORD, request.getPhoneNumber()))
+                .doOnSuccess(unused -> log.info(ServiceConstants.LOG_INFO_RESET_PASSWORD, identifiant))
                 .then();
     }
 
@@ -573,27 +709,35 @@ public class AuthServiceImpl implements IAuthService {
         return refreshTokenService.validateAndGetRefreshToken(refreshTokenString)
                 // R2DBC : le token porte userId, plus l'entité User -> lecture explicite
                 .flatMap(refreshToken -> userRepository.findById(refreshToken.getUserId())
-                        .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND))))
-                // Le verrouillage est vérifié ICI aussi, et son absence était un
-                // contournement complet.
-                //
-                // `assurerNonVerrouille` était appelé par la connexion normale
-                // et par la connexion administrateur — deux chemins sur trois.
-                // Sur celui-ci, rien. Qui détenait déjà un refresh token
-                // continuait donc de renouveler son accès INDÉFINIMENT après le
-                // verrouillage de son compte : l'administrateur voyait « compte
-                // verrouillé » et la personne gardait l'accès.
-                //
-                // La protection existait, elle n'était simplement pas atteinte
-                // sur ce chemin.
-                .flatMap(this::ensureNotLocked)
-                .flatMap(user -> jwtService.generateToken(user)
-                        .flatMap(newAccessToken -> authenticationLogService.logAuthenticationEvent(
-                                        user.getId(), user.getPhoneNumber(), EventType.REFRESH_TOKEN,
-                                        Status.SUCCESS, ipAddress, userAgent, null)
-                                .thenReturn(authResponseMapper.toAuthResponse(
-                                        newAccessToken, refreshTokenString,
-                                        jwtService.getExpirationMs() / 1000, user))));
+                        .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
+                        // Le verrouillage est vérifié ICI aussi, et son absence était un
+                        // contournement complet.
+                        //
+                        // `assurerNonVerrouille` était appelé par la connexion normale
+                        // et par la connexion administrateur — deux chemins sur trois.
+                        // Sur celui-ci, rien. Qui détenait déjà un refresh token
+                        // continuait donc de renouveler son accès INDÉFINIMENT après le
+                        // verrouillage de son compte : l'administrateur voyait « compte
+                        // verrouillé » et la personne gardait l'accès.
+                        //
+                        // La protection existait, elle n'était simplement pas atteinte
+                        // sur ce chemin.
+                        .flatMap(this::ensureNotLocked)
+                        .flatMap(user -> jwtService.generateToken(user)
+                                .flatMap(newAccessToken -> refreshTokenService
+                                        // Nouveau jeton d'accès = nouveau jti : on le réécrit
+                                        // sur la session. Sinon, fermer cette session plus
+                                        // tard révoquerait le jeton d'accès REMPLACÉ, pas
+                                        // celui en cours — l'expulsion ne serait pas immédiate.
+                                        .majAccessJti(refreshToken,
+                                                jwtService.getTokenIdFromToken(newAccessToken))
+                                        .then(authenticationLogService.logAuthenticationEvent(
+                                                user.getId(), user.getPhoneNumber(),
+                                                EventType.REFRESH_TOKEN, Status.SUCCESS,
+                                                ipAddress, userAgent, null))
+                                        .thenReturn(authResponseMapper.toAuthResponse(
+                                                newAccessToken, refreshTokenString,
+                                                jwtService.getExpirationMs() / 1000, user)))));
     }
 
     @Override
@@ -629,77 +773,28 @@ public class AuthServiceImpl implements IAuthService {
                                             .ContexteDeSecurite contexte) {
         log.info(ServiceConstants.LOG_INFO_UPDATE_PROFILE, userId);
 
+        // L'ADRESSE NE SE CHANGE PLUS ICI.
+        //
+        // Elle passait par cette route sur simple session, sans aucune preuve de
+        // possession : une session detournee pouvait donc detourner l'adresse —
+        // qui est un canal de reprise de compte (confirmation, alertes, et, si
+        // verifiee, forgot-password). Le changement d'adresse a desormais son
+        // parcours GARDE, jumeau du numero :
+        // IConfirmationDeContactService.demanderChangementDEmail exige le mot de
+        // passe et envoie un code a la NOUVELLE adresse. Cette route ne touche
+        // plus que les champs de profil, qui ne sont pas des canaux de reprise.
         return userRepository.findById(userId)
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
                 .flatMap(user -> {
-                    // L'ANCIENNE adresse est lue AVANT toute mutation.
-                    //
-                    // `ensureEmailAvailable` ecrit la nouvelle valeur dans
-                    // l'entite en memoire : la lire apres rendrait la nouvelle,
-                    // et l'alerte partirait a celui qui vient de la choisir.
-                    // C'est l'inversion exacte qui rend cette alerte inutile,
-                    // et elle s'ecrit sans y penser.
-                    String ancienneAdresse = user.getEmail();
-                    boolean ancienneEtaitVerifiee =
-                            Boolean.TRUE.equals(user.getIsEmailVerified());
-
-                    return ensureEmailAvailable(user, request.getEmail())
-                            .flatMap(checked -> {
-                                if (request.getFirstName() != null) {
-                                    checked.setFirstName(request.getFirstName());
-                                }
-                                if (request.getLastName() != null) {
-                                    checked.setLastName(request.getLastName());
-                                }
-                                return userRepository.save(checked);
-                            })
-                            .flatMap(enregistre -> {
-                                boolean adresseChangee = ancienneAdresse != null
-                                        && !ancienneAdresse.equals(enregistre.getEmail());
-                                if (!adresseChangee) {
-                                    // Un changement de prenom n'est pas un
-                                    // evenement de securite : alerter ici
-                                    // noierait les alertes qui comptent.
-                                    return Mono.just(enregistre);
-                                }
-                                return alerteDeSecuriteService.adresseModifiee(
-                                                enregistre, ancienneAdresse,
-                                                ancienneEtaitVerifiee, contexte)
-                                        .thenReturn(enregistre);
-                            });
+                    if (request.getFirstName() != null) {
+                        user.setFirstName(request.getFirstName());
+                    }
+                    if (request.getLastName() != null) {
+                        user.setLastName(request.getLastName());
+                    }
+                    return userRepository.save(user);
                 })
                 .doOnSuccess(saved -> log.info(ServiceConstants.LOG_INFO_UPDATE_PROFILE, userId));
-    }
-
-    private Mono<User> ensureEmailAvailable(User user, String newEmail) {
-        if (newEmail == null || newEmail.equals(user.getEmail())) {
-            return Mono.just(user);
-        }
-
-        return userRepository.existsByEmail(newEmail)
-                .flatMap(exists -> {
-                    if (Boolean.TRUE.equals(exists)) {
-                        return Mono.error(new AuthException(ErrorCode.EMAIL_ALREADY_EXISTS));
-                    }
-                    user.setEmail(newEmail);
-                    // La nouvelle adresse n'est PAS vérifiée, et le drapeau
-                    // doit le dire.
-                    //
-                    // Il restait à vrai : une adresse vérifiée remplacée par
-                    // une autre laissait le compte affirmer que celle-ci
-                    // l'était aussi. Conséquence concrète — tout ce qui se fie
-                    // à cette colonne, dont une récupération de compte par
-                    // courriel, aurait accepté une adresse que personne n'a
-                    // jamais prouvée. Il suffisait de changer d'adresse pour
-                    // hériter du drapeau.
-                    //
-                    // La confirmation se fait ensuite par
-                    // IConfirmationDeContactService, qui n'existait pas non plus.
-                    user.setIsEmailVerified(false);
-                    log.info("Adresse modifiee pour {} : confirmation a refaire",
-                            user.getId());
-                    return Mono.just(user);
-                });
     }
 
     // ==========================================================
@@ -747,6 +842,14 @@ public class AuthServiceImpl implements IAuthService {
                 .flatMap(user -> {
                     user.setFailedLoginAttempts(0);
                     user.setLastLogin(LocalDateTime.now());
+                    // LE NUMERO EST DESORMAIS VERIFIE, comme le fait deja
+                    // verifyEmailAuth pour l'adresse. Recevoir le code sur ce
+                    // numero EST la preuve de possession : le laisser a faux
+                    // enfermait un compte cree par courriel hors de la connexion
+                    // par mot de passe + telephone (bloquee par
+                    // ensureVerifiedAndActive), alors qu'il vient justement de
+                    // prouver qu'il detient le numero.
+                    user.setIsPhoneVerified(true);
                     return userRepository.save(user);
                 })
                 .flatMap(user -> authenticationLogService.logAuthenticationEvent(
@@ -798,6 +901,9 @@ public class AuthServiceImpl implements IAuthService {
                                     .passwordHash(empreinte)
                                     .role(roleDUneInscription(null))
                                     .isPhoneVerified(true)
+                                    .termsAcceptedAt(LocalDateTime.now())
+                                    .termsVersion(AppConstants.CGU_VERSION)
+                                    .registrationMethod(AppConstants.REGISTRATION_METHOD_PHONE)
                                     .build())
                             .flatMap(userRepository::save);
                 })
@@ -890,7 +996,8 @@ public class AuthServiceImpl implements IAuthService {
                         ? Mono.error(new AuthException(ErrorCode.EMAIL_ALREADY_EXISTS))
                         : verificationCodeService.generateAndSendCode(
                                 tempPhoneFor(request.getEmail()), request.getEmail(),
-                                VerificationCodeType.REGISTRATION))
+                                VerificationCodeType.REGISTRATION,
+                                request.getFirstName(), null, null))
                 // Comme pour l'inscription par telephone : `recordOtpSent`
                 // retire, ce chemin comptait double.
                 .map(envoi -> verificationResponseMapper.toSuccessResponse(
@@ -924,6 +1031,9 @@ public class AuthServiceImpl implements IAuthService {
                             .role(roleDUneInscription(null))
                             .isEmailVerified(true)
                             .isPhoneVerified(false)
+                            .termsAcceptedAt(LocalDateTime.now())
+                            .termsVersion(AppConstants.CGU_VERSION)
+                            .registrationMethod(AppConstants.REGISTRATION_METHOD_EMAIL)
                             .build();
 
                     return motDePasseService.chiffrer(request.getPassword())

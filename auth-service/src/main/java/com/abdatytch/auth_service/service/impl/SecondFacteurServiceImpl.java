@@ -68,12 +68,15 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
     private final AuthMetrics authMetrics;
     private final String emetteur;
 
+    private final com.abdatytch.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService;
+
     public SecondFacteurServiceImpl(
             UserRepository userRepository,
             TotpService totpService,
             IAccountLockoutService accountLockoutService,
             ICodeDeSecoursService codeDeSecoursService,
             AuthMetrics authMetrics,
+            com.abdatytch.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService,
             @Value("${app.totp.issuer:" + AppConstants.TOTP_EMETTEUR_DEFAUT + "}")
             String emetteur) {
         this.userRepository = userRepository;
@@ -81,7 +84,13 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
         this.accountLockoutService = accountLockoutService;
         this.codeDeSecoursService = codeDeSecoursService;
         this.authMetrics = authMetrics;
+        this.alerteDeSecuriteService = alerteDeSecuriteService;
         this.emetteur = emetteur;
+    }
+
+    /** Contexte minimal (heure seule) pour une activation sans échange HTTP en main. */
+    private static com.abdatytch.auth_service.dto.ContexteDeSecurite contexteMinimal() {
+        return com.abdatytch.auth_service.dto.ContexteDeSecurite.de(null, null);
     }
 
     @Override
@@ -196,7 +205,7 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
                         "Enrolement du second facteur demarre pour {}", enregistre.getId()))
                 .thenReturn(TotpEnrolementResponse.builder()
                         .qrCodeUrl(totpService.generateQrCodeUrl(
-                                user.getEmail(), secret, emetteur))
+                                libelleDuCompte(user), secret, emetteur))
                         .secret(secret)
                         .message(AppConstants.TOTP_MESSAGE_ENROLEMENT_A_CONFIRMER)
                         .build());
@@ -222,7 +231,10 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
                     authMetrics.recordOperationSecondFacteur(OPERATION_ENROLEMENT_CONFIRME);
                     return userRepository.save(valide)
                             .doOnSuccess(enregistre -> log.info(
-                                    AppConstants.LOG_INFO_TOTP_ENROLE, enregistre.getId()));
+                                    AppConstants.LOG_INFO_TOTP_ENROLE, enregistre.getId()))
+                            .flatMap(enregistre -> alerteDeSecuriteService.securiteActivee(
+                                    enregistre, "l'authentification à deux facteurs (application)",
+                                    contexteMinimal()).thenReturn(enregistre));
                 })
                 .then();
     }
@@ -402,6 +414,27 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
     }
 
     /**
+     * Le libellé du compte affiché dans l'application d'authentification, sous
+     * l'émetteur « {@code Restart} ».
+     *
+     * <p>C'était {@code user.getEmail()} brut. Un compte créé par connexion
+     * sociale avec un fournisseur qui ne donne pas l'adresse (ou par téléphone)
+     * a un e-mail {@code null}, et la concaténation {@code issuer + ":" + email}
+     * produisait alors le libellé littéral « {@code Restart:null} » dans le QR
+     * code. On retombe donc sur le meilleur identifiant disponible : l'e-mail,
+     * sinon le téléphone, sinon l'identifiant du compte — jamais {@code null}.
+     */
+    private String libelleDuCompte(User user) {
+        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+            return user.getEmail();
+        }
+        if (user.getPhoneNumber() != null && !user.getPhoneNumber().isBlank()) {
+            return user.getPhoneNumber();
+        }
+        return String.valueOf(user.getId());
+    }
+
+    /**
      * Pose le secret, active le second facteur, et le remet une seule fois.
      *
      * <p>Le second facteur est actif <b>des cet appel</b>, avant toute preuve
@@ -413,7 +446,7 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
      */
     private Mono<TotpEnrolementResponse> activerEtRemettre(
             User user, String secret, String message) {
-        String qrCodeUrl = totpService.generateQrCodeUrl(user.getEmail(), secret, emetteur);
+        String qrCodeUrl = totpService.generateQrCodeUrl(libelleDuCompte(user), secret, emetteur);
         user.setTotpSecret(secret);
         user.setTotpEnabled(true);
         return userRepository.save(user)
@@ -439,5 +472,54 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
                         .secret(secret)
                         .message(message)
                         .build());
+    }
+
+    @Override
+    public Mono<Void> activerSms(User user) {
+        if (!Boolean.TRUE.equals(user.getIsPhoneVerified())) {
+            return Mono.error(new AuthException(ErrorCode.PHONE_NOT_VERIFIED));
+        }
+        user.setTwofaSmsEnabled(true);
+        return userRepository.save(user)
+                .flatMap(enregistre -> alerteDeSecuriteService.securiteActivee(
+                        enregistre, "l'authentification à deux facteurs par SMS",
+                        contexteMinimal()).thenReturn(enregistre))
+                .then();
+    }
+
+    @Override
+    public Mono<Void> desactiverSms(User user) {
+        user.setTwofaSmsEnabled(false);
+        return userRepository.save(user).then();
+    }
+
+    @Override
+    public Mono<Void> activerEmail(User user) {
+        if (!Boolean.TRUE.equals(user.getIsEmailVerified())) {
+            return Mono.error(new AuthException(ErrorCode.EMAIL_NOT_VERIFIED));
+        }
+        user.setTwofaEmailEnabled(true);
+        return userRepository.save(user)
+                .flatMap(enregistre -> alerteDeSecuriteService.securiteActivee(
+                        enregistre, "l'authentification à deux facteurs par e-mail",
+                        contexteMinimal()).thenReturn(enregistre))
+                .then();
+    }
+
+    @Override
+    public Mono<Void> desactiverEmail(User user) {
+        user.setTwofaEmailEnabled(false);
+        return userRepository.save(user).then();
+    }
+
+    @Override
+    public Mono<com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs> etatDeuxFacteurs(User user) {
+        return Mono.just(com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs.builder()
+                .totpActif(Boolean.TRUE.equals(user.getTotpEnabled()))
+                .smsActif(Boolean.TRUE.equals(user.getTwofaSmsEnabled()))
+                .emailActif(Boolean.TRUE.equals(user.getTwofaEmailEnabled()))
+                .smsDisponible(Boolean.TRUE.equals(user.getIsPhoneVerified()))
+                .emailDisponible(Boolean.TRUE.equals(user.getIsEmailVerified()))
+                .build());
     }
 }

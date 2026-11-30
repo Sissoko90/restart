@@ -4,8 +4,14 @@ import com.abdatytch.auth_service.constants.AppConstants;
 import com.abdatytch.auth_service.constants.WebConstants;
 import com.abdatytch.auth_service.dto.request.BasculeRequest;
 import com.abdatytch.auth_service.dto.request.ChangementDeNumeroRequest;
+import com.abdatytch.auth_service.dto.request.ChangementDEmailRequest;
 import com.abdatytch.auth_service.dto.request.ChangePasswordRequest;
 import com.abdatytch.auth_service.dto.request.CodeRequest;
+import com.abdatytch.auth_service.dto.request.ConfirmationMotDePasseRequest;
+import com.abdatytch.auth_service.service.IMotDePasseService;
+import com.abdatytch.auth_service.exception.AuthException;
+import com.abdatytch.auth_service.constants.ErrorCode;
+import com.abdatytch.auth_service.entities.User;
 import com.abdatytch.auth_service.dto.request.ConfianceDemandeRequest;
 import com.abdatytch.auth_service.dto.ContexteDeSecurite;
 import com.abdatytch.auth_service.dto.response.AlerteDeConnexionResponse;
@@ -86,6 +92,8 @@ public class CompteUtilisateurController {
 
     private final IAuthService authService;
     private final ISecondFacteurService secondFacteurService;
+    /** Pour le step-up : vérifier le mot de passe avant de désactiver un 2FA. */
+    private final IMotDePasseService motDePasseService;
     private final ISessionService sessionService;
     private final IConfirmationDeContactService confirmationDeContactService;
     private final IComptesSociauxService comptesSociauxService;
@@ -153,6 +161,71 @@ public class CompteUtilisateurController {
                         user, request.getCode()))
                 .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
                         AppConstants.TOTP_MESSAGE_CONFIRME)));
+    }
+
+    /* ----------------------------------------------------------------------
+       Second facteur par SMS / e-mail (le TOTP a ses endpoints ci-dessus).
+
+       Authentifiés : chacun gère SON propre 2FA. Activer exige le moyen vérifié
+       (PHONE_NOT_VERIFIED / EMAIL_NOT_VERIFIED sinon). L'état sert à l'écran de
+       réglages et détermine ce que la connexion proposera.
+       ---------------------------------------------------------------------- */
+
+    @GetMapping(AppConstants.TWOFA_METHODS_ENDPOINT)
+    public Mono<ResponseEntity<com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs>> methodesDeuxFacteurs() {
+        return compteDeLAppelant()
+                .flatMap(secondFacteurService::etatDeuxFacteurs)
+                .map(ResponseEntity::ok);
+    }
+
+    @PostMapping(AppConstants.TWOFA_SMS_ENABLE_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> activerSms() {
+        return compteDeLAppelant()
+                .flatMap(secondFacteurService::activerSms)
+                .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
+                        AppConstants.TWOFA_SMS_ACTIVE_MESSAGE)));
+    }
+
+    /** Désactive le 2FA SMS — mot de passe exigé (step-up anti-downgrade). */
+    @PostMapping(AppConstants.TWOFA_SMS_DISABLE_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> desactiverSms(
+            @Valid @RequestBody ConfirmationMotDePasseRequest request) {
+        return compteDeLAppelant()
+                .flatMap(user -> verifierMotDePasse(user, request.getPassword())
+                        .then(Mono.defer(() -> secondFacteurService.desactiverSms(user))))
+                .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
+                        AppConstants.TWOFA_SMS_DESACTIVE_MESSAGE)));
+    }
+
+    @PostMapping(AppConstants.TWOFA_EMAIL_ENABLE_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> activerEmail() {
+        return compteDeLAppelant()
+                .flatMap(secondFacteurService::activerEmail)
+                .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
+                        AppConstants.TWOFA_EMAIL_ACTIVE_MESSAGE)));
+    }
+
+    /** Désactive le 2FA e-mail — mot de passe exigé (step-up anti-downgrade). */
+    @PostMapping(AppConstants.TWOFA_EMAIL_DISABLE_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> desactiverEmail(
+            @Valid @RequestBody ConfirmationMotDePasseRequest request) {
+        return compteDeLAppelant()
+                .flatMap(user -> verifierMotDePasse(user, request.getPassword())
+                        .then(Mono.defer(() -> secondFacteurService.desactiverEmail(user))))
+                .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
+                        AppConstants.TWOFA_EMAIL_DESACTIVE_MESSAGE)));
+    }
+
+    /**
+     * Step-up : vérifie le mot de passe, sinon {@code INVALID_CREDENTIALS}.
+     * Exigé avant toute DÉSACTIVATION d'un second facteur (action affaiblissante),
+     * à l'image du code exigé pour retirer le TOTP.
+     */
+    private Mono<Void> verifierMotDePasse(User user, String motDePasse) {
+        return motDePasseService.correspond(motDePasse, user.getPasswordHash())
+                .flatMap(ok -> Boolean.TRUE.equals(ok)
+                        ? Mono.empty()
+                        : Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS)));
     }
 
     /**
@@ -466,6 +539,47 @@ public class CompteUtilisateurController {
                                         ReactiveRequestUtil.getUserAgent(exchange))))
                 .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
                         AppConstants.NUMERO_CHANGE)));
+    }
+
+    /**
+     * Demande le remplacement de l'adresse : le code part a la NOUVELLE adresse.
+     *
+     * <p>Jumeau de {@link #demanderChangementDeNumero}. Le mot de passe actuel est
+     * exige : une adresse verifiee est un canal de reprise de compte, donc une
+     * session seule ne peut pas suffire a la remplacer.
+     */
+    @PostMapping(AppConstants.EMAIL_CHANGE_REQUEST_ENDPOINT)
+    public Mono<ResponseEntity<VerificationResponse>> demanderChangementDAdresse(
+            @Valid @RequestBody ChangementDEmailRequest requete) {
+        log.info("Demande de remplacement de l'adresse electronique");
+
+        return AppelantAuthentifie.identifiant()
+                .flatMap(userId -> confirmationDeContactService
+                        .demanderChangementDEmail(
+                                userId, requete.getNouvelEmail(),
+                                requete.getMotDePasseActuel()))
+                .map(ResponseEntity::ok);
+    }
+
+    /**
+     * Confirme le remplacement, puis previent l'ANCIENNE adresse.
+     *
+     * <p>L'alerte part a l'adresse qui disparait : c'est son titulaire qui vient
+     * d'etre depossede, c'est donc lui qu'il faut atteindre.
+     */
+    @PostMapping(AppConstants.EMAIL_CHANGE_VERIFY_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> confirmerChangementDAdresse(
+            @Valid @RequestBody CodeRequest requete,
+            ServerWebExchange exchange) {
+        return AppelantAuthentifie.identifiant()
+                .flatMap(userId -> confirmationDeContactService
+                        .confirmerChangementDEmail(
+                                userId, requete.getCode(),
+                                ContexteDeSecurite.de(
+                                        ReactiveRequestUtil.getClientIp(exchange),
+                                        ReactiveRequestUtil.getUserAgent(exchange))))
+                .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
+                        AppConstants.EMAIL_CHANGE)));
     }
 
     // ==================================================================

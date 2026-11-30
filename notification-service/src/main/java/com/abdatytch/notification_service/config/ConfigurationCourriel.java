@@ -7,6 +7,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * Les comptes SMTP de ce service.
@@ -71,11 +72,22 @@ public class ConfigurationCourriel {
      * delai de trois secondes ici, de trente la, et un compte qui retient un
      * thread dix fois plus longtemps que l'autre sans que personne l'ait voulu.
      */
-    private static Properties proprietesSmtp() {
+    /**
+     * Les hotes d'un collecteur de courriel LOCAL (MailHog / Mailpit en
+     * developpement). Un tel collecteur capture les messages et ne fait ni
+     * authentification ni chiffrement : lui imposer AUTH et STARTTLS fait echouer
+     * tout envoi avec « Authentication failed ». Hors de cette liste — donc en
+     * production — l'authentification et le chiffrement restent OBLIGATOIRES.
+     */
+    private static final Set<String> HOTES_COLLECTEUR_LOCAL = Set.of("localhost", "127.0.0.1", "::1");
+
+    private static Properties proprietesSmtp(String hote) {
+        boolean collecteurLocal = hote != null
+                && HOTES_COLLECTEUR_LOCAL.contains(hote.trim().toLowerCase());
         Properties props = new Properties();
-        props.put("mail.smtp.auth", "true");
-        props.put("mail.smtp.starttls.enable", "true");
-        props.put("mail.smtp.starttls.required", "true");
+        props.put("mail.smtp.auth", collecteurLocal ? "false" : "true");
+        props.put("mail.smtp.starttls.enable", collecteurLocal ? "false" : "true");
+        props.put("mail.smtp.starttls.required", collecteurLocal ? "false" : "true");
         // Bornes OBLIGATOIRES : sans elles, un serveur SMTP qui accepte la
         // connexion et ne repond plus retient un thread de boundedElastic
         // indefiniment. Le pool est borne, donc quelques messages suffisent a
@@ -93,7 +105,7 @@ public class ConfigurationCourriel {
         envoyeur.setPort(port);
         envoyeur.setUsername(identifiant);
         envoyeur.setPassword(motDePasse);
-        envoyeur.getJavaMailProperties().putAll(proprietesSmtp());
+        envoyeur.getJavaMailProperties().putAll(proprietesSmtp(hote));
         return envoyeur;
     }
 

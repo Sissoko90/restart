@@ -3,6 +3,7 @@ package com.abdatytch.auth_service.service;
 import com.abdatytch.auth_service.constants.AppConstants;
 import com.abdatytch.auth_service.constants.ErrorCode;
 import com.abdatytch.auth_service.entities.RefreshToken;
+import com.abdatytch.auth_service.util.ReactiveRequestUtil;
 import com.abdatytch.auth_service.entities.User;
 import com.abdatytch.auth_service.exception.AuthException;
 import com.abdatytch.auth_service.repository.RefreshTokenRepository;
@@ -79,7 +80,11 @@ class RefreshTokenServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new RefreshTokenServiceImpl(refreshTokenRepository);
+        // Plafond desactive (0) : l'eviction est un no-op, les tests existants
+        // ne voient aucun appel supplementaire. Son comportement est verifie a
+        // part, dans PlafondDeSessions.
+        service = new RefreshTokenServiceImpl(refreshTokenRepository,
+                new com.abdatytch.auth_service.config.ParametresDeSession(0));
     }
 
     private User user() {
@@ -359,5 +364,112 @@ class RefreshTokenServiceImplTest {
         StepVerifier.create(service.cleanupExpiredTokens()).verifyComplete();
 
         verify(refreshTokenRepository).deleteByExpiresAtBefore(any(LocalDateTime.class));
+    }
+
+    @Nested
+    @DisplayName("Plafond de sessions : eviction de la plus ancienne")
+    class PlafondDeSessions {
+
+        private RefreshToken session(String id, LocalDateTime creeeLe) {
+            RefreshToken t = RefreshToken.builder()
+                    .userId(USER_ID)
+                    .empreinte("emp-" + id)
+                    .isRevoked(false)
+                    .expiresAt(LocalDateTime.now().plusDays(1))
+                    .build();
+            t.setId(id);
+            t.setCreatedAt(creeeLe);
+            return t;
+        }
+
+        @Test
+        @DisplayName("au plafond, la session la PLUS ANCIENNE cede, la nouvelle entre")
+        void laPlusAncienneEstEvincee() {
+            // Plafond de 2 : avec 2 sessions deja actives, en creer une troisieme
+            // doit en revoquer UNE — la plus ancienne.
+            RefreshTokenServiceImpl avecPlafond = new RefreshTokenServiceImpl(
+                    refreshTokenRepository,
+                    new com.abdatytch.auth_service.config.ParametresDeSession(2));
+
+            LocalDateTime maintenant = LocalDateTime.now();
+            RefreshToken ancienne = session("ancienne", maintenant.minusHours(2));
+            RefreshToken recente = session("recente", maintenant.minusHours(1));
+
+            // Ordre volontairement melange : l'eviction doit trier, pas se fier
+            // a l'ordre de la base.
+            when(refreshTokenRepository.findByUserIdAndIsRevokedFalse(USER_ID))
+                    .thenReturn(Flux.just(recente, ancienne));
+            when(refreshTokenRepository.save(any(RefreshToken.class)))
+                    .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+            avecPlafond.createRefreshToken(user(), IP, USER_AGENT).block();
+
+            ArgumentCaptor<RefreshToken> capteur = ArgumentCaptor.forClass(RefreshToken.class);
+            verify(refreshTokenRepository, org.mockito.Mockito.atLeastOnce()).save(capteur.capture());
+
+            RefreshToken ancienneSauvee = capteur.getAllValues().stream()
+                    .filter(t -> "ancienne".equals(t.getId()))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("la plus ancienne aurait du etre revoquee"));
+            assertThat(ancienneSauvee.getIsRevoked()).isTrue();
+            assertThat(ancienneSauvee.getRevokedAt()).isNotNull();
+
+            // La recente n'est JAMAIS revoquee.
+            boolean recenteRevoquee = capteur.getAllValues().stream()
+                    .anyMatch(t -> "recente".equals(t.getId()) && Boolean.TRUE.equals(t.getIsRevoked()));
+            assertThat(recenteRevoquee).isFalse();
+        }
+
+        @Test
+        @DisplayName("un plafond <= 0 ne revoque rien et n'interroge meme pas la base")
+        void plafondDesactive() {
+            RefreshTokenServiceImpl sansPlafond = new RefreshTokenServiceImpl(
+                    refreshTokenRepository,
+                    new com.abdatytch.auth_service.config.ParametresDeSession(0));
+            when(refreshTokenRepository.save(any(RefreshToken.class)))
+                    .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+            sansPlafond.createRefreshToken(user(), IP, USER_AGENT).block();
+
+            verify(refreshTokenRepository, never()).findByUserIdAndIsRevokedFalse(anyString());
+        }
+
+        @Test
+        @DisplayName("une connexion du MEME appareil revoque la session precedente de CET appareil, pas d'un autre")
+        void memeAppareilRemplace() {
+            // Plafond desactive : on isole la deduplication PAR APPAREIL.
+            RefreshTokenServiceImpl svc = new RefreshTokenServiceImpl(
+                    refreshTokenRepository,
+                    new com.abdatytch.auth_service.config.ParametresDeSession(0));
+
+            RefreshToken memeAppareil = session("meme", LocalDateTime.now().minusHours(1));
+            memeAppareil.setDeviceId("dev-X");
+            RefreshToken autreAppareil = session("autre", LocalDateTime.now().minusHours(1));
+            autreAppareil.setDeviceId("dev-Y");
+            when(refreshTokenRepository.findByUserIdAndIsRevokedFalse(USER_ID))
+                    .thenReturn(Flux.just(memeAppareil, autreAppareil));
+            when(refreshTokenRepository.save(any(RefreshToken.class)))
+                    .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+            // L'identifiant d'appareil voyage par le contexte Reactor, comme en prod.
+            svc.createRefreshToken(user(), IP, USER_AGENT)
+                    .contextWrite(ctx -> ctx.put(ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID, "dev-X"))
+                    .block();
+
+            ArgumentCaptor<RefreshToken> cap = ArgumentCaptor.forClass(RefreshToken.class);
+            verify(refreshTokenRepository, org.mockito.Mockito.atLeastOnce()).save(cap.capture());
+            // La session du MEME appareil (dev-X) est revoquee.
+            assertThat(cap.getAllValues().stream()
+                    .anyMatch(t -> "meme".equals(t.getId()) && Boolean.TRUE.equals(t.getIsRevoked())))
+                    .isTrue();
+            // Celle d'un AUTRE appareil (dev-Y) ne l'est jamais.
+            assertThat(cap.getAllValues().stream()
+                    .anyMatch(t -> "autre".equals(t.getId()) && Boolean.TRUE.equals(t.getIsRevoked())))
+                    .isFalse();
+            // La nouvelle session porte bien l'identifiant d'appareil.
+            assertThat(cap.getAllValues().stream()
+                    .anyMatch(t -> "dev-X".equals(t.getDeviceId()) && !Boolean.TRUE.equals(t.getIsRevoked())))
+                    .isTrue();
+        }
     }
 }

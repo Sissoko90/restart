@@ -114,4 +114,37 @@ public interface IConfirmationDeContactService {
     Mono<Void> confirmerChangementDeTelephone(
             String userId, String code,
             com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
+
+    /**
+     * Demande le remplacement de l'adresse : le code part à la <b>NOUVELLE</b>.
+     *
+     * <p>Jumeau de {@link #demanderChangementDeTelephone}. Mêmes raisons : deux
+     * étapes pour qu'une faute de frappe s'annule par l'inaction, et le mot de
+     * passe actuel exigé parce qu'une adresse vérifiée est un canal de reprise
+     * de compte — une session volée ne peut donc pas suffire. L'échec de mot de
+     * passe est compté comme un échec de connexion.
+     *
+     * @throws com.abdatytch.auth_service.exception.AuthException
+     *         {@code AUTH_1001} si le mot de passe est faux ;
+     *         {@code VAL_6009} si le compte n'a aucun mot de passe (créé par
+     *         OAuth2) ; {@code EMAIL_ALREADY_EXISTS} si l'adresse est déjà
+     *         prise ; {@code VAL_6001} si c'est l'adresse actuelle
+     */
+    Mono<VerificationResponse> demanderChangementDEmail(
+            String userId, String nouvelEmail, String motDePasseActuel);
+
+    /**
+     * Confirme le remplacement, puis prévient l'<b>ANCIENNE</b> adresse.
+     *
+     * <p>L'unicité est revérifiée ici : une autre inscription a pu revendiquer
+     * l'adresse entre la demande et la confirmation.
+     *
+     * @throws com.abdatytch.auth_service.exception.AuthException
+     *         {@code VAL_6001} si aucune demande n'est en cours ou si elle a
+     *         expiré ; {@code EMAIL_ALREADY_EXISTS} si l'adresse a été prise
+     *         entre-temps
+     */
+    Mono<Void> confirmerChangementDEmail(
+            String userId, String code,
+            com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
 }

@@ -505,6 +505,15 @@ logging:
 # ==========================================
 jwt:
   expiration: 86400000  # 24 heures en millisecondes
+  # TTL du jeton d'ACCES des utilisateurs finaux (signe par interface-service,
+  # via jwt.dev.expiration). Ramene de 1 h a 15 min : plus le jeton est court,
+  # plus la fenetre pendant laquelle un appareil ferme reste actif est courte.
+  # C'est la defense de profondeur du cote « revocation immediate » : la
+  # fermeture revoque le refresh token (plus de renouvellement), et ce TTL borne
+  # la survie du jeton d'acces deja emis. 7 jours de refresh inchanges : la
+  # session persiste, le client renouvelle en silence toutes les 15 min.
+  dev:
+    expiration: 900000  # 15 minutes
   issuer: interface-service
   audience: restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service
   refresh-expiration: 604800000  # 7 jours (en millisecondes)
@@ -664,6 +673,13 @@ auth:
     max-attempts: 5  # Nombre max de tentatives échouées
     duration-minutes: 30  # Durée du verrouillage en minutes
     attempt-window-minutes: 15  # Fenêtre de temps pour comptabiliser les tentatives
+  sessions:
+    # Nombre maximum de sessions ACTIVES par compte. Au-delà, la session la plus
+    # ANCIENNE est révoquée pour laisser entrer le nouvel appareil (fenêtre
+    # glissante — une connexion ne doit jamais être refusée pour ce motif).
+    # <= 0 désactive le plafond. Lu par ParametresDeSession (@RefreshScope) :
+    # modifiable à chaud via POST /actuator/refresh sur auth-service.
+    max-per-account: ${AUTH_SESSIONS_MAX_PER_ACCOUNT:5}
 
 # Configuration Loki (via logback-spring.xml)
 loki:

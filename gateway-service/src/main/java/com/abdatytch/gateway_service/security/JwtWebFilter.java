@@ -328,12 +328,20 @@ public class JwtWebFilter implements WebFilter {
             "/api/v1/auth-sdk/phone/auth-verify",
             "/api/v1/auth-sdk/phone/register-request",
             "/api/v1/auth-sdk/phone/register-verify",
+            // Vérification du code à l'étape de saisie, sans consommation :
+            // pré-session, donc public, comme register-verify.
+            "/api/v1/auth-sdk/phone/register-check",
             "/api/v1/auth-sdk/email/auth-request",
             "/api/v1/auth-sdk/email/auth-verify",
             "/api/v1/auth-sdk/email/register",
             "/api/v1/auth-sdk/email/register-verify",
+            "/api/v1/auth-sdk/email/register-check",
             "/api/v1/auth-sdk/biometric/authenticate/initiate",
             "/api/v1/auth-sdk/biometric/authenticate/verify",
+            // « Ce n'est pas moi » : désavouer une alerte SANS être connecté — la
+            // personne est peut-être justement dépossédée. Le jeton à usage
+            // unique du corps est le secret ; aucun jeton d'accès n'est requis.
+            "/api/v1/auth-sdk/security/not-me",
             "/api/v1/auth-sdk/oauth2/callback",
             // Echange du code de remise contre les jetons : voir SecurityConfig.
             // Sans cette ligne, le parcours OAuth2 aboutirait, la redirection

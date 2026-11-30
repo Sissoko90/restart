@@ -17,7 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -58,6 +61,37 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
     private final IMessagerieSortante messagerie;
 
     private final AuthMetrics authMetrics;
+
+    /**
+     * Plafond de temps d'un envoi de code, pour NE PAS lier la reponse HTTP a la
+     * latence SMTP.
+     *
+     * <p>Le contrat d'{@link IMessagerieSortante} promet un envoi non bloquant qui
+     * ne leve jamais — mais il ne borne pas la DUREE. Mesure : un compte SMTP
+     * critique au mot de passe rejete met ~7,5 s a repondre
+     * {@code MailAuthenticationException}, puis le repli ajoute encore du delai.
+     * Le tout depassait le timeout de la passerelle (10 s), qui rendait alors un
+     * 500 et ANNULAIT la chaine — l'inscription par courriel echouait et le code
+     * ne parvenait jamais, alors que la voie SMS, elle, echoue vite et proprement.
+     *
+     * <p>Au-dela de ce delai, l'envoi est repute « non remis » (le meme
+     * {@code false} qu'un refus) : le code est deja enregistre (voir
+     * {@code generateAndSendCode}), la personne peut en redemander un, et la
+     * reponse part aussitot. Trois secondes suffisent amplement a un
+     * notification-service sain, et restent bien en-deca du plafond passerelle.
+     */
+    private static final Duration DELAI_MAX_ENVOI = Duration.ofSeconds(3);
+
+    /**
+     * Envoi borne dans le temps : {@code true} si remis a temps, {@code false} si
+     * refuse, en echec ou trop lent. Ne leve jamais — le chemin de requete ne
+     * doit pas tomber parce qu'un canal de notification tarde.
+     */
+    private Mono<Boolean> envoiBorne(IMessagerieSortante.Demande demande) {
+        return messagerie.envoyer(demande)
+                .timeout(DELAI_MAX_ENVOI, Mono.just(false))
+                .onErrorReturn(false);
+    }
 
     @Override
     @Transactional
@@ -101,7 +135,7 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
                     // reussi sans enregistrement produirait un code qu'aucune
                     // validation ne reconnaitrait.
                     return verificationCodeRepository.save(verificationCode)
-                            .flatMap(saved -> sendCode(phoneNumber, email, code, type))
+                            .flatMap(saved -> sendCode(phoneNumber, email, code, type, firstName))
                             .doOnNext(envoi -> {
                                 compterLesEnvois(envoi);
                                 // Le CODE n'est plus journalise. Il l'etait avec
@@ -215,6 +249,53 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
     }
 
     @Override
+    // PAS de @Transactional : sur un mauvais code, on incrémente les tentatives
+    // PUIS on renvoie une erreur. Sous transaction, l'erreur annulerait le
+    // `save` (rollback) et le compteur anti-force-brute ne monterait jamais.
+    public Mono<Void> verifierCodeSansConsommer(String phoneNumber, String email, String code,
+                                                VerificationCodeType type) {
+        // On cherche le code ACTIF par identifiant+type, PAS par la valeur saisie.
+        // Chercher par valeur ferait qu'une mauvaise saisie ne trouve RIEN et
+        // n'incrémente aucun compteur : un oracle de force brute sur les six
+        // chiffres, interrogeable sans fin. Ici chaque mauvaise saisie compte une
+        // tentative, et au-delà de MAX_VERIFICATION_ATTEMPTS tout est refusé — la
+        // même borne que la validation consommante.
+        Mono<VerificationCode> source = email != null
+                ? verificationCodeRepository.findTopByEmailAndTypeOrderByCreatedAtDesc(email, type)
+                : verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(phoneNumber, type);
+        return source
+                .switchIfEmpty(Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_INVALID)))
+                .flatMap(vc -> controlerSansConsommer(vc, code));
+    }
+
+    /**
+     * Contrôle une saisie contre le code actif, SANS le consommer : compte la
+     * tentative sur une mauvaise saisie (anti-force brute), compare à temps
+     * constant ({@link MessageDigest#isEqual}), et ne touche à rien sur une bonne
+     * saisie — le code reste valide pour la validation consommante finale.
+     */
+    private Mono<Void> controlerSansConsommer(VerificationCode verificationCode, String code) {
+        if (Boolean.TRUE.equals(verificationCode.getIsUsed())) {
+            return Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_USED));
+        }
+        if (verificationCode.isExpired()) {
+            return Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_EXPIRED));
+        }
+        if (verificationCode.getAttempts() >= AppConstants.MAX_VERIFICATION_ATTEMPTS) {
+            return Mono.error(new AuthException(ErrorCode.TOO_MANY_ATTEMPTS));
+        }
+        boolean correspond = code != null && MessageDigest.isEqual(
+                verificationCode.getCode().getBytes(StandardCharsets.UTF_8),
+                code.getBytes(StandardCharsets.UTF_8));
+        if (correspond) {
+            return Mono.empty();
+        }
+        verificationCode.setAttempts(verificationCode.getAttempts() + 1);
+        return verificationCodeRepository.save(verificationCode)
+                .then(Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_INVALID)));
+    }
+
+    @Override
     @Transactional
     public Mono<Void> incrementAttempts(String phoneNumber, VerificationCodeType type) {
         return verificationCodeRepository
@@ -269,7 +350,7 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
             // prochain type ajoute a l'enumeration, qui partirait alors avec le
             // texte d'un code de verification ordinaire.
             case REGISTRATION, PHONE_VERIFICATION, EMAIL_VERIFICATION, TWO_FACTOR_AUTH,
-                 PHONE_CONFIRMATION, EMAIL_CONFIRMATION, PHONE_CHANGE ->
+                 PHONE_CONFIRMATION, EMAIL_CONFIRMATION, PHONE_CHANGE, EMAIL_CHANGE ->
                     AppConstants.MODELE_CODE_DE_VERIFICATION;
         };
     }
@@ -300,14 +381,25 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
      * {@code Mono<Boolean>} rend possible et que {@code Mono<Void>} interdisait.
      */
     private Mono<EnvoiDuCode> sendCode(String phoneNumber, String email, String code,
-                                       VerificationCodeType type) {
+                                       VerificationCodeType type, String firstName) {
         boolean emailOnly = phoneNumber != null && phoneNumber.startsWith(TEMP_PHONE_PREFIX);
 
         String modele = modelePour(type);
+        /* `prenom` est TOUJOURS fourni : un `{prenom}` absent resterait littéral
+           dans l'e-mail HTML (« Bonjour {prenom} »). Vide quand le prénom n'est
+           pas connu — les variantes SMS et texte brut ne l'affichent pas. */
+        // Salutation selon l'heure d'envoi : « Bonjour » le jour, « Bonsoir » le
+        // soir. L'heure du serveur (UTC ≈ heure du Mali) suffit ici.
+        String salutation = LocalDateTime.now().getHour() < ServiceConstants.HEURE_BONSOIR
+                ? ServiceConstants.SALUTATION_JOUR
+                : ServiceConstants.SALUTATION_SOIR;
         Map<String, String> variables = Map.of(
                 ServiceConstants.TEMPLATE_VAR_CODE, code,
                 ServiceConstants.TEMPLATE_VAR_MINUTES,
-                String.valueOf(AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
+                String.valueOf(AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES),
+                ServiceConstants.TEMPLATE_VAR_PRENOM,
+                firstName != null ? firstName.trim() : "",
+                ServiceConstants.TEMPLATE_VAR_SALUTATION, salutation);
 
         if (emailOnly) {
             if (email == null || email.isEmpty()) {
@@ -326,7 +418,7 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
             // qui a change : le booleen remonte desormais jusqu'a la REPONSE
             // HTTP, qui ne pretend plus avoir envoye. Le journal reste, pour
             // l'exploitant.
-            return messagerie.envoyer(IMessagerieSortante.Demande.critique(
+            return envoiBorne(IMessagerieSortante.Demande.critique(
                             CanalDeNotification.COURRIEL, email, modele, variables))
                     .doOnNext(parti -> {
                         if (!Boolean.TRUE.equals(parti)) {
@@ -340,7 +432,7 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
                     .map(EnvoiDuCode::parCourrielSeul);
         }
 
-        Mono<Boolean> sms = messagerie.envoyer(IMessagerieSortante.Demande.critique(
+        Mono<Boolean> sms = envoiBorne(IMessagerieSortante.Demande.critique(
                 CanalDeNotification.SMS, phoneNumber, modele, variables));
 
         if (email == null || email.isEmpty()) {
@@ -368,6 +460,11 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
         return sms.flatMap(smsParti ->
                 messagerie.envoyer(IMessagerieSortante.Demande.critique(
                                 CanalDeNotification.COURRIEL, email, modele, variables))
+                        // Meme plafond pour le doublon de courtoisie : un courriel
+                        // lent ne doit pas retarder la reponse alors que le SMS est
+                        // deja parti. L'onErrorResume dessous reste (un test simule
+                        // une violation du contrat) ; le timeout le precede.
+                        .timeout(DELAI_MAX_ENVOI, Mono.just(false))
                         .onErrorResume(erreur -> {
                             log.warn("Le courriel de courtoisie a leve {} alors que "
                                             + "le contrat l'interdit ; le SMS est parti, "

@@ -196,6 +196,19 @@ public final class ServiceConstants {
     // Template Variables
     public static final String TEMPLATE_VAR_CODE = "code";
     public static final String TEMPLATE_VAR_MINUTES = "minutes";
+    /** Prénom salué par le gabarit HTML (« {salutation} {prenom} »). Vide si inconnu. */
+    public static final String TEMPLATE_VAR_PRENOM = "prenom";
+    /** Méthodes de second facteur (2FA) activables par compte. */
+    public static final String METHODE_2FA_TOTP = "totp";
+    public static final String METHODE_2FA_SMS = "sms";
+    public static final String METHODE_2FA_EMAIL = "email";
+
+    /** Salutation selon l'heure d'envoi : « Bonjour » le jour, « Bonsoir » le soir. */
+    public static final String TEMPLATE_VAR_SALUTATION = "salutation";
+    public static final String SALUTATION_JOUR = "Bonjour";
+    public static final String SALUTATION_SOIR = "Bonsoir";
+    /** Heure (incluse) à partir de laquelle on dit « Bonsoir ». */
+    public static final int HEURE_BONSOIR = 18;
     public static final String TEMPLATE_VAR_FIRST_NAME = "firstName";
     public static final String TEMPLATE_VAR_EMPTY = "";
 

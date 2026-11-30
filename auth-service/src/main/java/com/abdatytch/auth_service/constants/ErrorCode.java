@@ -4,7 +4,11 @@ public enum ErrorCode {
     
     // Authentication Errors (1xxx)
     INVALID_CREDENTIALS("AUTH_1001", "Identifiants invalides"),
-    ACCOUNT_LOCKED("AUTH_1002", "Compte verrouillé. Réessayez dans {0} minutes"),
+    // {0} est une duree DEJA formatee en clair (ex. « 6 jours 23 heures »), pas
+    // un nombre de minutes : un verrou de securite peut durer des jours, et
+    // « Reessayez dans 10075 minutes » est illisible. Le formatage se fait au
+    // site du jet (AccountLockoutServiceImpl.dureeLisible).
+    ACCOUNT_LOCKED("AUTH_1002", "Compte verrouillé. Réessayez dans {0}."),
     ACCOUNT_DISABLED("AUTH_1003", "Compte désactivé"),
     PHONE_NOT_VERIFIED("AUTH_1004", "Numéro de téléphone non vérifié"),
     EMAIL_NOT_VERIFIED("AUTH_1005", "Email non vérifié"),

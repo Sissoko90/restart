@@ -22,7 +22,18 @@ public interface IAuthService {
 
     Mono<AuthResponse> refreshToken(String refreshToken, String ipAddress, String userAgent);
 
-    Mono<VerificationResponse> initiateForgotPassword(String phoneNumber);
+    /**
+     * Lance la réinitialisation : envoie un code par le canal fourni.
+     *
+     * <p>Le DTO porte UN identifiant — numéro OU adresse (voir son
+     * {@code @AssertTrue}). L'aiguillage est ici, dans le service : choisir le
+     * canal est une règle métier, pas une affaire de liaison HTTP, et c'est la
+     * même place que {@link #renvoyerLeCode}. Par SMS on cherche le compte sur
+     * le numéro ; par courriel, sur l'adresse — le code partant alors par
+     * courriel seul. La réponse reste NEUTRE dans les deux cas : dire « inconnu »
+     * révélerait qui a un compte.
+     */
+    Mono<VerificationResponse> initiateForgotPassword(ForgotPasswordRequest request);
 
     Mono<Void> resetPassword(ResetPasswordRequest request,
                              com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);

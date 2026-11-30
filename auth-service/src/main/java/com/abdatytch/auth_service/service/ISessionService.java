@@ -66,4 +66,16 @@ public interface ISessionService {
      * @return le nombre de sessions fermees
      */
     Mono<Long> fermerToutes(String userId, boolean conserverLaCourante, String jetonCourant);
+
+    /**
+     * Ferme toutes les sessions ACTIVES d'un appareil donné ({@code X-Device-Id}).
+     *
+     * <p>Utilisé par l'action « ce n'est pas moi » d'une alerte « nouvel
+     * appareil » : on révoque les sessions de l'appareil suspect (avec expulsion
+     * immédiate via la passerelle, comme {@link #fermer}), sans toucher aux
+     * autres appareils de la personne.
+     *
+     * @return le nombre de sessions fermées
+     */
+    Mono<Long> fermerAppareil(String userId, String deviceId);
 }

@@ -95,7 +95,7 @@ class AdminAuthServiceImplTest {
                         userRepository, totpService, serviceDeVerrouillage(),
                         com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
                                 .aucunCodeDeSecours(),
-                        metriques(), "Restart Test");
+                        metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
 
         com.abdatytch.auth_service.service.impl.AuthServiceImpl serviceDeConnexion =
                 new com.abdatytch.auth_service.service.impl.AuthServiceImpl(
@@ -139,7 +139,7 @@ class AdminAuthServiceImplTest {
         // l'empreinte ici ne suffirait pas — le mapper leverait, parce qu'une
         // entite sans secret en clair ne vient pas d'etre creee.
         refreshToken.setValeurEnClair("jeton-rafraichissement");
-        when(refreshTokenService.createRefreshToken(any(), any(), any()))
+        when(refreshTokenService.createRefreshToken(any(), any(), any(), any()))
                 .thenReturn(Mono.just(refreshToken));
         when(authenticationLogService.logAuthenticationEvent(
                 any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());

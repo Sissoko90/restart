@@ -75,8 +75,26 @@ public class JwtAuthenticationWebFilter implements WebFilter {
     /** La seule autorité qu'un jeton de développeur puisse obtenir ici. */
     private static final String AUTORITE_DEVELOPPEUR = "ROLE_DEVELOPER";
 
-    /** Valeur du claim {@code type} pour le jeton temporaire d'OAuth2. */
-    private static final String TYPE_TEMPORAIRE_OAUTH2 = "oauth2_temp";
+    /**
+     * Le claim qui DISTINGUE un jeton temporaire OAuth2, et pourquoi ce n'est
+     * pas {@code type}.
+     *
+     * <p>On serait tenté d'identifier ce jeton par {@code type == "oauth2_temp"}.
+     * Impossible : {@code generateTokenForUser} d'interface-service — seule
+     * autorité de signature — <b>écrase</b> {@code type} avec {@code "user"}
+     * après avoir recopié les claims de l'appelant, précisément parce qu'un
+     * appelant ne doit jamais fixer un claim dont l'autorité est garante (c'est
+     * {@code type}, et lui seul, qui sépare un jeton d'accès d'un jeton de
+     * rafraîchissement). C'est le défaut déjà décrit plus haut pour le cas
+     * {@code developer}.
+     *
+     * <p>Le marqueur survivant est donc un claim <b>libre</b> : {@code etape},
+     * que seul {@code OAuth2ServiceImpl.generateTempToken} pose (valeurs
+     * {@code COMPLETE_PROFILE} ou {@code SECOND_FACTOR}). Aucun jeton d'accès
+     * ordinaire, aucun jeton de développeur ne le porte ; sa seule présence
+     * atteste donc d'un jeton temporaire OAuth2.
+     */
+    private static final String CLAIM_ETAPE_OAUTH2 = "etape";
 
     /**
      * Autorité accordée à un jeton temporaire, et à lui seul.
@@ -88,7 +106,17 @@ public class JwtAuthenticationWebFilter implements WebFilter {
     private static final String AUTORITE_TEMPORAIRE_OAUTH2 = "ROLE_OAUTH2_TEMP";
 
     /** L'unique chemin où un jeton temporaire authentifie quelque chose. */
-    private static final String CHEMIN_DU_JETON_TEMPORAIRE = "/auth/oauth2/complete-profile";
+    // Les chemins — et les SEULS — ou le jeton temporaire OAuth2 authentifie.
+    //
+    // La completion de profil, et la verification du second facteur sur une
+    // connexion sociale : les deux etapes qui suivent l'echange sans que la
+    // session soit encore ouverte, et qui s'identifient donc par le tempToken.
+    // Presente ailleurs, ce jeton n'authentifie rien (401) — sa portee reste
+    // encodee ici, impossible a oublier dans un controleur.
+    private static final java.util.Set<String> CHEMINS_DU_JETON_TEMPORAIRE = java.util.Set.of(
+            "/auth/oauth2/complete-profile",
+            "/auth/oauth2/2fa/send",
+            "/auth/oauth2/2fa/verify");
 
     private final IJwtService jwtService;
     
@@ -142,11 +170,11 @@ public class JwtAuthenticationWebFilter implements WebFilter {
                         // la rend impossible a oublier ailleurs. Un jeton
                         // temporaire presente sur un autre chemin n'authentifie
                         // rien, et la requete repond 401.
-                        if (TYPE_TEMPORAIRE_OAUTH2.equals(claims.get("type"))) {
-                            if (!CHEMIN_DU_JETON_TEMPORAIRE.equals(
+                        if (claims.get(CLAIM_ETAPE_OAUTH2) != null) {
+                            if (!CHEMINS_DU_JETON_TEMPORAIRE.contains(
                                     exchange.getRequest().getPath().value())) {
-                                log.warn("Jeton temporaire OAuth2 présenté hors de son "
-                                        + "unique chemin autorisé");
+                                log.warn("Jeton temporaire OAuth2 présenté hors de ses "
+                                        + "chemins autorisés");
                                 return chain.filter(exchange);
                             }
                             UsernamePasswordAuthenticationToken temporaire =

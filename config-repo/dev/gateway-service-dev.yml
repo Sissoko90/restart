@@ -49,6 +49,30 @@ gateway:
   proxy:
     timeout-seconds: ${GATEWAY_PROXY_TIMEOUT_SECONDS:30}
 
+  # ------------------------------------------------------------------
+  # Plafonds de débit (par IP, fenêtre glissante)
+  # ------------------------------------------------------------------
+  # Lus par ParametresDeDebit (bean @RefreshScope). Réglables par variable
+  # d'environnement, et rechargeables À CHAUD sans redémarrage : éditer ces
+  # valeurs puis POST /actuator/refresh sur le gateway recrée le bean, et le
+  # filtre prend aussitôt les nouveaux seuils.
+  #
+  #   public-auth : surfaces d'auth ANONYMES (login, inscription, OTP, reset).
+  #                 C'est le garde-fou anti-bourrage — à garder bas.
+  #   protege     : tout le reste, dont les actions de gestion AUTHENTIFIÉES
+  #                 (TOTP, 2FA, codes de secours, confirmation de contact), qui
+  #                 portent déjà un jeton.
+  #   admin       : espace /admin et /actuator.
+  ratelimit:
+    # DEV : relevé a 50 (prod = 5) parce que le plafond est PAR IP et qu'en
+    # developpement tout le monde est sur localhost : un seul poste de test
+    # epuise les 5/min a lui seul (connexions + actions 2FA + appareils de
+    # confiance). 50 laisse tester sans 429, sans supprimer le garde-fou.
+    public-auth: ${GATEWAY_RATELIMIT_PUBLIC_AUTH:50}
+    admin: ${GATEWAY_RATELIMIT_ADMIN:50}
+    protege: ${GATEWAY_RATELIMIT_PROTEGE:100}
+    fenetre-secondes: ${GATEWAY_RATELIMIT_FENETRE_SECONDES:60}
+
   secret:
     key: ${GATEWAY_SECRET_KEY}
 
@@ -184,7 +208,17 @@ cors:
   # `cors.allowed-origins` ne peut pas valoir `*` : SecurityConfig le refuse
   # explicitement, parce que `allow-credentials: true` l'interdit. Chaque origine
   # doit donc etre nommee.
-  allowed-origins: http://localhost:5173,http://localhost:4173,http://localhost:3000,http://localhost:4200,http://localhost:8080
+  # 127.0.0.1 EN PLUS DE localhost, et ce n'est pas un doublon.
+  #
+  # Safari epingle `localhost` en HTTPS obligatoire (HSTS) des qu'un service
+  # l'a servi une fois en https ; l'epinglage vaut pour l'HOTE, tous ports
+  # confondus, donc il force aussi Vite:5173 en https et casse l'ouverture du
+  # lien « ce n'est pas moi » recu par courriel. `127.0.0.1` est un autre hote
+  # que Safari n'a pas epingle : le lien de securite pointe donc sur lui (voir
+  # auth-service `app.securite-lien-base`). La page ainsi servie depuis
+  # 127.0.0.1:5173 appelle l'API, et sans cette origine le CORS la refuserait.
+  # Dev uniquement : en production le frontend est un domaine https nomme.
+  allowed-origins: http://localhost:5173,http://localhost:4173,http://localhost:3000,http://localhost:4200,http://localhost:8080,http://127.0.0.1:5173,http://127.0.0.1:4173
   allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
   allowed-headers: Authorization,Content-Type,Accept,X-Requested-With
   exposed-headers: Authorization,X-Total-Count,X-Rate-Limit-Remaining

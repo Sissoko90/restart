@@ -73,7 +73,8 @@ public class SecurityConfig {
             @Qualifier("sharedSecurityRedisTemplate") ReactiveRedisTemplate<String, String> sharedSecurityRedis,
             @Value("${jwt.issuer:interface-service}") String jwtIssuer,
             @Value("${jwt.audience:}") String jwtAudience,
-            io.micrometer.core.instrument.MeterRegistry meterRegistry) {
+            io.micrometer.core.instrument.MeterRegistry meterRegistry,
+            ParametresDeDebit parametresDeDebit) {
 
         JwtWebFilter jwtWebFilter =
                 new JwtWebFilter(jwksKeyProvider, revocationChecker, jwtIssuer, jwtAudience);
@@ -183,12 +184,18 @@ public class SecurityConfig {
                                 "/api/v1/auth-sdk/phone/auth-verify",
                                 "/api/v1/auth-sdk/phone/register-request",
                                 "/api/v1/auth-sdk/phone/register-verify",
+                                // Vérification du code à l'étape de saisie, sans
+                                // consommation ni création de compte. Même
+                                // surface publique que register-verify (pré-session).
+                                "/api/v1/auth-sdk/phone/register-check",
                                 "/api/v1/auth-sdk/email/auth-request",
                                 "/api/v1/auth-sdk/email/auth-verify",
                                 "/api/v1/auth-sdk/email/register",
                                 "/api/v1/auth-sdk/email/register-verify",
+                                "/api/v1/auth-sdk/email/register-check",
                                 "/api/v1/auth-sdk/biometric/authenticate/initiate",
                                 "/api/v1/auth-sdk/biometric/authenticate/verify",
+                                "/api/v1/auth-sdk/security/not-me",
                                 "/api/v1/auth-sdk/oauth2/callback",
                                 // Echange du code de remise contre les jetons.
                                 // Les jetons ne voyagent plus dans l'URL de
@@ -325,7 +332,8 @@ public class SecurityConfig {
                 // pas deux listes d'origines autorisees.
                 .addFilterAfter(new RedisRateLimitWebFilter(gatewayRedis, clientIpResolver)
                         .avecEnregistreur(violationRecorder)
-                        .avecCors(corsConfigurationSource()), SecurityWebFiltersOrder.FIRST)
+                        .avecCors(corsConfigurationSource())
+                        .avecParametres(parametresDeDebit), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new XssProtectionWebFilter(clientIpResolver)
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new BodyXssScannerWebFilter(clientIpResolver)
@@ -362,7 +370,13 @@ public class SecurityConfig {
                 "Content-Type",
                 "Accept",
                 "X-Requested-With",
-                "X-CSRF-Token"
+                "X-CSRF-Token",
+                // Identifiant STABLE d'appareil (une seule session par appareil).
+                // Non secret : il ne sert qu'a dedupliquer les sessions d'un
+                // compte deja authentifie. Sans cette ligne, le preambule CORS
+                // refuse l'en-tete et le navigateur bloque toute requete qui le
+                // porte.
+                "X-Device-Id"
         ));
         configuration.setExposedHeaders(List.of(
                 "Content-Type",

@@ -103,6 +103,25 @@ public class User extends BaseEntity {
     @Builder.Default
     private Boolean totpEnabled = false;
 
+    /**
+     * Second facteur par SMS / e-mail, activé par le compte.
+     *
+     * <p>Faux par défaut : aucun 2FA. L'activation suppose le moyen vérifié
+     * (téléphone pour {@code twofaSmsEnabled}, adresse pour
+     * {@code twofaEmailEnabled}). À la connexion, auth-service lit ces drapeaux
+     * — AUCUN appel à un autre service : le 2FA est son bounded context, comme
+     * le secret TOTP ci-dessus. Le {@code @Builder.Default} est obligatoire
+     * (sinon Lombok laisse {@code null} au lieu de {@code false} ; voir
+     * {@code totpEnabled}).
+     */
+    @Column("twofa_sms_enabled")
+    @Builder.Default
+    private Boolean twofaSmsEnabled = false;
+
+    @Column("twofa_email_enabled")
+    @Builder.Default
+    private Boolean twofaEmailEnabled = false;
+
     @Column("role")
     @Builder.Default
     private UserRole role = UserRole.USER;
@@ -160,10 +179,61 @@ public class User extends BaseEntity {
     @Column("numero_en_attente_jusqu_a")
     private LocalDateTime numeroEnAttenteJusquA;
 
+    /**
+     * Adresse en attente de confirmation lors d'un changement d'e-mail.
+     *
+     * <p>Jumeau de {@link #numeroEnAttente} : l'adresse actuelle reste en place
+     * jusqu'à ce qu'un code envoyé à la NOUVELLE adresse prouve qu'on la
+     * détient. Une faute de frappe s'annule donc par l'inaction, sans rien
+     * casser de la récupération de compte.
+     */
+    @Column("email_en_attente")
+    private String emailEnAttente;
+
+    /**
+     * Échéance de la demande de changement d'adresse.
+     *
+     * <p>Comme {@link #numeroEnAttenteJusquA} : une attente sans fin se ferait
+     * activer par un code intercepté bien plus tard. La ligne n'est pas effacée
+     * à l'expiration — c'est la lecture qui refuse.
+     */
+    @Column("email_en_attente_jusqu_a")
+    private LocalDateTime emailEnAttenteJusquA;
+
+    /**
+     * Acceptation des conditions générales d'utilisation.
+     *
+     * {@code termsAcceptedAt} est l'instant où le compte a accepté les CGU, et
+     * {@code termsVersion} la version alors en vigueur. Les deux ensemble font la
+     * preuve de consentement : une date sans version ne dit pas à QUOI la
+     * personne a consenti. Nuls pour les comptes créés avant l'enregistrement du
+     * consentement — on ne rétro-date pas une acceptation qu'on ne peut prouver.
+     */
+    @Column("terms_accepted_at")
+    private LocalDateTime termsAcceptedAt;
+
+    @Column("terms_version")
+    private String termsVersion;
+
+    /**
+     * Par où ce compte s'est inscrit : {@code PHONE}, {@code EMAIL}, ou le nom
+     * d'un fournisseur tiers. Déduit par le serveur de l'endpoint d'inscription,
+     * jamais fourni par le client.
+     */
+    @Column("registration_method")
+    private String registrationMethod;
+
     /** Une demande de changement de numéro est-elle encore recevable ? */
     public boolean aUneDemandeDeNumeroEnCours(LocalDateTime maintenant) {
         return numeroEnAttente != null
                 && numeroEnAttenteJusquA != null
                 && numeroEnAttenteJusquA.isAfter(maintenant);
+    }
+
+    /** Une demande de changement d'adresse est-elle encore recevable ? */
+    public boolean aUneDemandeDEmailEnCours(LocalDateTime maintenant) {
+        return emailEnAttente != null
+                && emailEnAttenteJusquA != null
+                && emailEnAttenteJusquA.isAfter(maintenant);
     }
 }

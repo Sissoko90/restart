@@ -63,7 +63,9 @@ class BiometricAuthVerificationTest {
 
         service = new BiometricAuthServiceImpl(
                 credentialRepository, userRepository, jwtService, null,
-                webAuthnVerifier, refreshTokenService);
+                webAuthnVerifier, refreshTokenService,
+                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class),
+                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAccountLockoutService.class));
     }
 
     private void activer(boolean actif) {
@@ -92,7 +94,7 @@ class BiometricAuthVerificationTest {
             // apprendrait a l'appelant si l'identifiant existe.
             activer(false);
 
-            StepVerifier.create(service.verifyAuthentication(requete()))
+            StepVerifier.create(service.verifyAuthentication(requete(), null, null))
                     .expectError(AuthException.class)
                     .verify();
 
@@ -139,7 +141,7 @@ class BiometricAuthVerificationTest {
 
         private String messageDuRefus() {
             try {
-                service.verifyAuthentication(requete()).block();
+                service.verifyAuthentication(requete(), null, null).block();
                 throw new AssertionError("aucun refus");
             } catch (AuthException e) {
                 return e.getMessage();

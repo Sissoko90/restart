@@ -59,4 +59,20 @@ public class ReactiveRequestUtil {
         String userAgent = request.getHeaders().getFirst("User-Agent");
         return userAgent != null ? userAgent : "unknown";
     }
+
+    /** Clef du contexte Reactor portant l'identifiant d'appareil jusqu'au service. */
+    public static final String CLE_CONTEXTE_DEVICE_ID = "deviceId";
+
+    /** En-tete porteur de l'identifiant STABLE d'appareil, pose par le client. */
+    public static final String ENTETE_DEVICE_ID = "X-Device-Id";
+
+    /**
+     * L'identifiant d'appareil, ou {@code null} s'il est absent. Il ne sert qu'a
+     * dedupliquer les sessions d'un MEME compte deja authentifie — jamais a
+     * autoriser quoi que ce soit, donc sa valeur n'a pas a etre un secret.
+     */
+    public static String getDeviceId(ServerWebExchange exchange) {
+        String id = exchange.getRequest().getHeaders().getFirst(ENTETE_DEVICE_ID);
+        return id != null && !id.isBlank() ? id.trim() : null;
+    }
 }

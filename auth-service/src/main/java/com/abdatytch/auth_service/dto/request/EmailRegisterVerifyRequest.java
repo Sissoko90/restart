@@ -1,7 +1,9 @@
 package com.abdatytch.auth_service.dto.request;
 
 import com.abdatytch.auth_service.constants.AppConstants;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -49,7 +51,16 @@ public class EmailRegisterVerifyRequest {
     @Pattern(regexp = AppConstants.PASSWORD_PATTERN, 
              message = AppConstants.PASSWORD_PATTERN_MESSAGE)
     private String password;
-    
+
+    /**
+     * Acceptation des conditions générales d'utilisation — exigée par le
+     * serveur. Voir {@link PhoneRegisterVerifyRequest} : même règle, même preuve
+     * conservée (horodatage + version).
+     */
+    @NotNull(message = AppConstants.CGU_REQUIRED_MESSAGE)
+    @AssertTrue(message = AppConstants.CGU_REQUIRED_MESSAGE)
+    private Boolean acceptCGU;
+
     /* LE CHAMP `desiredRole` A ETE RETIRE.
      *
      * Il laissait le demandeur choisir son role. Le serveur refusait ADMIN et

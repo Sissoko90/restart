@@ -23,6 +23,9 @@ public interface VerificationCodeRepository extends ReactiveCrudRepository<Verif
     Mono<VerificationCode> findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(
             String phoneNumber, VerificationCodeType type);
 
+    Mono<VerificationCode> findTopByEmailAndTypeOrderByCreatedAtDesc(
+            String email, VerificationCodeType type);
+
     Mono<Integer> deleteByExpiresAtBefore(LocalDateTime dateTime);
 
     Mono<Void> deleteByPhoneNumberAndType(String phoneNumber, VerificationCodeType type);

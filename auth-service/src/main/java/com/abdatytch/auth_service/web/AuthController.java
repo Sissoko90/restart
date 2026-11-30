@@ -7,10 +7,13 @@ import com.abdatytch.commons.security.SecretMasking;
 import com.abdatytch.auth_service.dto.request.*;
 import com.abdatytch.auth_service.dto.response.AuthResponse;
 import com.abdatytch.auth_service.dto.response.OAuth2AuthResponse;
+import com.abdatytch.auth_service.dto.request.OAuth2DeuxFacteursRequest;
 import com.abdatytch.auth_service.dto.response.VerificationResponse;
 import com.abdatytch.auth_service.service.IAuthService;
 import com.abdatytch.auth_service.dto.response.MessageResponse;
 import com.abdatytch.auth_service.service.IOAuth2Service;
+import com.abdatytch.auth_service.service.IVerificationCodeService;
+import com.abdatytch.auth_service.enums.VerificationCodeType;
 import com.abdatytch.auth_service.util.AppelantAuthentifie;
 import com.abdatytch.auth_service.util.PhoneNumbers;
 import com.abdatytch.auth_service.util.ReactiveRequestUtil;
@@ -37,22 +40,36 @@ public class AuthController {
     
     private final IAuthService authService;
     private final IOAuth2Service oauth2Service;
+    private final IVerificationCodeService verificationCodeService;
 
     /** Lecture du champ {@code user} du rappel Apple. Voir {@link ProfilInitialApple}. */
     private final ObjectMapper objectMapper;
     
+    /**
+     * Pose l'identifiant d'appareil (en-tete X-Device-Id) dans le contexte Reactor
+     * de la chaine, pour que la creation de session (tout au fond) le lise sans
+     * qu'aucune signature intermediaire n'ait a le transporter.
+     */
+    private <T> Mono<T> avecAppareil(Mono<T> chaine, ServerWebExchange exchange) {
+        String deviceId = ReactiveRequestUtil.getDeviceId(exchange);
+        return deviceId == null
+                ? chaine
+                : chaine.contextWrite(ctx -> ctx.put(
+                        ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID, deviceId));
+    }
+
     @PostMapping(AppConstants.LOGIN_ENDPOINT)
     public Mono<ResponseEntity<AuthResponse>> login(
             @Valid @RequestBody LoginRequest request,
             ServerWebExchange exchange) {
         log.info(WebConstants.LOG_INFO_LOGIN_REQUEST);
-        
-        return Mono.defer(() -> {
+
+        return avecAppareil(Mono.defer(() -> {
             String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
             String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
             return authService.login(request, ipAddress, userAgent);
         })
-        .map(ResponseEntity::ok);
+        .map(ResponseEntity::ok), exchange);
     }
     
     @PostMapping(AppConstants.LOGOUT_ENDPOINT)
@@ -98,7 +115,7 @@ public class AuthController {
             @Valid @RequestBody ForgotPasswordRequest request) {
         log.info(WebConstants.LOG_INFO_FORGOT_PASSWORD_REQUEST);
         
-        return Mono.defer(() -> authService.initiateForgotPassword(request.getPhoneNumber()))
+        return Mono.defer(() -> authService.initiateForgotPassword(request))
             .map(ResponseEntity::ok);
     }
     
@@ -205,12 +222,12 @@ public class AuthController {
             ServerWebExchange exchange) {
         log.info(WebConstants.LOG_INFO_PHONE_AUTH_VERIFY);
         
-        return Mono.defer(() -> {
+        return avecAppareil(Mono.defer(() -> {
             String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
             String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
             return authService.verifyPhoneAuth(request, ipAddress, userAgent);
         })
-        .map(ResponseEntity::ok);
+        .map(ResponseEntity::ok), exchange);
     }
     
     @PostMapping(AppConstants.PHONE_REGISTER_REQUEST_ENDPOINT)
@@ -228,14 +245,39 @@ public class AuthController {
             ServerWebExchange exchange) {
         log.info(WebConstants.LOG_INFO_PHONE_REGISTER_VERIFY);
         
-        return Mono.defer(() -> {
+        return avecAppareil(Mono.defer(() -> {
             String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
             String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
             return authService.verifyPhoneRegister(request, ipAddress, userAgent);
         })
-        .map(response -> ResponseEntity.status(HttpStatus.CREATED).body(response));
+        .map(response -> ResponseEntity.status(HttpStatus.CREATED).body(response)), exchange);
     }
-    
+
+    /**
+     * Vérifie un code d'inscription SANS le consommer ni créer de compte.
+     *
+     * L'écran de saisie du code peut ainsi signaler « code expiré / invalide »
+     * immédiatement, au lieu d'avancer à l'aveugle jusqu'à l'étape du mot de
+     * passe. La création réelle (consommante) reste à {@code register-verify}.
+     */
+    @PostMapping(AppConstants.PHONE_REGISTER_CHECK_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> checkPhoneRegister(
+            @Valid @RequestBody RegisterCheckRequest request) {
+        return verificationCodeService.verifierCodeSansConsommer(
+                        request.getPhoneNumber(), null, request.getOtp(),
+                        VerificationCodeType.REGISTRATION)
+                .thenReturn(ResponseEntity.ok(MessageResponse.de(AppConstants.CODE_VALID_MESSAGE)));
+    }
+
+    @PostMapping(AppConstants.EMAIL_REGISTER_CHECK_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> checkEmailRegister(
+            @Valid @RequestBody RegisterCheckRequest request) {
+        return verificationCodeService.verifierCodeSansConsommer(
+                        null, request.getEmail(), request.getOtp(),
+                        VerificationCodeType.REGISTRATION)
+                .thenReturn(ResponseEntity.ok(MessageResponse.de(AppConstants.CODE_VALID_MESSAGE)));
+    }
+
     // ==================== FLUX 2: AUTH/REGISTER PAR EMAIL (OTP) ====================
     
     @PostMapping(AppConstants.EMAIL_AUTH_REQUEST_ENDPOINT)
@@ -253,7 +295,7 @@ public class AuthController {
             ServerWebExchange exchange) {
         log.info(WebConstants.LOG_INFO_EMAIL_AUTH_VERIFY);
         
-        return Mono.defer(() -> {
+        return avecAppareil(Mono.defer(() -> {
             String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
             String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
             return authService.verifyEmailAuth(request, ipAddress, userAgent);
@@ -265,7 +307,7 @@ public class AuthController {
         .onErrorResume(throwable -> {
             // Let the GlobalExceptionHandler handle the exception properly
             return Mono.error(throwable);
-        });
+        }), exchange);
     }
     
     @PostMapping(AppConstants.EMAIL_REGISTER_ENDPOINT)
@@ -289,7 +331,7 @@ public class AuthController {
             ServerWebExchange exchange) {
         log.info(WebConstants.LOG_INFO_EMAIL_REGISTER_VERIFY);
         
-        return Mono.defer(() -> {
+        return avecAppareil(Mono.defer(() -> {
             String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
             String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
             return authService.verifyEmailRegister(verifyRequest, ipAddress, userAgent);
@@ -300,7 +342,7 @@ public class AuthController {
         })
         .onErrorResume(throwable -> {
             return Mono.error(throwable);
-        });
+        }), exchange);
     }
     
     // ==================== FLUX 3: AUTH/REGISTER PAR OAUTH2 (GOOGLE/FACEBOOK) ====================
@@ -548,14 +590,20 @@ public class AuthController {
      */
     @PostMapping(AppConstants.OAUTH2_EXCHANGE_ENDPOINT)
     public Mono<ResponseEntity<OAuth2AuthResponse>> echangerLeCodeDeRemise(
-            @Valid @RequestBody OAuth2ExchangeRequest requete) {
+            @Valid @RequestBody OAuth2ExchangeRequest requete,
+            ServerWebExchange exchange) {
 
         // Le code N'EST PAS journalise : il vaut les jetons qu'il designe le
         // temps de sa validite. Le journaliser remettrait dans les journaux ce
         // que cet endpoint existe pour en sortir.
         log.info("OAuth2 : echange d'un code de remise");
 
-        return oauth2Service.echanger(requete.getCode())
+        // `avecAppareil` : la session OAuth2 est liee a l'APPAREIL (en-tete
+        // X-Device-Id), comme une connexion par mot de passe. Sans cela, chaque
+        // connexion sociale ouvrait une session « nouvel appareil » meme sur le
+        // meme navigateur, et la regle « une session par appareil »
+        // (revoquerMemeAppareil) ne pouvait pas s'appliquer faute de deviceId.
+        return avecAppareil(oauth2Service.echanger(requete.getCode()), exchange)
                 .map(reponse -> reponse.isProfileComplete()
                         ? ResponseEntity.ok(reponse)
                         : ResponseEntity.status(HttpStatus.PARTIAL_CONTENT).body(reponse));
@@ -570,8 +618,11 @@ public class AuthController {
             @Valid @RequestBody ProfileCompletionRequest request,
             ServerWebExchange exchange) {
         log.info(WebConstants.LOG_INFO_OAUTH2_PROFILE_COMPLETION);
-        
-        return Mono.defer(() -> {
+
+        // `avecAppareil` : la session issue de la completion est liee a
+        // l'appareil, comme l'echange. Sinon la finalisation d'une inscription
+        // sociale ouvrait une session « nouvel appareil » non deduplicable.
+        return avecAppareil(Mono.defer(() -> {
             String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
             String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
             // Le jeton temporaire est lu dans Authorization: Bearer, et recopie
@@ -584,8 +635,44 @@ public class AuthController {
             // d'un filtre, a distance du code qui s'en sert.
             request.setTempToken(jetonTemporaire(exchange));
             return oauth2Service.completeProfile(request, ipAddress, userAgent);
-        })
+        }), exchange)
         .map(response -> (ResponseEntity<OAuth2AuthResponse>) ResponseEntity.ok(response));
+    }
+
+    /**
+     * Envoie un code de second facteur lors d'une connexion sociale.
+     *
+     * <p>Appele quand le compte a active un 2FA par SMS ou courriel : TOTP n'a
+     * pas besoin d'envoi. Le compte est identifie par le jeton temporaire
+     * (Authorization: Bearer), jamais par le corps.
+     */
+    @PostMapping(AppConstants.OAUTH2_2FA_SEND_ENDPOINT)
+    public Mono<ResponseEntity<MessageResponse>> envoyerCodeDeuxFacteursOAuth2(
+            @Valid @RequestBody OAuth2DeuxFacteursRequest requete,
+            ServerWebExchange exchange) {
+        return oauth2Service.demanderCodeSecondFacteurOAuth2(
+                        jetonTemporaire(exchange), requete.getMethode())
+                .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
+                        AppConstants.OAUTH2_LOGIN_SUCCESS)));
+    }
+
+    /**
+     * Verifie le second facteur d'une connexion sociale et delivre les jetons.
+     *
+     * <p>`avecAppareil` : la session ainsi ouverte est liee a l'appareil, comme
+     * l'echange et la completion.
+     */
+    @PostMapping(AppConstants.OAUTH2_2FA_VERIFY_ENDPOINT)
+    public Mono<ResponseEntity<OAuth2AuthResponse>> verifierDeuxFacteursOAuth2(
+            @Valid @RequestBody OAuth2DeuxFacteursRequest requete,
+            ServerWebExchange exchange) {
+        return avecAppareil(Mono.defer(() -> {
+            String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
+            String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
+            return oauth2Service.verifierSecondFacteurOAuth2(
+                    jetonTemporaire(exchange), requete.getCode(), ipAddress, userAgent);
+        }), exchange)
+        .map(ResponseEntity::ok);
     }
 
     /**

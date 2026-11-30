@@ -5,6 +5,8 @@ import com.abdatytch.auth_service.service.IJwtService;
 import com.abdatytch.auth_service.service.IRefreshTokenService;
 import com.abdatytch.auth_service.service.IEventPublisher;
 import com.abdatytch.auth_service.service.IAuthenticationLogService;
+import com.abdatytch.auth_service.service.ISecondFacteurService;
+import com.abdatytch.auth_service.service.IVerificationCodeService;
 
 import com.abdatytch.auth_service.constants.AppConstants;
 import com.abdatytch.auth_service.constants.ErrorCode;
@@ -62,6 +64,12 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
     private final IEventPublisher eventPublisher;
     private final IAuthenticationLogService authenticationLogService;
     private final com.abdatytch.auth_service.metrics.AuthMetrics authMetrics;
+
+    /** Verifie le second facteur (TOTP + codes de secours) sur la connexion sociale. */
+    private final ISecondFacteurService secondFacteurService;
+
+    /** Envoie et valide les codes 2FA par SMS / courriel sur la connexion sociale. */
+    private final IVerificationCodeService verificationCodeService;
 
     /**
      * Les fournisseurs, et le seul endroit qui en choisisse un.
@@ -186,7 +194,15 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
         String providerUserId = (String) tempTokenData.get("providerUserId");
         String providerName = (String) tempTokenData.get("provider");
         OAuthProvider provider = OAuthProvider.fromString(providerName);
-        
+
+        // 1 bis. Ce jeton est-il bien celui de l'etape COMPLETION ? Un jeton
+        // rendu pour l'etape 2FA ne doit pas pouvoir completer un profil et
+        // obtenir des jetons en SAUTANT le second facteur.
+        if (!ETAPE_COMPLETION.equals(tempTokenData.get("etape"))) {
+            log.warn("Jeton temporaire OAuth2 d'une autre etape presente sur complete-profile");
+            return Mono.error(new AuthException(ErrorCode.INVALID_TOKEN));
+        }
+
         // 2. Récupérer le compte OAuth temporaire, puis l'utilisateur lié
         //    (R2DBC : plus de relation, on suit la clé étrangère explicitement)
         return oauthAccountRepository.findByProviderAndProviderUserId(provider, providerUserId)
@@ -210,6 +226,19 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                     return userRepository.save(user);
                 })
                 .flatMap(user -> {
+                    // 2FA re-verifie ICI : un compte social qui a active un 2FA
+                    // mais n'avait pas encore de numero recoit un jeton d'etape
+                    // COMPLETION ; apres completion, il ne doit pas obtenir ses
+                    // jetons sans le second facteur. On renvoie alors « 2FA
+                    // requis » avec un jeton d'etape SECOND_FACTEUR.
+                    java.util.List<String> methodes2fa = methodes2faActivees(user);
+                    if (!methodes2fa.isEmpty()) {
+                        return generateTempToken(user.getId(), provider, providerUserId,
+                                        ETAPE_SECOND_FACTEUR)
+                                .map(tk -> oAuth2ResponseMapper.toTwoFactorResponse(
+                                        tk, methodes2fa.toArray(new String[0])));
+                    }
+
                     EventType eventType = provider.getEvenementDeConnexion();
 
                     return authenticationLogService.logAuthenticationEvent(
@@ -228,18 +257,28 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                                                 .completedAt(LocalDateTime.now())
                                                 .build());
                             }).subscribeOn(Schedulers.boundedElastic()))
-                            .then(issueTokens(user, "OAuth2 Profile Completion",
+                            .then(issueTokens(user, ipAddress, userAgent,
                                     AppConstants.OAUTH2_PROFILE_COMPLETED));
                 });
     }
 
     /**
      * Émet l'access token et le refresh token à l'issue d'un parcours OAuth2.
+     *
+     * <p><b>La session porte l'adresse et le navigateur RÉELS</b>, et non plus
+     * des placeholders. L'ancien code posait {@code ipAddress = "oauth2"} et
+     * {@code userAgent = "OAuth2 Login"} : toutes les connexions sociales se
+     * ressemblaient alors dans la liste des sessions (« Navigateur · oauth2 »),
+     * indistinguables les unes des autres. Les vraies valeurs viennent de
+     * l'échange HTTP ({@code ReactiveRequestUtil}) et sont déjà détenues par
+     * chaque appelant.
      */
-    private Mono<OAuth2AuthResponse> issueTokens(User user, String userAgentLabel, String message) {
+    private Mono<OAuth2AuthResponse> issueTokens(User user, String ipAddress,
+                                                 String userAgent, String message) {
         return jwtService.generateToken(user)
                 .flatMap(accessToken -> refreshTokenService
-                        .createRefreshToken(user, "oauth2", userAgentLabel)
+                        .createRefreshToken(user, ipAddress, userAgent,
+                                jwtService.getTokenIdFromToken(accessToken))
                         .map(refreshToken -> oAuth2ResponseMapper.toCompleteProfileResponse(
                                 accessToken, refreshToken, user, message)));
     }
@@ -336,29 +375,64 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                 .then(userRepository.findById(oauthAccount.getUserId()))
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
                 .flatMap(user -> {
-                    user.setLastLogin(LocalDateTime.now());
-                    return userRepository.save(user);
-                })
-                .flatMap(user -> {
-                    EventType eventType = oauthAccount.getProvider().getEvenementDeConnexion();
+                    // PROFIL INCOMPLET A LA CONNEXION AUSSI, pas seulement a la
+                    // creation.
+                    //
+                    // Un compte cree par un fournisseur mais jamais FINALISE (le
+                    // numero n'a pas ete saisi : fenetre fermee, parcours
+                    // interrompu) ne doit pas se connecter en sautant la
+                    // completion. Le laisser entrer rend un compte connectable
+                    // SANS numero — donc sans canal de recuperation ni d'alerte.
+                    // On renvoie la meme reponse « profil incomplet » qu'a la
+                    // premiere fois, et l'ecran de retour redemande le numero.
+                    if (user.getPhoneNumber() == null || user.getPhoneNumber().isBlank()) {
+                        return generateTempToken(user.getId(), oauthAccount.getProvider(),
+                                        oauthAccount.getProviderUserId(), ETAPE_COMPLETION)
+                                .map(tempToken -> oAuth2ResponseMapper.toIncompleteProfileResponse(
+                                        tempToken,
+                                        new String[]{
+                                                AppConstants.OAUTH2_MISSING_PHONE,
+                                                AppConstants.OAUTH2_MISSING_COUNTRY_CODE
+                                        },
+                                        user,
+                                        AppConstants.OAUTH2_PROFILE_INCOMPLETE));
+                    }
 
-                    return authenticationLogService.logAuthenticationEvent(
+                    // SECOND FACTEUR EXIGE, meme en connexion sociale.
+                    //
+                    // Si le compte a active un 2FA, l'echange NE delivre PAS de
+                    // jetons : prouver son identite chez Google/Facebook ne
+                    // remplace pas le facteur que la personne a pose ICI. C'est
+                    // la defense en profondeur demandee — le 2FA du fournisseur
+                    // reste chez le fournisseur, celui-ci s'ajoute. On renvoie
+                    // « 2FA requis » + les methodes activees + un tempToken de
+                    // reprise ; l'ecran de retour demande le code, et
+                    // /oauth2/2fa/verify finalise.
+                    java.util.List<String> methodes2fa = methodes2faActivees(user);
+                    if (!methodes2fa.isEmpty()) {
+                        return generateTempToken(user.getId(), oauthAccount.getProvider(),
+                                        oauthAccount.getProviderUserId(), ETAPE_SECOND_FACTEUR)
+                                .map(tempToken -> oAuth2ResponseMapper.toTwoFactorResponse(
+                                        tempToken, methodes2fa.toArray(new String[0])));
+                    }
+
+                    user.setLastLogin(LocalDateTime.now());
+                    EventType eventType = oauthAccount.getProvider().getEvenementDeConnexion();
+                    return userRepository.save(user)
+                            // La derniere connexion appartient a CE service, qui
+                            // la detient et la rend dans `lastLogin`.
+                            .then(authenticationLogService.logAuthenticationEvent(
                                     user.getId(), user.getPhoneNumber(), eventType, Status.SUCCESS,
                                     ipAddress, userAgent,
                                     "Connexion OAuth2 réussie via "
-                                            + oauthAccount.getProvider().getProviderName())
+                                            + oauthAccount.getProvider().getProviderName()))
                             .then(Mono.fromRunnable(() -> {
                                 authMetrics.recordOAuth2Login(
                                         oauthAccount.getProvider().name().toLowerCase());
                                 authMetrics.recordLoginSuccess("oauth2");
                             }))
-                            // La derniere connexion n'est plus propagee a
-                            // user-service : elle appartient a CE service, qui
-                            // la detient et la rend dans `lastLogin`. L'appel
-                            // visait POST /internal/users/auth/{id}/login, dont
-                            // l'implementation rendait Mono.empty() — trois
-                            // niveaux d'indirection pour ne rien faire.
-                            .then(issueTokens(user, "OAuth2 Login", AppConstants.OAUTH2_LOGIN_SUCCESS));
+                            .then(issueTokens(user, ipAddress, userAgent,
+                                    AppConstants.OAUTH2_LOGIN_SUCCESS));
                 });
     }
 
@@ -397,6 +471,8 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                 .lastName(userInfo.getLastName())
                 .phoneNumber(null) // complété lors de la seconde étape
                 .countryCode(null)
+                // Méthode d'inscription = le fournisseur (GOOGLE, FACEBOOK...).
+                .registrationMethod(provider.name())
                 // Mot de passe aléatoire : le compte n'est accessible que par OAuth2
                                 // AUCUN hachage ici, et c'est deliberе.
                                 //
@@ -461,7 +537,8 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                                         .createdAt(savedUser.getCreatedAt())
                                         .build());
                             }).subscribeOn(Schedulers.boundedElastic()))
-                            .then(generateTempToken(savedUser.getId(), provider, userInfo.getProviderId()))
+                            .then(generateTempToken(savedUser.getId(), provider, userInfo.getProviderId(),
+                                    ETAPE_COMPLETION))
                             .map(tempToken -> oAuth2ResponseMapper.toIncompleteProfileResponse(
                                     tempToken,
                                     new String[]{
@@ -509,13 +586,27 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
      * convertit. Les deux unités sont justes de leur côté ; c'est une asymétrie
      * à lire deux fois, pas une erreur.
      */
+    /** Étapes possibles d'un jeton temporaire OAuth2 : il est lié à l'une d'elles. */
+    private static final String ETAPE_COMPLETION = "COMPLETE_PROFILE";
+    private static final String ETAPE_SECOND_FACTEUR = "SECOND_FACTOR";
+
     private Mono<String> generateTempToken(String userId, OAuthProvider provider,
-                                           String providerUserId) {
+                                           String providerUserId, String etape) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("provider", provider.getProviderName());
         claims.put("providerUserId", providerUserId);
-        claims.put("type", "oauth2_temp");
+        // On NE pose PAS `type` ici : interface-service (seule autorite de
+        // signature) l'ecrase systematiquement avec "user" apres avoir recopie
+        // ces claims. C'est le claim libre `etape` ci-dessous — qu'elle
+        // preserve — qui sert de marqueur du jeton temporaire, cote filtre
+        // comme cote validateTempToken.
+        // ETAPE : le jeton est lie a SON etape — completion de profil OU second
+        // facteur. Sans ce lien, un jeton rendu pour l'etape 2FA servait sur
+        // /complete-profile, qui delivre les jetons SANS verifier le 2FA : un
+        // contournement complet du second facteur. Chaque etape refuse un jeton
+        // d'une autre etape.
+        claims.put("etape", etape);
         claims.put("exp", System.currentTimeMillis()
                 + (AppConstants.OAUTH2_TEMP_TOKEN_EXPIRATION_MINUTES * 60 * 1000));
 
@@ -534,9 +625,15 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
      * d'appel affecte directement son résultat à une {@code Map}.
      *
      * <p>Deux vérifications, et la seconde compte autant que la première : le
-     * champ {@code type} doit valoir {@code oauth2_temp}. Sans elle, un jeton
+     * jeton doit porter un claim {@code etape} connu. Sans elle, un jeton
      * d'accès ordinaire — correctement signé, non expiré — serait accepté ici et
      * permettrait de compléter le profil d'un compte arbitraire.
+     *
+     * <p>On NE contrôle PAS {@code type == "oauth2_temp"} : interface-service,
+     * seule autorité de signature, écrase {@code type} avec {@code "user"} (il
+     * ne laisse jamais un appelant fixer ce claim). Le marqueur fiable est donc
+     * le claim libre {@code etape}, que seul {@code generateTempToken} pose et
+     * qu'un jeton d'accès ordinaire ne porte jamais.
      */
     private Map<String, Object> validateTempToken(String tempToken) {
         try {
@@ -549,8 +646,8 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                 throw new AuthException(ErrorCode.INVALID_TOKEN);
             }
 
-            String type = (String) claims.get("type");
-            if (!"oauth2_temp".equals(type)) {
+            Object etape = claims.get("etape");
+            if (!ETAPE_COMPLETION.equals(etape) && !ETAPE_SECOND_FACTEUR.equals(etape)) {
                 throw new AuthException(ErrorCode.INVALID_TOKEN);
             }
 
@@ -562,6 +659,103 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
             log.error(ServiceConstants.LOG_ERROR_OAUTH2_TEMP_TOKEN_INVALID);
             throw new AuthException(ErrorCode.INVALID_TOKEN);
         }
+    }
+
+    // ==================================================================
+    // Second facteur sur la connexion sociale (#1)
+    // ==================================================================
+
+    /** Les methodes 2FA activees par ce compte (totp, sms, email), ordre stable. */
+    private java.util.List<String> methodes2faActivees(User user) {
+        java.util.List<String> methodes = new java.util.ArrayList<>();
+        if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+            methodes.add(ServiceConstants.METHODE_2FA_TOTP);
+        }
+        if (Boolean.TRUE.equals(user.getTwofaSmsEnabled())) {
+            methodes.add(ServiceConstants.METHODE_2FA_SMS);
+        }
+        if (Boolean.TRUE.equals(user.getTwofaEmailEnabled())) {
+            methodes.add(ServiceConstants.METHODE_2FA_EMAIL);
+        }
+        return methodes;
+    }
+
+    @Override
+    public Mono<Void> demanderCodeSecondFacteurOAuth2(String tempToken, String methode) {
+        // Envoie un code par le canal demande. TOTP ne passe pas ici :
+        // l'application d'authentification le produit seule.
+        return compteDuTempToken(tempToken).flatMap(user -> {
+            if (ServiceConstants.METHODE_2FA_SMS.equals(methode)) {
+                return verificationCodeService.generateAndSendCode(
+                                user.getPhoneNumber(), user.getEmail(),
+                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                        .then();
+            }
+            if (ServiceConstants.METHODE_2FA_EMAIL.equals(methode)) {
+                // Numero FACTICE : force l'envoi par courriel seul, code range
+                // sous l'adresse (relu par validateCodeByEmail).
+                String tempPhone = AppConstants.TEMP_PHONE_PREFIX
+                        + Math.abs(user.getEmail().hashCode());
+                return verificationCodeService.generateAndSendCode(
+                                tempPhone, user.getEmail(),
+                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                        .then();
+            }
+            return Mono.empty();
+        });
+    }
+
+    @Override
+    public Mono<OAuth2AuthResponse> verifierSecondFacteurOAuth2(
+            String tempToken, String code, String ipAddress, String userAgent) {
+        return compteDuTempToken(tempToken).flatMap(user -> {
+            Mono<User> verifie;
+            if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+                // verifier() accepte un code TOTP OU un code de secours.
+                verifie = secondFacteurService.verifier(user, code, ipAddress);
+            } else if (Boolean.TRUE.equals(user.getTwofaSmsEnabled())) {
+                verifie = verificationCodeService.validateCode(
+                                user.getPhoneNumber(), code,
+                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                        .thenReturn(user);
+            } else if (Boolean.TRUE.equals(user.getTwofaEmailEnabled())) {
+                verifie = verificationCodeService.validateCodeByEmail(
+                                user.getEmail(), code,
+                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                        .thenReturn(user);
+            } else {
+                // AUCUN 2FA active : on NE delivre PAS de jetons. Atteindre ce
+                // point suppose un jeton d'etape SECOND_FACTEUR pour un compte
+                // sans 2FA — un etat incoherent. Fail CLOSED : sans facteur a
+                // verifier, rien n'autorise l'ouverture de session.
+                verifie = Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS));
+            }
+            return verifie.flatMap(u -> {
+                u.setLastLogin(LocalDateTime.now());
+                return userRepository.save(u)
+                        .then(Mono.fromRunnable(() -> authMetrics.recordLoginSuccess("oauth2")))
+                        .then(issueTokens(u, ipAddress, userAgent,
+                                AppConstants.OAUTH2_LOGIN_SUCCESS));
+            });
+        });
+    }
+
+    /** Decode un tempToken OAuth2 et retrouve le compte lie. */
+    private Mono<User> compteDuTempToken(String tempToken) {
+        Map<String, Object> data = validateTempToken(tempToken);
+        // Ce jeton est-il bien celui de l'etape SECOND_FACTEUR ? Un jeton rendu
+        // pour la completion de profil ne doit pas ouvrir la voie 2FA (ni
+        // l'inverse) : chaque etape refuse un jeton d'une autre.
+        if (!ETAPE_SECOND_FACTEUR.equals(data.get("etape"))) {
+            log.warn("Jeton temporaire OAuth2 d'une autre etape presente sur /oauth2/2fa");
+            throw new AuthException(ErrorCode.INVALID_TOKEN);
+        }
+        String providerUserId = (String) data.get("providerUserId");
+        OAuthProvider provider = OAuthProvider.fromString((String) data.get("provider"));
+        return oauthAccountRepository.findByProviderAndProviderUserId(provider, providerUserId)
+                .switchIfEmpty(Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS)))
+                .flatMap(account -> userRepository.findById(account.getUserId())
+                        .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND))));
     }
 
     // `syncUserWithUserService` a ete supprimee : elle creait le compte dans

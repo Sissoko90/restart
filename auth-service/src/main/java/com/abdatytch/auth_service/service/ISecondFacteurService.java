@@ -218,4 +218,29 @@ public interface ISecondFacteurService {
      * retirer, non l'usurper.
      */
     Mono<Void> retirer(User user);
+
+    /* ------------------------------------------------------------------
+       Second facteur par SMS / e-mail : activation par le compte.
+
+       Le TOTP a son enrôlement (secret + confirmation). SMS et e-mail n'ont pas
+       de secret : activer = « exiger à la connexion un code envoyé sur ce
+       canal », à condition que le canal soit DÉJÀ vérifié (sinon on exigerait un
+       code qui n'arriverait jamais). Ces drapeaux vivent sur le compte, dans
+       auth-service — bounded context du second facteur, lu localement au login.
+       ------------------------------------------------------------------ */
+
+    /** Active le 2FA par SMS. Échoue ({@code PHONE_NOT_VERIFIED}) si le téléphone n'est pas vérifié. */
+    Mono<Void> activerSms(User user);
+
+    /** Désactive le 2FA par SMS. */
+    Mono<Void> desactiverSms(User user);
+
+    /** Active le 2FA par e-mail. Échoue ({@code EMAIL_NOT_VERIFIED}) si l'adresse n'est pas vérifiée. */
+    Mono<Void> activerEmail(User user);
+
+    /** Désactive le 2FA par e-mail. */
+    Mono<Void> desactiverEmail(User user);
+
+    /** L'état des trois méthodes (actives + disponibles), pour l'écran de réglages. */
+    Mono<com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs> etatDeuxFacteurs(User user);
 }

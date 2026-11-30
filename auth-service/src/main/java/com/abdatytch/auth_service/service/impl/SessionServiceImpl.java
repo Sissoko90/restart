@@ -1,5 +1,6 @@
 package com.abdatytch.auth_service.service.impl;
 
+import com.abdatytch.auth_service.client.InterfaceServiceClient;
 import com.abdatytch.auth_service.constants.ErrorCode;
 import com.abdatytch.auth_service.dto.response.SessionResponse;
 import com.abdatytch.auth_service.entities.RefreshToken;
@@ -25,7 +26,17 @@ import java.util.Objects;
 @Slf4j
 public class SessionServiceImpl implements ISessionService {
 
+    /**
+     * TTL de l'entrée de liste noire posée à la passerelle pour le jeton d'accès
+     * d'une session fermée. Généreux à dessein : le {@code jti} est unique, donc
+     * une entrée qui vit plus longtemps que le jeton n'a aucun effet de bord,
+     * alors qu'une entrée trop courte laisserait le jeton ressusciter. Une heure
+     * couvre confortablement le TTL (15 min) du jeton d'accès.
+     */
+    private static final long REVOCATION_TTL_MS = 3_600_000L;
+
     private final RefreshTokenRepository refreshTokenRepository;
+    private final InterfaceServiceClient interfaceServiceClient;
 
     @Override
     public Flux<SessionResponse> sessions(String userId, String jetonCourant) {
@@ -81,10 +92,52 @@ public class SessionServiceImpl implements ISessionService {
                         nombre, userId, conserverLaCourante));
     }
 
+    @Override
+    public Mono<Long> fermerAppareil(String userId, String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            return Mono.just(0L);
+        }
+        return refreshTokenRepository.findByUserIdAndIsRevokedFalse(userId)
+                .filter(session -> deviceId.equals(session.getDeviceId()))
+                .flatMap(this::revoquer)
+                .count()
+                .doOnSuccess(nombre -> log.info(
+                        "{} session(s) de l'appareil fermée(s) pour {} (« ce n'est pas moi »)",
+                        nombre, userId));
+    }
+
     private Mono<RefreshToken> revoquer(RefreshToken session) {
         session.setIsRevoked(true);
         session.setRevokedAt(LocalDateTime.now());
-        return refreshTokenRepository.save(session);
+        return refreshTokenRepository.save(session)
+                .flatMap(enregistre -> revoquerLeJetonDacces(enregistre).thenReturn(enregistre));
+    }
+
+    /**
+     * Expulse l'appareil <b>immédiatement</b> : demande à interface-service de
+     * mettre le jeton d'accès de cette session en liste noire, dans le magasin
+     * que la passerelle consulte à chaque requête.
+     *
+     * <p><b>Best-effort.</b> Un échec de cet appel ne doit PAS faire échouer la
+     * fermeture : le refresh token est déjà révoqué (plus de renouvellement), et
+     * le TTL court du jeton d'accès borne sa survie. On journalise et on
+     * continue — refuser la fermeture parce que l'expulsion immédiate a raté
+     * laisserait la session OUVERTE, ce qui est pire.
+     *
+     * <p>Sans {@code accessJti} (session d'avant ce mécanisme), on ne révoque
+     * rien de ciblé : même repli.
+     */
+    private Mono<Void> revoquerLeJetonDacces(RefreshToken session) {
+        String jti = session.getAccessJti();
+        if (jti == null || jti.isBlank()) {
+            return Mono.empty();
+        }
+        return interfaceServiceClient.revokeToken(jti, REVOCATION_TTL_MS)
+                .onErrorResume(e -> {
+                    log.warn("Expulsion immediate du jeton d'acces {} echouee "
+                            + "(la session reste fermee) : {}", jti, e.getMessage());
+                    return Mono.empty();
+                });
     }
 
     private static boolean estEchue(RefreshToken session) {

@@ -1,0 +1,13 @@
+-- Lie le `jti` du jeton d'ACCES a la session (le refresh token), pour pouvoir
+-- revoquer ce jeton precis a la fermeture de la session.
+--
+-- Sans ce lien, fermer une session ne revoquait que le refresh token (plus de
+-- renouvellement), mais le jeton d'acces deja emis restait accepte par la
+-- passerelle jusqu'a sa peremption. Avec le jti stocke ici, la fermeture
+-- demande a interface-service de le mettre en liste noire, et la passerelle
+-- l'expulse immediatement.
+--
+-- NULLABLE : les sessions anterieures a ce changement, et tout flux qui ne
+-- fournit pas de jeton d'acces, laissent la colonne vide. Le jti est reecrit a
+-- chaque rafraichissement (nouveau jeton d'acces = nouveau jti).
+ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS access_jti VARCHAR(64);

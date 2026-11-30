@@ -45,6 +45,24 @@ public class RefreshToken extends BaseEntity {
     private String empreinte;
 
     /**
+     * Le {@code jti} du jeton d'ACCES courant de cette session.
+     *
+     * <p>Sert à révoquer ce jeton d'accès précis à la fermeture de la session,
+     * sans attendre sa péremption : auth-service transmet ce {@code jti} à
+     * interface-service, qui le met dans le magasin de liste noire que la
+     * passerelle consulte à chaque requête.
+     *
+     * <p>Réécrit à CHAQUE rafraîchissement — un nouveau jeton d'accès porte un
+     * nouveau {@code jti}, et fermer la session doit révoquer le jeton <b>en
+     * cours</b>, pas celui qu'il a remplacé. {@code null} pour les sessions
+     * antérieures à ce mécanisme : la fermeture se rabat alors sur la seule
+     * révocation du refresh token (le TTL court du jeton d'accès bornant le
+     * reste).
+     */
+    @Column("access_jti")
+    private String accessJti;
+
+    /**
      * Le secret en clair, le temps d'un appel.
      *
      * <p>{@link Transient} : jamais ecrit, jamais relu. Il n'est renseigne que
@@ -89,7 +107,15 @@ public class RefreshToken extends BaseEntity {
     
     @Column("user_agent")
     private String userAgent;
-    
+
+    /**
+     * Identifiant STABLE de l'appareil (en-tete X-Device-Id), pour la regle « une
+     * seule session active par appareil ». Nullable : une session sans
+     * identifiant n'est pas dedupliquee par appareil.
+     */
+    @Column("device_id")
+    private String deviceId;
+
     @Column("revoked_at")
     private LocalDateTime revokedAt;
     

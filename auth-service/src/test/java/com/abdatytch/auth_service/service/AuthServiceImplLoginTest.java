@@ -203,7 +203,7 @@ class AuthServiceImplLoginTest {
             when(userRepository.save(any(User.class)))
                     .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
             when(jwtService.generateToken(admin)).thenReturn(Mono.just("access-token"));
-            when(refreshTokenService.createRefreshToken(eq(admin), eq(IP), eq(USER_AGENT)))
+            when(refreshTokenService.createRefreshToken(eq(admin), eq(IP), eq(USER_AGENT), any()))
                     .thenReturn(Mono.just(new RefreshToken()));
             when(authResponseMapper.toAuthResponse(
                     anyString(), any(RefreshToken.class), any(Long.class), eq(admin)))
@@ -232,7 +232,7 @@ class AuthServiceImplLoginTest {
             when(userRepository.save(any(User.class)))
                     .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
             when(jwtService.generateToken(user)).thenReturn(Mono.just("access-token"));
-            when(refreshTokenService.createRefreshToken(eq(user), eq(IP), eq(USER_AGENT)))
+            when(refreshTokenService.createRefreshToken(eq(user), eq(IP), eq(USER_AGENT), any()))
                     .thenReturn(Mono.just(new RefreshToken()));
             when(authResponseMapper.toAuthResponse(
                     anyString(), any(RefreshToken.class), any(Long.class), eq(user)))
@@ -257,13 +257,17 @@ class AuthServiceImplLoginTest {
             // /auth/admin/login ne l'etait pas par /auth/login.
             User admin = activeUser();
             admin.setEmail("admin@restart.test");
+            // On se connecte PAR l'adresse : depuis que `ensureVerifiedAndActive`
+            // exige la verification DU CANAL UTILISE, l'adresse doit etre
+            // verifiee (sinon on se connecterait par un canal non prouve).
+            admin.setIsEmailVerified(true);
 
             when(userRepository.findByEmail("admin@restart.test")).thenReturn(Mono.just(admin));
             when(passwordEncoder.matches(PASSWORD, HASH)).thenReturn(true);
             when(userRepository.save(any(User.class)))
                     .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
             when(jwtService.generateToken(admin)).thenReturn(Mono.just("access-token"));
-            when(refreshTokenService.createRefreshToken(any(), any(), any()))
+            when(refreshTokenService.createRefreshToken(any(), any(), any(), any()))
                     .thenReturn(Mono.just(new RefreshToken()));
             when(authResponseMapper.toAuthResponse(
                     anyString(), any(RefreshToken.class), any(Long.class), any(User.class)))
@@ -287,13 +291,17 @@ class AuthServiceImplLoginTest {
         void identifierPrioritaire() {
             User admin = activeUser();
             admin.setEmail("admin@restart.test");
+            // On se connecte PAR l'adresse : depuis que `ensureVerifiedAndActive`
+            // exige la verification DU CANAL UTILISE, l'adresse doit etre
+            // verifiee (sinon on se connecterait par un canal non prouve).
+            admin.setIsEmailVerified(true);
 
             when(userRepository.findByEmail("admin@restart.test")).thenReturn(Mono.just(admin));
             when(passwordEncoder.matches(PASSWORD, HASH)).thenReturn(true);
             when(userRepository.save(any(User.class)))
                     .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
             when(jwtService.generateToken(admin)).thenReturn(Mono.just("access-token"));
-            when(refreshTokenService.createRefreshToken(any(), any(), any()))
+            when(refreshTokenService.createRefreshToken(any(), any(), any(), any()))
                     .thenReturn(Mono.just(new RefreshToken()));
             when(authResponseMapper.toAuthResponse(
                     anyString(), any(RefreshToken.class), any(Long.class), any(User.class)))
@@ -335,7 +343,7 @@ class AuthServiceImplLoginTest {
         when(passwordEncoder.matches(PASSWORD, HASH)).thenReturn(true);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(jwtService.generateToken(user)).thenReturn(Mono.just("access-token"));
-        when(refreshTokenService.createRefreshToken(eq(user), eq(IP), eq(USER_AGENT)))
+        when(refreshTokenService.createRefreshToken(eq(user), eq(IP), eq(USER_AGENT), any()))
                 .thenReturn(Mono.just(new RefreshToken()));
         when(authResponseMapper.toAuthResponse(anyString(), any(RefreshToken.class), any(Long.class), eq(user)))
                 .thenReturn(expected);
@@ -461,7 +469,7 @@ class AuthServiceImplLoginTest {
         when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(passwordEncoder.matches(PASSWORD, HASH)).thenReturn(true);
         when(jwtService.generateToken(any(User.class))).thenReturn(Mono.just("access-token"));
-        when(refreshTokenService.createRefreshToken(any(User.class), anyString(), anyString()))
+        when(refreshTokenService.createRefreshToken(any(User.class), anyString(), anyString(), any()))
                 .thenReturn(Mono.just(new RefreshToken()));
         when(authResponseMapper.toAuthResponse(anyString(), any(RefreshToken.class), any(Long.class), any(User.class)))
                 .thenReturn(expected);
@@ -516,7 +524,7 @@ class AuthServiceImplLoginTest {
         when(geoLocationClient.getGeoLocation(anyString()))
                 .thenReturn(Mono.error(new RuntimeException("gateway indisponible")));
         when(jwtService.generateToken(any(User.class))).thenReturn(Mono.just("access-token"));
-        when(refreshTokenService.createRefreshToken(any(User.class), anyString(), anyString()))
+        when(refreshTokenService.createRefreshToken(any(User.class), anyString(), anyString(), any()))
                 .thenReturn(Mono.just(new RefreshToken()));
         when(authResponseMapper.toAuthResponse(anyString(), any(RefreshToken.class), any(Long.class), any(User.class)))
                 .thenReturn(expected);
@@ -553,7 +561,7 @@ class AuthServiceImplLoginTest {
                 userRepository, totpService, serviceDeVerrouillage(),
                 com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
                         .aucunCodeDeSecours(),
-                metriques(), "Restart Test");
+                metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
     }
 
     private AccountLockoutServiceImpl serviceDeVerrouillage() {
@@ -613,7 +621,9 @@ class AuthServiceImplLoginTest {
         void compteInconnuMemeReponse() {
             when(userRepository.findByPhoneNumber("+22300000000")).thenReturn(Mono.empty());
 
-            StepVerifier.create(authService.initiateForgotPassword("+22300000000"))
+            StepVerifier.create(authService.initiateForgotPassword(
+                    com.abdatytch.auth_service.dto.request.ForgotPasswordRequest.builder()
+                            .phoneNumber("+22300000000").build()))
                     .assertNext(reponse -> assertThat(reponse.getMessage())
                             .withFailMessage("un compte inconnu doit rendre la MEME "
                                     + "reponse, sinon l'endpoint enumere les inscrits")
@@ -626,7 +636,9 @@ class AuthServiceImplLoginTest {
         void aucunCodePourUnCompteInconnu() {
             when(userRepository.findByPhoneNumber("+22300000000")).thenReturn(Mono.empty());
 
-            StepVerifier.create(authService.initiateForgotPassword("+22300000000"))
+            StepVerifier.create(authService.initiateForgotPassword(
+                    com.abdatytch.auth_service.dto.request.ForgotPasswordRequest.builder()
+                            .phoneNumber("+22300000000").build()))
                     .expectNextCount(1)
                     .verifyComplete();
 
@@ -891,70 +903,12 @@ class AuthServiceImplLoginTest {
     class AlertesDeSecurite {
 
         private static final String ANCIENNE = "awa.traore@exemple.test";
-        private static final String NOUVELLE = "attaquant@exemple.test";
 
-        /**
-         * LE test de ce bloc.
-         *
-         * <p>`ensureEmailAvailable` ecrit la nouvelle adresse dans l'entite en
-         * memoire. Lire `user.getEmail()` APRES cet appel — ce qui est le geste
-         * naturel — enverrait donc l'avis a l'adresse que l'attaquant vient de
-         * choisir, et l'alerte le servirait au lieu de le denoncer.
-         *
-         * <p>L'ancienne valeur doit etre capturee AVANT la mutation. Ce test
-         * fixe cet ordre.
-         */
-        @Test
-        @DisplayName("un changement d'adresse alerte l'ANCIENNE, jamais la nouvelle")
-        void changementDadresseAlerteLancienne() {
-            User user = activeUser();
-            user.setEmail(ANCIENNE);
-            user.setIsEmailVerified(true);
-
-            when(userRepository.findById("user-1")).thenReturn(Mono.just(user));
-            when(userRepository.existsByEmail(NOUVELLE)).thenReturn(Mono.just(false));
-            when(userRepository.save(any(User.class)))
-                    .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
-
-            var requete = new com.abdatytch.auth_service.dto.request.UpdateProfileRequest();
-            requete.setEmail(NOUVELLE);
-
-            StepVerifier.create(authService.updateProfile("user-1", requete,
-                            com.abdatytch.auth_service.dto.ContexteDeSecurite.de(
-                                    IP, USER_AGENT)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(alertes.evenements())
-                    .as("l'avis doit partir a l'ancienne adresse")
-                    .containsExactly("adresse:" + ANCIENNE + ":verifiee=true");
-            assertThat(alertes.evenements().get(0)).doesNotContain(NOUVELLE);
-        }
-
-        @Test
-        @DisplayName("l'etat VERIFIE de l'ancienne adresse est transmis tel quel")
-        void etatVerifieTransmis() {
-            // Il est lu avant la mutation lui aussi : `ensureEmailAvailable`
-            // remet `isEmailVerified` a faux, et le lire apres rendrait
-            // toujours « non verifiee » — donc n'alerterait jamais personne.
-            User user = activeUser();
-            user.setEmail(ANCIENNE);
-            user.setIsEmailVerified(true);
-
-            when(userRepository.findById("user-1")).thenReturn(Mono.just(user));
-            when(userRepository.existsByEmail(NOUVELLE)).thenReturn(Mono.just(false));
-            when(userRepository.save(any(User.class)))
-                    .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
-
-            var requete = new com.abdatytch.auth_service.dto.request.UpdateProfileRequest();
-            requete.setEmail(NOUVELLE);
-            authService.updateProfile("user-1", requete,
-                    com.abdatytch.auth_service.dto.ContexteDeSecurite.de(IP, USER_AGENT))
-                    .block();
-
-            assertThat(alertes.evenements()).containsExactly(
-                    "adresse:" + ANCIENNE + ":verifiee=true");
-        }
+        // Les tests du changement d'adresse VIA updateProfile ont ete retires :
+        // updateProfile ne change plus l'adresse. Ce parcours est desormais garde
+        // (mot de passe + code a la nouvelle adresse) et porte par
+        // ConfirmationDeContactServiceImpl.remplacerLAdresse, qui envoie la meme
+        // alerte a l'ANCIENNE adresse.
 
         @Test
         @DisplayName("un changement de prenom seul n'alerte PERSONNE")

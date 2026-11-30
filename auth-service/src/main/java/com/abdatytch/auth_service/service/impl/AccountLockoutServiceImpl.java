@@ -167,7 +167,7 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
         authMetrics.recordTentativeBloquee(SURFACE_COMPTE_VERROUILLE);
         return Mono.error(new com.abdatytch.auth_service.exception.AuthException(
                 com.abdatytch.auth_service.constants.ErrorCode.ACCOUNT_LOCKED,
-                minutesRestantes(user)));
+                dureeLisible(minutesRestantes(user))));
     }
 
     @Override
@@ -272,6 +272,45 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
 
     private long minutesRestantes(User user) {
         return java.time.Duration.between(LocalDateTime.now(), user.getLockedUntil()).toMinutes();
+    }
+
+    /**
+     * Rend une duree en clair a partir d'un nombre de minutes.
+     *
+     * <p>Un verrou de securite peut durer des jours : « Reessayez dans 10075
+     * minutes » n'aide personne. On rend « 6 jours 23 heures », « 3 heures 20
+     * minutes » ou « 45 minutes » selon l'echelle. Au-dela d'un jour, on tait
+     * les minutes — elles seraient du bruit a cote des jours.
+     */
+    static String dureeLisible(long minutesTotal) {
+        if (minutesTotal <= 0) {
+            return "moins d'une minute";
+        }
+        long jours = minutesTotal / (60 * 24);
+        long heures = (minutesTotal % (60 * 24)) / 60;
+        long minutes = minutesTotal % 60;
+
+        StringBuilder sb = new StringBuilder();
+        if (jours > 0) {
+            sb.append(jours).append(jours > 1 ? " jours" : " jour");
+        }
+        if (heures > 0) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(heures).append(heures > 1 ? " heures" : " heure");
+        }
+        // Les minutes ne s'affichent que sous la journee : sinon « 6 jours
+        // 23 heures 59 minutes » ajoute une precision inutile.
+        if (jours == 0 && minutes > 0) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(minutes).append(minutes > 1 ? " minutes" : " minute");
+        }
+        // Cas limite : exactement N jours pleins, ou N heures pleines sous la
+        // journee — sb n'est jamais vide ici puisque minutesTotal > 0.
+        return sb.toString();
     }
 
     /**

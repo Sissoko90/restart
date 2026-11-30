@@ -92,6 +92,15 @@ public interface IVerificationCodeService {
     /** Idem, par adresse email. */
     Mono<Void> validateCodeByEmail(String email, String code, VerificationCodeType type);
 
+    /**
+     * Vérifie un code SANS le consommer : mêmes contrôles que {@code validateCode}
+     * (inconnu, déjà utilisé, expiré, trop de tentatives), mais le code reste
+     * valide pour la validation consommante ultérieure. Un seul des deux
+     * identifiants est renseigné ({@code email} prioritaire).
+     */
+    Mono<Void> verifierCodeSansConsommer(String phoneNumber, String email, String code,
+                                         VerificationCodeType type);
+
     Mono<Void> cleanupExpiredCodes();
 
     Mono<Void> incrementAttempts(String phoneNumber, VerificationCodeType type);

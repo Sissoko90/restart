@@ -40,7 +40,7 @@ public final class RevocationDEssai {
         return new IRefreshTokenService() {
             @Override
             public Mono<RefreshToken> createRefreshToken(User user, String ipAddress,
-                                                         String userAgent) {
+                                                         String userAgent, String accessJti) {
                 return Mono.empty();
             }
 

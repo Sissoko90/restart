@@ -60,6 +60,7 @@ class FournisseursOAuth2EnTableauTest {
         CompteUtilisateurController controleur = new CompteUtilisateurController(
                 Mockito.mock(IAuthService.class),
                 Mockito.mock(ISecondFacteurService.class),
+                Mockito.mock(com.abdatytch.auth_service.service.IMotDePasseService.class),
                 Mockito.mock(ISessionService.class),
                 Mockito.mock(IConfirmationDeContactService.class),
                 comptesSociaux,

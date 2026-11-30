@@ -79,6 +79,7 @@ class AuthControllerTest {
         // « user » du rappel Apple, et un vrai lecteur JSON est plus fidele
         // qu'un simulacre pour cet usage.
         AuthController controleur = new AuthController(authService, oauth2Service,
+                Mockito.mock(com.abdatytch.auth_service.service.IVerificationCodeService.class),
                 new com.fasterxml.jackson.databind.ObjectMapper());
 
         // L'identite est ecrite dans le contexte Reactor, comme le fait le vrai
@@ -442,7 +443,8 @@ class AuthControllerTest {
         @Test
         @DisplayName("POST /auth/forgot-password rend 200")
         void demandeAcceptee() {
-            when(authService.initiateForgotPassword(anyString()))
+            when(authService.initiateForgotPassword(
+                    any(com.abdatytch.auth_service.dto.request.ForgotPasswordRequest.class)))
                     .thenReturn(Mono.just(new VerificationResponse()));
 
             client.post().uri("/auth/forgot-password")

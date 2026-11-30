@@ -62,7 +62,7 @@ class SecondFacteurServiceImplTest {
         service = new SecondFacteurServiceImpl(
                 userRepository, totpService, serviceDeVerrouillage(),
                 com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
-                        .aucunCodeDeSecours(), metriques(), "Restart Test");
+                        .aucunCodeDeSecours(), metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
 
         admin = new User();
         admin.setId("admin-1");

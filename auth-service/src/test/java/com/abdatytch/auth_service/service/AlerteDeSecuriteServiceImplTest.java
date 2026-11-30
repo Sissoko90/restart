@@ -134,7 +134,9 @@ class AlerteDeSecuriteServiceImplTest {
         };
 
         service = new AlerteDeSecuriteServiceImpl(
-                userRepository, messagerie, new AuthMetrics(registre));
+                userRepository, messagerie, new AuthMetrics(registre),
+                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.securite.JetonPasMoiRedis.class),
+                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.securite.PublicateurDeNotification.class));
 
         compte = new User();
         compte.setId("client-1");

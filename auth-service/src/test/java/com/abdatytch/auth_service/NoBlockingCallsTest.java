@@ -166,7 +166,7 @@ class NoBlockingCallsTest {
         when(authenticationLogService.logAuthenticationEvent(
                 any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         when(jwtService.generateToken(any(User.class))).thenReturn(Mono.just("token"));
-        when(refreshTokenService.createRefreshToken(any(), anyString(), anyString()))
+        when(refreshTokenService.createRefreshToken(any(), anyString(), anyString(), any()))
                 .thenReturn(Mono.just(new com.abdatytch.auth_service.entities.RefreshToken()));
         when(authResponseMapper.toAuthResponse(anyString(),
                 any(com.abdatytch.auth_service.entities.RefreshToken.class), any(Long.class), any(User.class)))
@@ -253,7 +253,7 @@ class NoBlockingCallsTest {
                 serviceDeVerrouillage(),
                 com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
                         .aucunCodeDeSecours(),
-                metriques(), "Restart Test");
+                metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
     }
 
     private AccountLockoutServiceImpl serviceDeVerrouillage() {

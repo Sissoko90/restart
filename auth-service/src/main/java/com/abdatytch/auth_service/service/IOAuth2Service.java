@@ -101,6 +101,26 @@ public interface IOAuth2Service {
      */
     Mono<OAuth2AuthResponse> echanger(String code);
 
+    /**
+     * Envoie un code de second facteur (SMS ou courriel) lors d'une connexion
+     * sociale dont le compte a activé un 2FA. TOTP ne passe pas par là.
+     *
+     * @param tempToken jeton de reprise rendu par l'échange avec
+     *        {@code twoFactorRequired}
+     * @param methode {@code sms} ou {@code email}
+     */
+    Mono<Void> demanderCodeSecondFacteurOAuth2(String tempToken, String methode);
+
+    /**
+     * Vérifie le second facteur d'une connexion sociale et délivre les jetons.
+     *
+     * <p>Accepte un code TOTP ou de secours si le TOTP est activé, sinon le code
+     * reçu par SMS/courriel. Le compte est identifié par le {@code tempToken},
+     * jamais par un paramètre du corps.
+     */
+    Mono<OAuth2AuthResponse> verifierSecondFacteurOAuth2(
+            String tempToken, String code, String ipAddress, String userAgent);
+
     /** URL de redirection vers le front pour un rappel en erreur. */
     String urlDErreur(String erreur, String description);
 }

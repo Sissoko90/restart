@@ -28,6 +28,20 @@ public class OAuth2AuthResponse {
     
     // Informations manquantes à compléter
     private String[] missingFields;
-    
+
+    // Second facteur EXIGE : le compte (social) a activé un 2FA.
+    //
+    // La connexion sociale n'échappe pas au 2FA de l'app : prouver son identité
+    // chez Google/Facebook ne remplace pas le facteur que la personne a elle-
+    // même posé ici. Quand c'est le cas, l'échange NE délivre PAS de jetons —
+    // il renvoie {@code twoFactorRequired=true}, la liste des méthodes activées,
+    // et un {@code tempToken} de reprise ; l'écran de retour demande le code,
+    // puis {@code /oauth2/2fa/verify} délivre les jetons.
+    private boolean twoFactorRequired;
+
+    // Les méthodes 2FA activées par le compte (totp, sms, email), et SEULEMENT
+    // celles-là — ne jamais proposer une méthode que la personne n'a pas posée.
+    private String[] availableMethods;
+
     private String message;
 }

@@ -49,7 +49,9 @@ class RappelAppleFormPostTest {
     void setUp() {
         oauth2Service = Mockito.mock(IOAuth2Service.class);
         AuthController controleur = new AuthController(
-                Mockito.mock(IAuthService.class), oauth2Service, new ObjectMapper());
+                Mockito.mock(IAuthService.class), oauth2Service,
+                Mockito.mock(com.abdatytch.auth_service.service.IVerificationCodeService.class),
+                new ObjectMapper());
 
         client = WebTestClient.bindToController(controleur).build();
 

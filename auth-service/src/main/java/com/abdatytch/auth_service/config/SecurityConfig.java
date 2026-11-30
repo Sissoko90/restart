@@ -181,12 +181,16 @@ public class SecurityConfig {
                 .pathMatchers(HttpMethod.POST, "/auth/phone/auth-verify").permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/phone/register-request").permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/phone/register-verify").permitAll()
+                // Vérification du code à l'étape de saisie, sans consommation :
+                // pré-session, public comme register-verify.
+                .pathMatchers(HttpMethod.POST, "/auth/phone/register-check").permitAll()
 
                 // --- Parcours par courriel ---
                 .pathMatchers(HttpMethod.POST, "/auth/email/auth-request").permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/email/auth-verify").permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/email/register").permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/email/register-verify").permitAll()
+                .pathMatchers(HttpMethod.POST, "/auth/email/register-check").permitAll()
 
                 // --- OAuth2 : le fournisseur redirige un navigateur, qui ne
                 //     porte aucun en-tete de notre choix ---
@@ -227,7 +231,13 @@ public class SecurityConfig {
                 // ROLE_OAUTH2_TEMP et rien d'autre. JwtAuthenticationWebFilter
                 // ne l'authentifie que sur ce chemin precis, de sorte qu'il ne
                 // puisse satisfaire aucun `.authenticated()` ailleurs.
-                .pathMatchers(HttpMethod.POST, "/auth/oauth2/complete-profile")
+                .pathMatchers(HttpMethod.POST,
+                        "/auth/oauth2/complete-profile",
+                        // Second facteur sur la connexion sociale : memes regles
+                        // que la completion — le jeton temporaire (ROLE_OAUTH2_TEMP)
+                        // identifie le compte avant que la session ne soit ouverte.
+                        "/auth/oauth2/2fa/send",
+                        "/auth/oauth2/2fa/verify")
                         .hasRole("OAUTH2_TEMP")
 
                 // Liste des fournisseurs sociaux utilisables : PUBLIC.
@@ -252,6 +262,9 @@ public class SecurityConfig {
                 // puisqu'on y ajoute un authentificateur a un compte existant.
                 .pathMatchers(HttpMethod.POST, "/auth/biometric/authenticate/initiate").permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/biometric/authenticate/verify").permitAll()
+                // « Ce n'est pas moi » : désaveu d'alerte sans session (le jeton
+                // du corps est le secret). Derrière la passerelle comme le reste.
+                .pathMatchers(HttpMethod.POST, "/auth/security/not-me").permitAll()
 
                 // Connexion des administrateurs de la plateforme. Publics par
                 // necessite, comme ci-dessus : un administrateur n'a aucune

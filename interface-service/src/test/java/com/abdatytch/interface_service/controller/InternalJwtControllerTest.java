@@ -74,7 +74,10 @@ class InternalJwtControllerTest {
         // gestionnaire et tous les appels repondaient 403 — avec un secret
         // pourtant identique des deux cotes.
         client = WebTestClient.bindToController(
-                new InternalJwtController(jwtService, SECRET)).build();
+                new InternalJwtController(
+                        jwtService,
+                        Mockito.mock(com.abdatytch.interface_service.service.IDevTokenBlacklistService.class),
+                        SECRET)).build();
     }
 
     /** Pose le type et les rôles que le jeton présenté est censé porter. */

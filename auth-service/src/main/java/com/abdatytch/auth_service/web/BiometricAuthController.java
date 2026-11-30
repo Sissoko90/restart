@@ -9,6 +9,7 @@ import com.abdatytch.auth_service.dto.response.BiometricVerificationResponse;
 import com.abdatytch.auth_service.enums.BiometricType;
 import com.abdatytch.auth_service.service.IBiometricAuthService;
 import com.abdatytch.auth_service.util.AppelantAuthentifie;
+import com.abdatytch.auth_service.util.ReactiveRequestUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -110,10 +112,27 @@ public class BiometricAuthController {
 
     @PostMapping("/authenticate/verify")
     public Mono<ResponseEntity<BiometricVerificationResponse>> verifyAuthentication(
-            @Valid @RequestBody BiometricVerificationRequest request) {
+            @Valid @RequestBody BiometricVerificationRequest request,
+            ServerWebExchange exchange) {
         log.info("Verification de l'authentification biometrique");
 
-        return biometricAuthService.verifyAuthentication(request).map(ResponseEntity::ok);
+        // Vrais IP/User-Agent de la requete, et identifiant d'appareil
+        // (X-Device-Id) pose dans le contexte Reactor : la session passkey porte
+        // alors le VRAI appareil et se deduplique « une session par appareil »,
+        // au lieu d'empiler une session anonyme a chaque connexion biometrique
+        // sur le meme navigateur. Sans cela, createRefreshToken recevait
+        // (null, null) et aucun deviceId.
+        String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
+        String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
+        String deviceId = ReactiveRequestUtil.getDeviceId(exchange);
+
+        Mono<BiometricVerificationResponse> chaine =
+                biometricAuthService.verifyAuthentication(request, ipAddress, userAgent);
+        if (deviceId != null && !deviceId.isBlank()) {
+            chaine = chaine.contextWrite(ctx ->
+                    ctx.put(ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID, deviceId));
+        }
+        return chaine.map(ResponseEntity::ok);
     }
 
     @GetMapping("/credentials")

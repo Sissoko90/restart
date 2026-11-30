@@ -71,6 +71,17 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
     private final ReactiveRedisTemplate<String, String> reactiveRedisTemplate;
     private final WebAuthnVerifier webAuthnVerifier;
     private final IRefreshTokenService refreshTokenService;
+    private final com.abdatytch.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService;
+    /**
+     * Le verrou de compte, OPPOSÉ ici aussi.
+     *
+     * <p>La connexion par mot de passe vérifie déjà le verrou ; la biométrie est
+     * un chemin de connexion à part entière et ne le faisait pas. Un compte
+     * verrouillé par « ce n'est pas moi » pouvait donc rentrer par passkey. On
+     * réutilise le détenteur unique de la règle ({@code assurerNonVerrouille}),
+     * jamais une copie locale du test « verrouillé ».
+     */
+    private final com.abdatytch.auth_service.service.IAccountLockoutService accountLockoutService;
 
     /**
      * Interrupteur d'exploitation du parcours biometrique. Actif par defaut.
@@ -173,13 +184,29 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
                         .registeredAt(credential.getRegisteredAt())
                         .message(AppConstants.BIOMETRIE_ENREGISTREMENT_REUSSI)
                         .success(true)
-                        .build());
+                        .build())
+                // Alerte « sécurité activée » : enrôler un authentificateur
+                // biométrique est un événement rare et notable. Best-effort (le
+                // service d'alerte avale ses erreurs), et on relit le compte pour
+                // en avoir l'adresse et l'identité.
+                .flatMap(reponse -> requireUser(userId)
+                        .flatMap(user -> alerteDeSecuriteService.securiteActivee(user,
+                                "la biométrie (empreinte / visage)",
+                                com.abdatytch.auth_service.dto.ContexteDeSecurite.de(null, null))
+                                .thenReturn(reponse))
+                        .defaultIfEmpty(reponse));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Mono<BiometricVerificationResponse> initiateAuthenticationParIdentifiant(
             String identifiant) {
+        // SANS identifiant : flux PASSKEY. On ne resout aucun compte ici — la
+        // cle decouvrable portera elle-meme le userHandle a la verification, et
+        // le defi est range par sa propre valeur.
+        if (identifiant == null || identifiant.isBlank()) {
+            return initiateAuthenticationDecouvrable();
+        }
         return IdentifiantDeCompte.resoudre(userRepository, identifiant)
                 // Identifiant inconnu : MEME erreur qu'un compte sans
                 // authentificateur, formulee par initiateAuthentication. Deux
@@ -187,6 +214,31 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.INVALID_INPUT,
                         AppConstants.BIOMETRIE_INDISPONIBLE)))
                 .flatMap(user -> initiateAuthentication(user.getId()));
+    }
+
+    /**
+     * Debut d'une connexion PASSKEY, sans identifiant.
+     *
+     * <p>Le defi est range par SA PROPRE valeur (et non par utilisateur,
+     * inconnu a ce stade). A la verification, la cle decouvrable fournit le
+     * {@code credentialId} — donc le compte — et le client renvoie ce meme
+     * defi : on le retrouve dans Redis (preuve qu'on l'a emis), on le consomme,
+     * et {@code webauthn4j} verifie que l'authentificateur l'a bien signe.
+     *
+     * <p>On ne resout, ne compte ni ne nomme aucun compte ici : rien a
+     * enumerer. Un navigateur sans cle decouvrable n'obtiendra tout simplement
+     * aucune assertion a {@code get()} — c'est le flux AVEC identifiant qui sert
+     * alors de repli.
+     */
+    private Mono<BiometricVerificationResponse> initiateAuthenticationDecouvrable() {
+        String challenge = generateChallenge();
+        return reactiveRedisTemplate.opsForValue()
+                .set(cleChallengeDecouvrable(challenge), challenge, CHALLENGE_EXPIRATION)
+                .thenReturn(BiometricVerificationResponse.builder()
+                        .success(true)
+                        .challenge(challenge)
+                        .message("Challenge généré. Présentez votre authentificateur.")
+                        .build());
     }
 
     /**
@@ -243,7 +295,8 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
 
     @Override
     @Transactional
-    public Mono<BiometricVerificationResponse> verifyAuthentication(BiometricVerificationRequest request) {
+    public Mono<BiometricVerificationResponse> verifyAuthentication(
+            BiometricVerificationRequest request, String ipAddress, String userAgent) {
         if (!authentificationActivee) {
             log.warn("Authentification biometrique refusee : parcours desactive par configuration");
             return Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS,
@@ -262,22 +315,26 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
                         : Mono.<BiometricCredential>error(refus()))
                 .flatMap(credential -> requireUser(credential.getUserId())
                         .flatMap(user -> Boolean.TRUE.equals(user.getIsActive())
-                                ? verifierAssertionEtEmettre(credential, user, request)
+                                // Compte actif : on oppose ENSUITE le verrou.
+                                // `assurerNonVerrouille` lève ACCOUNT_LOCKED si le
+                                // verrou court, et rend l'utilisateur sinon.
+                                ? accountLockoutService.assurerNonVerrouille(user)
+                                        .flatMap(deverrouille -> verifierAssertionEtEmettre(
+                                                credential, deverrouille, request, ipAddress, userAgent))
                                 : Mono.<BiometricVerificationResponse>error(
                                         new AuthException(ErrorCode.ACCOUNT_DISABLED))));
     }
 
     private Mono<BiometricVerificationResponse> verifierAssertionEtEmettre(
-            BiometricCredential credential, User user, BiometricVerificationRequest request) {
+            BiometricCredential credential, User user, BiometricVerificationRequest request,
+            String ipAddress, String userAgent) {
 
-        String cleChallenge = cleChallengeAuthentification(user.getId());
-
-        return reactiveRedisTemplate.opsForValue().get(cleChallenge)
+        return lireLeDefi(user.getId(), request.getChallenge())
                 // Sans challenge enregistre, aucune fraicheur n'est prouvable :
                 // on refuse plutot que d'accepter une assertion dont on ne sait
                 // pas a quoi elle repond.
                 .switchIfEmpty(Mono.error(refus()))
-                .flatMap(challenge -> Mono.fromCallable(() -> webAuthnVerifier.verifierAssertion(
+                .flatMap(defi -> Mono.fromCallable(() -> webAuthnVerifier.verifierAssertion(
                                 credential.getPublicKey(),
                                 credential.getCounter() == null ? 0L : credential.getCounter(),
                                 request.getCredentialId(),
@@ -285,24 +342,61 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
                                 request.getAuthenticatorData(),
                                 request.getClientDataJSON(),
                                 request.getSignature(),
-                                challenge))
+                                defi.valeur()))
                         .subscribeOn(Schedulers.boundedElastic())
-                        .onErrorMap(WebAuthnVerificationException.class, e -> refus()))
-                .flatMap(nouveauCompteur -> {
-                    // Le compteur rendu par webauthn4j est celui de l'assertion,
-                    // et non un increment local. C'est ce qui permet de detecter
-                    // un authentificateur clone : la bibliotheque refuse un
-                    // compteur qui ne progresse pas, mais encore faut-il
-                    // persister celui qu'elle a valide.
-                    credential.setCounter(nouveauCompteur);
-                    credential.setLastUsedAt(LocalDateTime.now());
+                        .onErrorMap(WebAuthnVerificationException.class, e -> refus())
+                        .flatMap(nouveauCompteur -> {
+                            // Le compteur rendu par webauthn4j est celui de
+                            // l'assertion, et non un increment local. C'est ce
+                            // qui permet de detecter un authentificateur clone :
+                            // la bibliotheque refuse un compteur qui ne progresse
+                            // pas, mais encore faut-il persister celui qu'elle a
+                            // valide.
+                            credential.setCounter(nouveauCompteur);
+                            credential.setLastUsedAt(LocalDateTime.now());
 
-                    return biometricCredentialRepository.save(credential)
-                            // Challenge a usage unique : le supprimer empeche de
-                            // rejouer la meme assertion pendant sa duree de vie.
-                            .then(reactiveRedisTemplate.delete(cleChallenge))
-                            .then(Mono.defer(() -> buildVerificationResponse(user, credential)));
-                });
+                            return biometricCredentialRepository.save(credential)
+                                    // Challenge a usage unique : le supprimer
+                                    // empeche de rejouer la meme assertion
+                                    // pendant sa duree de vie.
+                                    .then(reactiveRedisTemplate.delete(defi.cle()))
+                                    .then(Mono.defer(() ->
+                                            buildVerificationResponse(user, credential,
+                                                    ipAddress, userAgent)));
+                        }));
+    }
+
+    /**
+     * Lit le defi a verifier — qu'il vienne du flux AVEC identifiant (range par
+     * utilisateur) ou du flux PASSKEY (range par sa propre valeur) — et rend le
+     * defi AVEC sa clef Redis, pour pouvoir le consommer apres un succes.
+     *
+     * <p>Le flux par utilisateur est essaye d'abord. A defaut, le defi passkey
+     * est retrouve par la valeur que le client renvoie. Trouver la clef par
+     * cette valeur est sur : sa PRESENCE dans Redis prouve que le serveur l'a
+     * emise (un attaquant ne peut pas inventer une valeur deja presente), et
+     * {@code webauthn4j} verifie ensuite que l'authentificateur l'a signee.
+     * Toute la fraicheur tient au couple « present dans Redis + signe par la
+     * cle privee » — jamais a la seule parole du client.
+     */
+    private Mono<DefiEnAttente> lireLeDefi(String userId, String challengeDeLaRequete) {
+        String cleUtilisateur = cleChallengeAuthentification(userId);
+        Mono<DefiEnAttente> parUtilisateur = reactiveRedisTemplate.opsForValue()
+                .get(cleUtilisateur)
+                .map(valeur -> new DefiEnAttente(valeur, cleUtilisateur));
+
+        if (challengeDeLaRequete == null || challengeDeLaRequete.isBlank()) {
+            return parUtilisateur;
+        }
+        String cleDecouvrable = cleChallengeDecouvrable(challengeDeLaRequete);
+        return parUtilisateur.switchIfEmpty(Mono.defer(() -> reactiveRedisTemplate
+                .opsForValue()
+                .get(cleDecouvrable)
+                .map(valeur -> new DefiEnAttente(valeur, cleDecouvrable))));
+    }
+
+    /** Un defi lu dans Redis et la clef qui permettra de le consommer. */
+    private record DefiEnAttente(String valeur, String cle) {
     }
 
     /**
@@ -318,7 +412,9 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
     }
 
     private Mono<BiometricVerificationResponse> buildVerificationResponse(User user,
-                                                                          BiometricCredential credential) {
+                                                                          BiometricCredential credential,
+                                                                          String ipAddress,
+                                                                          String userAgent) {
         // Le jeton de rafraichissement est un VRAI jeton, distinct du jeton
         // d'acces.
         //
@@ -328,9 +424,16 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
         // dans la table des jetons de rafraichissement donc ni revocable ni
         // tracable, et un jeton presente comme « de rafraichissement » etait
         // directement utilisable comme jeton d'acces.
+        //
+        // ipAddress/userAgent sont ceux de la requete reelle (plus de null) : la
+        // session biometrique porte le vrai appareil. Le device_id, lui, vient
+        // du contexte Reactor pose par le controleur — c'est ce qui permet la
+        // regle « une session par appareil » et evite d'empiler une session a
+        // chaque connexion passkey sur le meme navigateur.
         return jwtService.generateToken(user)
                 .flatMap(accessToken -> refreshTokenService
-                        .createRefreshToken(user, null, null)
+                        .createRefreshToken(user, ipAddress, userAgent,
+                                jwtService.getTokenIdFromToken(accessToken))
                         .map(jetonRafraichissement -> {
                             log.info("Authentification biométrique réussie pour l'utilisateur: {}",
                                     user.getId());
@@ -418,5 +521,17 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
     /** Clef Redis du challenge d'authentification, par utilisateur. */
     private static String cleChallengeAuthentification(String userId) {
         return BIOMETRIC_CHALLENGE_PREFIX + "authenticate:" + userId;
+    }
+
+    /**
+     * Clef Redis d'un defi PASSKEY sans identifiant, rangee par SA valeur.
+     *
+     * <p>A l'initiation, le compte est inconnu : on ne peut pas ranger le defi
+     * par utilisateur. On le range donc par lui-meme ; a la verification, la
+     * cle decouvrable fournira le compte, et ce meme defi — present ici —
+     * prouvera qu'on l'a emis.
+     */
+    private static String cleChallengeDecouvrable(String challenge) {
+        return BIOMETRIC_CHALLENGE_PREFIX + "discoverable:" + challenge;
     }
 }

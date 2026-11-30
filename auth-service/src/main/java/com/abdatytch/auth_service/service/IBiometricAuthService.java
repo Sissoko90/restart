@@ -49,7 +49,18 @@ public interface IBiometricAuthService {
      */
     Mono<BiometricVerificationResponse> initiateAuthenticationParIdentifiant(String identifiant);
 
-    Mono<BiometricVerificationResponse> verifyAuthentication(BiometricVerificationRequest request);
+    /**
+     * Vérifie l'assertion et ouvre la session.
+     *
+     * <p>{@code ipAddress} et {@code userAgent} sont ceux de la requête réelle :
+     * la session créée porte le vrai appareil, comme une connexion par mot de
+     * passe. L'identifiant d'appareil ({@code X-Device-Id}), lui, voyage par le
+     * contexte Reactor posé par le contrôleur — c'est lui qui permet la règle
+     * « une session par appareil » et évite d'empiler une session par connexion
+     * biométrique sur le même navigateur.
+     */
+    Mono<BiometricVerificationResponse> verifyAuthentication(
+            BiometricVerificationRequest request, String ipAddress, String userAgent);
 
     /** Les authentificateurs de l'appelant, en DTO : voir {@link #completeRegistration}. */
     Flux<BiometricCredentialResponse> getUserCredentials(String userId);

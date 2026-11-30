@@ -69,9 +69,25 @@ public class InternalJwtController {
 
     private final IDevJwtService jwtService;
 
+    /**
+     * Le magasin de révocation que LA PASSERELLE consulte à chaque requête
+     * (clé {@code dev:token:blacklist:<jti>}, Redis de sécurité partagé).
+     *
+     * <p>C'est interface-service qui le possède ; auth-service n'y écrit pas
+     * directement. Quand un utilisateur ferme une session, auth-service appelle
+     * {@code /internal/jwt/revoke} avec le {@code jti} du jeton d'accès de cette
+     * session, et c'est ici — chez le propriétaire — que la révocation est
+     * posée. Sans cela, auth-service révoquait dans SON propre magasin, que la
+     * passerelle ne lit jamais : la fermeture n'expulsait donc pas avant
+     * l'expiration du jeton.
+     */
+    private final com.abdatytch.interface_service.service.IDevTokenBlacklistService tokenBlacklist;
+
     public InternalJwtController(IDevJwtService jwtService,
+                                 com.abdatytch.interface_service.service.IDevTokenBlacklistService tokenBlacklist,
                                  @Value("${security.internal-secret}") String internalSecret) {
         this.jwtService = jwtService;
+        this.tokenBlacklist = tokenBlacklist;
         this.internalSecret = internalSecret;
     }
 
@@ -289,7 +305,60 @@ public class InternalJwtController {
                 });
     }
 
+    /**
+     * Révoque un jeton d'accès par son {@code jti}, dans le magasin que la
+     * passerelle consulte à chaque requête.
+     *
+     * <p>Appelé par auth-service à la fermeture d'une session : le jeton d'accès
+     * de cette session cesse d'être accepté <b>immédiatement</b>, sans attendre
+     * sa péremption. {@code expirationMs} borne la durée de vie de l'entrée de
+     * liste noire — il suffit qu'elle dépasse la durée de vie restante du jeton
+     * (le {@code jti} étant unique, une entrée trop longue est sans effet de
+     * bord).
+     */
+    @PostMapping("/revoke")
+    public Mono<ResponseEntity<Map<String, Object>>> revokeToken(
+            @RequestHeader("X-Internal-Secret") String secretHeader,
+            @RequestBody JwtRevokeRequest request) {
+
+        if (!SecretComparisonUtil.matches(internalSecret, secretHeader)) {
+            log.warn("Tentative d'accès non autorisée à /internal/jwt/revoke - Secret invalide");
+            return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Unauthorized - Invalid internal secret")));
+        }
+
+        if (request.getTokenId() == null || request.getTokenId().isBlank()) {
+            return Mono.just(ResponseEntity.badRequest()
+                    .body(Map.of("error", "tokenId (jti) requis")));
+        }
+
+        // Défaut prudent : une entrée trop longue est inoffensive (jti unique),
+        // une entrée trop courte laisserait le jeton survivre. 15 min couvre le
+        // TTL du jeton d'accès.
+        long ttl = request.getExpirationMs() > 0 ? request.getExpirationMs() : 900_000L;
+
+        log.info("Révocation du jeton d'accès {} (TTL {}ms)", request.getTokenId(), ttl);
+        return tokenBlacklist.revokeToken(request.getTokenId(), ttl)
+                .thenReturn(ResponseEntity.ok(Map.<String, Object>of("revoked", true)))
+                .onErrorResume(e -> {
+                    log.error("Échec de la révocation du jeton {} : {}",
+                            request.getTokenId(), e.getMessage());
+                    return Mono.just(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                            .body(Map.of("error", "revocation failed")));
+                });
+    }
+
     // Request DTOs
+    public static class JwtRevokeRequest {
+        private String tokenId;
+        private long expirationMs;
+
+        public String getTokenId() { return tokenId; }
+        public void setTokenId(String tokenId) { this.tokenId = tokenId; }
+        public long getExpirationMs() { return expirationMs; }
+        public void setExpirationMs(long expirationMs) { this.expirationMs = expirationMs; }
+    }
+
     public static class JwtSignRequest {
         private String userId;
         private String projectId;

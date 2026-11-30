@@ -8,12 +8,21 @@ import com.abdatytch.auth_service.exception.AuthException;
 import com.abdatytch.auth_service.metrics.AuthMetrics;
 import com.abdatytch.auth_service.repository.UserRepository;
 import com.abdatytch.auth_service.service.IAlerteDeSecuriteService;
+import com.abdatytch.auth_service.service.securite.JetonPasMoiRedis;
+import com.abdatytch.auth_service.service.securite.PublicateurDeNotification;
+import com.abdatytch.commons.notification.DemandeDeNotification;
 import com.abdatytch.commons.notification.IMessagerieSortante;
 import com.abdatytch.commons.notification.CanalDeNotification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.UUID;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -32,6 +41,9 @@ public class AlerteDeSecuriteServiceImpl implements IAlerteDeSecuriteService {
     static final String EVENEMENT_ADRESSE = "adresse_modifiee";
     static final String EVENEMENT_NUMERO = "numero_modifie";
     static final String EVENEMENT_CONNEXION = "nouvelle_connexion";
+    static final String EVENEMENT_NOUVEL_APPAREIL = "nouvel_appareil";
+    static final String EVENEMENT_SECURITE_ACTIVEE = "securite_activee";
+    static final String EVENEMENT_IDENTIFIANTS_MENACES = "identifiants_menaces";
 
     /** Resultats. Valeurs BORNEES. */
     static final String RESULTAT_ENVOYEE = "envoyee";
@@ -73,6 +85,35 @@ public class AlerteDeSecuriteServiceImpl implements IAlerteDeSecuriteService {
     private final IMessagerieSortante messagerie;
 
     private final AuthMetrics authMetrics;
+
+    /** Le jeton à usage unique porté par l'action « ce n'est pas moi ». */
+    private final JetonPasMoiRedis jetonPasMoi;
+
+    /** Publie sur Kafka pour atteindre IN_APP / WEBSOCKET / PUSH. */
+    private final PublicateurDeNotification publicateur;
+
+    /** Base de l'URL du frontend, pour composer le lien public « pas moi ». */
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
+
+    /**
+     * Base DEDIEE au lien « ce n'est pas moi », distincte de {@link #frontendUrl}.
+     *
+     * <p>Par defaut elle VAUT {@code frontend-url} : en production, un seul
+     * domaine https sert tout, et ce lien doit viser le meme front que le reste.
+     *
+     * <p>En developpement, elle est surchargee vers {@code http://127.0.0.1:5173}.
+     * La raison n'est pas cote serveur mais cote navigateur : Safari epingle
+     * {@code localhost} en HTTPS obligatoire (HSTS) des qu'un service l'a servi
+     * une fois en https, et cet epinglage vaut pour l'HOTE, tous ports confondus.
+     * Il force alors aussi Vite:5173 en https, que Vite ne sait pas servir, et le
+     * lien recu par courriel ne s'ouvre plus. {@code 127.0.0.1} est un autre hote,
+     * que Safari n'a pas epingle. On ne deplace QUE ce lien : {@code frontend-url}
+     * gouverne le retour OAuth2 et l'origine de session, et le basculer ferait
+     * diverger l'origine WebAuthn (rp-id=localhost).
+     */
+    @Value("${app.securite-lien-base:${app.frontend-url}}")
+    private String baseLienSecurite;
 
     @Override
     public Mono<Void> motDePasseModifie(User user, ContexteDeSecurite contexte) {
@@ -150,6 +191,85 @@ public class AlerteDeSecuriteServiceImpl implements IAlerteDeSecuriteService {
                 AppConstants.MODELE_ALERTE_CONNEXION,
                 circonstances(contexte),
                 List.of(Destination.courriel(adresseVerifieeDe(user))));
+    }
+
+    @Override
+    public Mono<Void> nouvelleConnexionNouvelAppareil(User user, ContexteDeSecurite contexte,
+                                                      String deviceId) {
+        return jetonPasMoi.creer(new JetonPasMoiRedis.Charge(
+                        user.getId(), JetonPasMoiRedis.Portee.NOUVEL_APPAREIL, deviceId))
+                .flatMap(jeton -> alerteRiche(user, EVENEMENT_NOUVEL_APPAREIL,
+                        AppConstants.MODELE_ALERTE_NOUVEL_APPAREIL,
+                        java.util.Map.of(
+                                AppConstants.VARIABLE_CIRCONSTANCES, circonstances(contexte),
+                                AppConstants.VARIABLE_LIEN, lienPasMoi(jeton))))
+                // La fabrique du jeton (Redis) ne doit jamais faire échouer la connexion.
+                .onErrorResume(erreur -> {
+                    log.warn("Alerte « nouvel appareil » non envoyée ({})",
+                            erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                });
+    }
+
+    @Override
+    public Mono<Void> securiteActivee(User user, String libelleActivation,
+                                      ContexteDeSecurite contexte) {
+        return jetonPasMoi.creer(new JetonPasMoiRedis.Charge(
+                        user.getId(), JetonPasMoiRedis.Portee.ACTIVATION, null))
+                .flatMap(jeton -> alerteRiche(user, EVENEMENT_SECURITE_ACTIVEE,
+                        AppConstants.MODELE_ALERTE_SECURITE_ACTIVEE,
+                        java.util.Map.of(
+                                AppConstants.VARIABLE_CIRCONSTANCES, circonstances(contexte),
+                                AppConstants.VARIABLE_LIBELLE, libelleActivation,
+                                AppConstants.VARIABLE_LIEN, lienPasMoi(jeton))))
+                .onErrorResume(erreur -> {
+                    log.warn("Alerte « sécurité activée » non envoyée ({})",
+                            erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                });
+    }
+
+    @Override
+    public Mono<Void> identifiantsMenaces(User user) {
+        return alerteRiche(user, EVENEMENT_IDENTIFIANTS_MENACES,
+                AppConstants.MODELE_ALERTE_IDENTIFIANTS_MENACES, java.util.Map.of())
+                .onErrorResume(erreur -> Mono.empty());
+    }
+
+    /**
+     * Envoie une alerte RICHE : l'e-mail par le chemin éprouvé
+     * ({@code IMessagerieSortante}, qui connaît l'adresse auth vérifiée), ET les
+     * canaux IN_APP / PUSH / WEBSOCKET par Kafka.
+     *
+     * <p>Pourquoi deux chemins et non le seul {@code DemandeDeNotification.critique}
+     * (qui inclut COURRIEL) : la résolution de l'adresse e-mail par Kafka passe
+     * par user-service, qui ne détient pas forcément l'adresse du compte auth. On
+     * garde donc l'e-mail sur le chemin qui a l'adresse en main, et on retire
+     * COURRIEL de la demande Kafka pour ne pas risquer un double envoi.
+     */
+    private Mono<Void> alerteRiche(User user, String evenement, String modele,
+                                   java.util.Map<String, String> variables) {
+        String courrielVerifie = adresseVerifieeDe(user);
+        Mono<Void> parCourriel = courrielVerifie == null
+                ? Mono.empty()
+                : envoye(messagerie.envoyer(IMessagerieSortante.Demande.critique(
+                        CanalDeNotification.COURRIEL, courrielVerifie, modele, variables)),
+                        evenement, user);
+
+        DemandeDeNotification demande = new DemandeDeNotification(
+                UUID.randomUUID(), user.getId(),
+                List.of(CanalDeNotification.IN_APP, CanalDeNotification.PUSH,
+                        CanalDeNotification.WEBSOCKET),
+                modele, variables, DemandeDeNotification.Urgence.CRITIQUE,
+                "auth-service", null, Instant.now());
+
+        return parCourriel.then(publicateur.publier(demande));
+    }
+
+    /** Le lien public « ce n'est pas moi », jeton compris. */
+    private String lienPasMoi(String jeton) {
+        return baseLienSecurite + AppConstants.CHEMIN_FRONT_PAS_MOI + "?token="
+                + URLEncoder.encode(jeton, StandardCharsets.UTF_8);
     }
 
     @Override

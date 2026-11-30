@@ -9,6 +9,30 @@ public final class AppConstants {
     // Verification Code
     public static final int VERIFICATION_CODE_LENGTH = 6;
     public static final int VERIFICATION_CODE_EXPIRY_MINUTES = 10;
+
+    /**
+     * Conditions générales d'utilisation.
+     *
+     * {@code CGU_VERSION} identifie la version acceptée : on la conserve avec
+     * l'horodatage de l'acceptation, car une preuve de consentement sans la
+     * version du texte accepté ne prouve rien. À faire évoluer à chaque
+     * révision des CGU.
+     */
+    public static final String CGU_VERSION = "1.0";
+    public static final String CGU_REQUIRED_MESSAGE =
+            "L'acceptation des conditions générales d'utilisation est obligatoire";
+
+    /**
+     * Méthode d'inscription, conservée sur le compte.
+     *
+     * Le serveur la DÉDUIT de l'endpoint appelé — le client ne l'envoie pas :
+     * {@code phone/register-verify} vaut {@code PHONE}, {@code email/...} vaut
+     * {@code EMAIL}, et une inscription par fournisseur tiers porte le nom du
+     * fournisseur. Utile au support et aux statistiques (« par où les gens
+     * s'inscrivent-ils ? ») sans rien demander de plus à l'inscription.
+     */
+    public static final String REGISTRATION_METHOD_PHONE = "PHONE";
+    public static final String REGISTRATION_METHOD_EMAIL = "EMAIL";
     public static final int MAX_VERIFICATION_ATTEMPTS = 3;
     public static final int CODE_RESEND_DELAY_SECONDS = 60;
 
@@ -164,6 +188,9 @@ public final class AppConstants {
     // OAuth2 Endpoints
     public static final String OAUTH2_CALLBACK_ENDPOINT = "/oauth2/callback";
     public static final String OAUTH2_COMPLETE_PROFILE_ENDPOINT = "/oauth2/complete-profile";
+    /** Second facteur sur la connexion sociale : envoi d'un code, puis verification. */
+    public static final String OAUTH2_2FA_SEND_ENDPOINT = "/oauth2/2fa/send";
+    public static final String OAUTH2_2FA_VERIFY_ENDPOINT = "/oauth2/2fa/verify";
     public static final String OAUTH2_CALLBACK_PROVIDER_ENDPOINT = "/oauth2/callback/{provider}";
     public static final String LOGIN_ENDPOINT = "/login";
     public static final String LOGOUT_ENDPOINT = "/logout";
@@ -191,6 +218,17 @@ public final class AppConstants {
     public static final String TOTP_CONFIRM_ENDPOINT = "/totp/confirm";
     public static final String TOTP_ENDPOINT = "/totp";
 
+    /** Gestion des méthodes 2FA par SMS / e-mail (le TOTP a ses propres endpoints). */
+    public static final String TWOFA_METHODS_ENDPOINT = "/2fa/methods";
+    public static final String TWOFA_SMS_ENABLE_ENDPOINT = "/2fa/sms/enable";
+    public static final String TWOFA_SMS_DISABLE_ENDPOINT = "/2fa/sms/disable";
+    public static final String TWOFA_EMAIL_ENABLE_ENDPOINT = "/2fa/email/enable";
+    public static final String TWOFA_EMAIL_DISABLE_ENDPOINT = "/2fa/email/disable";
+    public static final String TWOFA_SMS_ACTIVE_MESSAGE = "Double facteur par SMS activé";
+    public static final String TWOFA_SMS_DESACTIVE_MESSAGE = "Double facteur par SMS désactivé";
+    public static final String TWOFA_EMAIL_ACTIVE_MESSAGE = "Double facteur par e-mail activé";
+    public static final String TWOFA_EMAIL_DESACTIVE_MESSAGE = "Double facteur par e-mail désactivé";
+
     /** Sessions ouvertes du compte. */
     public static final String SESSIONS_ENDPOINT = "/sessions";
     public static final String SESSION_PAR_ID_ENDPOINT = "/sessions/{sessionId}";
@@ -210,6 +248,14 @@ public final class AppConstants {
      */
     public static final String PHONE_CHANGE_REQUEST_ENDPOINT = "/phone/change-request";
     public static final String PHONE_CHANGE_VERIFY_ENDPOINT = "/phone/change-verify";
+
+    /**
+     * Remplacement de l'adresse, en deux etapes. Jumeau de {@code /phone/change-*}.
+     *
+     * <p>Distinct de {@code /email/confirm-*}, qui VERIFIE l'adresse courante.
+     */
+    public static final String EMAIL_CHANGE_REQUEST_ENDPOINT = "/email/change-request";
+    public static final String EMAIL_CHANGE_VERIFY_ENDPOINT = "/email/change-verify";
 
     /** Appareils de confiance. */
     public static final String APPAREILS_DE_CONFIANCE_ENDPOINT = "/trusted-devices";
@@ -246,6 +292,18 @@ public final class AppConstants {
     public static final String PHONE_AUTH_VERIFY_ENDPOINT = "/phone/auth-verify";
     public static final String PHONE_REGISTER_REQUEST_ENDPOINT = "/phone/register-request";
     public static final String PHONE_REGISTER_VERIFY_ENDPOINT = "/phone/register-verify";
+    /**
+     * Vérifie un code d'inscription SANS le consommer ni créer de compte.
+     *
+     * L'inscription crée le compte en un seul appel (code + mot de passe). L'écran
+     * de saisie du code ne pouvait donc rien vérifier et avançait à l'aveugle. Cet
+     * endpoint lui permet de dire « code expiré / invalide » tout de suite, sans
+     * marquer le code utilisé — la vraie validation (consommante) reste à
+     * {@code register-verify}.
+     */
+    public static final String PHONE_REGISTER_CHECK_ENDPOINT = "/phone/register-check";
+    public static final String EMAIL_REGISTER_CHECK_ENDPOINT = "/email/register-check";
+    public static final String CODE_VALID_MESSAGE = "Code valide";
 
     // API Endpoints - Auth by Email (OTP)
     public static final String EMAIL_AUTH_REQUEST_ENDPOINT = "/email/auth-request";
@@ -496,6 +554,21 @@ public final class AppConstants {
     public static final String MODELE_ALERTE_NUMERO = "securite.numero-modifie";
     public static final String MODELE_ALERTE_CONNEXION = "securite.nouvelle-connexion";
 
+    /** Modeles des alertes riches (multi-canal + action « ce n'est pas moi »). */
+    public static final String MODELE_ALERTE_NOUVEL_APPAREIL =
+            "securite.nouvelle-connexion-nouvel-appareil";
+    public static final String MODELE_ALERTE_SECURITE_ACTIVEE = "securite.securite-activee";
+    public static final String MODELE_ALERTE_IDENTIFIANTS_MENACES =
+            "securite.identifiants-menaces";
+
+    /** Variable : le lien public « ce n'est pas moi » (porte le jeton). */
+    public static final String VARIABLE_LIEN = "lien";
+    /** Variable : le libelle lisible de la securite activee. */
+    public static final String VARIABLE_LIBELLE = "libelle";
+
+    /** Chemin de la page publique « ce n'est pas moi » (sur le frontend). */
+    public static final String CHEMIN_FRONT_PAS_MOI = "/securite/pas-moi";
+
     /**
      * La variable que les quatre modeles d'alerte placent.
      *
@@ -525,6 +598,26 @@ public final class AppConstants {
             "Changement de numero refuse au compte {} : aucun mot de passe a opposer";
     public static final String LOG_WARN_CHANGEMENT_NUMERO_SANS_DEMANDE =
             "Confirmation de changement de numero refusee au compte {} : "
+            + "aucune demande en cours ou demande expiree";
+
+    // ------------------------------------------------------------------
+    // Changement d'adresse electronique (jumeau du numero)
+    // ------------------------------------------------------------------
+
+    /** Le code part a la NOUVELLE adresse : elle seule prouve qu'on la detient. */
+    public static final String CHANGEMENT_EMAIL_CODE_ENVOYE =
+            "Un code de confirmation a ete envoye a la nouvelle adresse";
+    public static final String EMAIL_CHANGE =
+            "Adresse electronique modifiee. L'ancienne adresse a ete prevenue.";
+
+    public static final String LOG_INFO_CHANGEMENT_EMAIL_DEMANDE =
+            "Changement d'adresse demande par le compte {}";
+    public static final String LOG_INFO_EMAIL_CHANGE =
+            "Adresse changee pour le compte {} : l'ancienne est prevenue";
+    public static final String LOG_WARN_CHANGEMENT_EMAIL_SANS_MOT_DE_PASSE =
+            "Changement d'adresse refuse au compte {} : aucun mot de passe a opposer";
+    public static final String LOG_WARN_CHANGEMENT_EMAIL_SANS_DEMANDE =
+            "Confirmation de changement d'adresse refusee au compte {} : "
             + "aucune demande en cours ou demande expiree";
 
     // Les lignes de CIRCONSTANCES : des faits, que ce service est seul a

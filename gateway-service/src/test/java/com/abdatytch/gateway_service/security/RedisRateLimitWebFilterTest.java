@@ -660,4 +660,66 @@ class RedisRateLimitWebFilterTest {
             verify(repliLocal).tryConsume(anyString(), Mockito.anyInt());
         }
     }
+
+    /** POST avec un jeton Bearer, comme un appel authentifie depuis le navigateur. */
+    private MockServerWebExchange appelAvecJeton(String chemin) {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.post(chemin)
+                        .header("Authorization", "Bearer jeton.de.test").build());
+        AtomicBoolean atteinte = new AtomicBoolean(false);
+        echange.getAttributes().put("atteinte", atteinte);
+        filtre.filter(echange, suite -> {
+            atteinte.set(true);
+            return Mono.empty();
+        }).block();
+        return echange;
+    }
+
+    @Nested
+    @DisplayName("Une gestion AUTHENTIFIEE sans secret sort du plafond anonyme")
+    class GestionAuthentifiee {
+
+        @ParameterizedTest(name = "POST {0} + Bearer -> 100/min")
+        @ValueSource(strings = {
+                "/api/v1/auth-sdk/totp/enroll",
+                "/api/v1/auth-sdk/2fa/sms/enable",
+                "/api/v1/auth-sdk/2fa/email/enable",
+                "/api/v1/auth-sdk/sessions",
+                "/api/v1/auth-sdk/logout",
+                "/api/v1/auth-sdk/alerts/new-login",
+        })
+        @DisplayName("avec un Bearer, une action sans secret passe au plafond protege")
+        void elevee(String chemin) {
+            compteur(1L);
+            var echange = appelAvecJeton(chemin);
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .withFailMessage("%s authentifie sans secret devrait etre a 100/min", chemin)
+                    .isEqualTo("100");
+        }
+
+        /**
+         * LE CŒUR DE LA REGLE : un Bearer ne doit JAMAIS relever une surface
+         * anonyme (un faux jeton y suffirait) ni une ecriture qui VERIFIE un
+         * secret (un jeton vole brute-forcerait le mot de passe ou un code).
+         */
+        @ParameterizedTest(name = "POST {0} + Bearer -> reste 5/min")
+        @ValueSource(strings = {
+                "/api/v1/auth-sdk/login",
+                "/api/v1/auth-sdk/phone/register-request",
+                "/api/v1/auth-sdk/password/change",
+                "/api/v1/auth-sdk/totp/confirm",
+                "/api/v1/auth-sdk/backup-codes",
+                "/api/v1/auth-sdk/2fa/sms/disable",
+                "/api/v1/auth-sdk/phone/confirm-verify",
+                "/api/v1/auth-sdk/trusted-devices",
+        })
+        @DisplayName("un Bearer ne releve ni une surface anonyme ni une verification de secret")
+        void nonElevee(String chemin) {
+            compteur(1L);
+            var echange = appelAvecJeton(chemin);
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .withFailMessage("%s ne doit pas depasser 5/min meme avec un Bearer", chemin)
+                    .isEqualTo("5");
+        }
+    }
 }

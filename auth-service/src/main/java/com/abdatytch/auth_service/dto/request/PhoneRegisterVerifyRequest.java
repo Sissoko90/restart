@@ -1,7 +1,9 @@
 package com.abdatytch.auth_service.dto.request;
 
 import com.abdatytch.auth_service.constants.AppConstants;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -33,7 +35,20 @@ public class PhoneRegisterVerifyRequest {
     @Pattern(regexp = AppConstants.PASSWORD_PATTERN, 
              message = AppConstants.PASSWORD_PATTERN_MESSAGE)
     private String password;
-    
+
+    /**
+     * Acceptation des conditions générales d'utilisation.
+     *
+     * Exigée par le SERVEUR, et non seulement par l'écran : une inscription qui
+     * ne la porte pas, ou la porte à {@code false}, est refusée. Le compte créé
+     * en garde ensuite la preuve (horodatage + version des CGU). {@code @NotNull}
+     * couvre l'absence — {@code @AssertTrue} seul laisserait passer un champ
+     * manquant.
+     */
+    @NotNull(message = AppConstants.CGU_REQUIRED_MESSAGE)
+    @AssertTrue(message = AppConstants.CGU_REQUIRED_MESSAGE)
+    private Boolean acceptCGU;
+
     /* LE CHAMP `desiredRole` A ETE RETIRE.
      *
      * Il laissait le demandeur choisir son role. Le serveur refusait ADMIN et

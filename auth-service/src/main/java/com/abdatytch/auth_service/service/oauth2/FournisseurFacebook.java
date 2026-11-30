@@ -112,8 +112,14 @@ public class FournisseurFacebook implements IFournisseurOAuth2 {
                 + "&code=" + encoder(code)
                 + "&redirect_uri=" + encoder(redirectUri);
 
+        // `URI.create` et NON la surcharge String : RestTemplate RE-ENCODE une
+        // URL passee en chaine (son mode template transforme `%3A` en `%253A`),
+        // ce qui faisait arriver chez Facebook un redirect_uri « http%3A%2F... »
+        // — plus une URI absolue, d'ou l'OAuthException 191
+        // (« redirect_uri isn't an absolute URI ») remontee en EXT_8001. Une URI
+        // deja construite est transmise telle quelle, sans second encodage.
         ResponseEntity<Map<String, Object>> tokenResponse = restTemplate.getForEntity(
-                tokenUrl, (Class<Map<String, Object>>) (Class<?>) Map.class);
+                java.net.URI.create(tokenUrl), (Class<Map<String, Object>>) (Class<?>) Map.class);
         Map<String, Object> tokenBody = tokenResponse.getBody();
         String accessToken = (String) tokenBody.get("access_token");
         Integer expiresIn = (Integer) tokenBody.get("expires_in");
@@ -123,8 +129,10 @@ public class FournisseurFacebook implements IFournisseurOAuth2 {
 
         String userInfoUrl = AppConstants.FACEBOOK_USERINFO_URL
                 + "&access_token=" + encoder(accessToken);
+        // Même raison qu'à l'échange : URI déjà construite, sans second encodage
+        // (le jeton d'accès contient des caractères qui seraient re-encodés).
         ResponseEntity<Map<String, Object>> userInfoResponse = restTemplate.getForEntity(
-                userInfoUrl, (Class<Map<String, Object>>) (Class<?>) Map.class);
+                java.net.URI.create(userInfoUrl), (Class<Map<String, Object>>) (Class<?>) Map.class);
 
         Map<String, Object> userInfoData = userInfoResponse.getBody();
         Map<String, Object> picture = (Map<String, Object>) userInfoData.get("picture");
