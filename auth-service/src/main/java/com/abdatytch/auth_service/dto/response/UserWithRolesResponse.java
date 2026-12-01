@@ -29,6 +29,12 @@ public class UserWithRolesResponse {
     private Boolean isPhoneVerified;
     private Boolean isEmailVerified;
     private Boolean isActive;
+    // Sécurités appliquées au compte : second facteur par application
+    // d'authentification (TOTP), par SMS, par courriel. Lus tels quels par la
+    // console d'administration pour montrer la protection d'un compte.
+    private Boolean totpEnabled;
+    private Boolean twofaSmsEnabled;
+    private Boolean twofaEmailEnabled;
     private LocalDateTime createdAt;
     private LocalDateTime lastLogin;
 }

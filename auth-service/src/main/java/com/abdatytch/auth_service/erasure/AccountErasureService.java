@@ -8,6 +8,9 @@ import com.abdatytch.auth_service.dto.response.EtatEffacementResponse;
 import com.abdatytch.auth_service.repository.ErasureAcknowledgementRepository;
 import com.abdatytch.auth_service.service.IAccountErasureService;
 import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.abdatytch.auth_service.constants.ErrorCode;
+import com.abdatytch.auth_service.enums.UserRole;
+import com.abdatytch.auth_service.exception.AuthException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -157,6 +160,30 @@ public class AccountErasureService implements IAccountErasureService {
      */
     @Override
     public Mono<UUID> requestErasure(String subjectId, String requestedBy, ErasureReason reason) {
+        // Garde du chemin ADMINISTRATIF uniquement : on refuse d'effacer un
+        // SUPER_ADMIN, et d'effacer son PROPRE compte par la voie admin. Le
+        // chemin « demande de la personne » (/me) n'est PAS touché — c'est le
+        // droit RGPD de chacun sur ses propres données, et le bloquer priverait
+        // tout utilisateur de son effacement. La règle vit ici, au contact de la
+        // base, pas seulement dans l'interface.
+        if (reason == ErasureReason.DECISION_ADMINISTRATIVE) {
+            return userRepository.findById(subjectId)
+                    .flatMap(user -> {
+                        if (UserRole.SUPER_ADMIN.equals(user.getRole()) || subjectId.equals(requestedBy)) {
+                            log.warn("Refus d'effacement administratif protégé — sujet={}, par={}",
+                                    subjectId, requestedBy);
+                            return Mono.<UUID>error(new AuthException(ErrorCode.SUPER_ADMIN_PROTEGE));
+                        }
+                        return effectuerEffacement(subjectId, requestedBy, reason);
+                    })
+                    // Sujet introuvable : on laisse le comportement existant
+                    // (tolérant d'un sujet absent) décider, comme avant la garde.
+                    .switchIfEmpty(Mono.defer(() -> effectuerEffacement(subjectId, requestedBy, reason)));
+        }
+        return effectuerEffacement(subjectId, requestedBy, reason);
+    }
+
+    private Mono<UUID> effectuerEffacement(String subjectId, String requestedBy, ErasureReason reason) {
         UUID requestId = UUID.randomUUID();
 
         ErasureRequest request = new ErasureRequest();

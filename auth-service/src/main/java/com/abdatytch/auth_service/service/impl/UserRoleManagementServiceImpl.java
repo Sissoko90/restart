@@ -1,28 +1,41 @@
 package com.abdatytch.auth_service.service.impl;
 
 import com.abdatytch.auth_service.constants.AppConstants;
+import com.abdatytch.auth_service.constants.ErrorCode;
 import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
 import com.abdatytch.auth_service.dto.request.UserCreationDTO;
 import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
 import com.abdatytch.auth_service.entities.User;
 import com.abdatytch.auth_service.entities.UserRoleAssignment;
 import com.abdatytch.auth_service.enums.UserRole;
+import com.abdatytch.auth_service.exception.AuthException;
 import com.abdatytch.auth_service.exception.ResourceAlreadyExistsException;
 import com.abdatytch.auth_service.exception.ResourceNotFoundException;
 import com.abdatytch.auth_service.mappers.UserRoleMapper;
 import com.abdatytch.auth_service.repository.UserRepository;
 import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
 import com.abdatytch.auth_service.service.IUserRoleManagementService;
+import com.abdatytch.auth_service.service.securite.JetonDefinitionMotDePasseRedis;
+import com.abdatytch.auth_service.service.IEventPublisher;
+import com.abdatytch.auth_service.event.UserCreatedEvent;
+import com.abdatytch.commons.notification.CanalDeNotification;
+import com.abdatytch.commons.notification.IMessagerieSortante;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -42,6 +55,60 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
     private final UserRoleAssignmentRepository roleAssignmentRepository;
     private final com.abdatytch.auth_service.service.IMotDePasseService motDePasseService;
     private final UserRoleMapper userRoleMapper;
+
+    /**
+     * L'envoi mono-canal direct (adresse ou numero + modele), par le meme chemin
+     * que les alertes de securite — PAS le {@code DemandeDeNotification} Kafka,
+     * qui resout le destinataire par sujet et exige qu'un compte existe deja dans
+     * la boite de reception.
+     */
+    private final IMessagerieSortante messagerie;
+
+    /** Le jeton a usage unique du lien de definition de mot de passe (invitation). */
+    private final JetonDefinitionMotDePasseRedis jetonDefinitionMotDePasse;
+
+    /**
+     * Publie {@code user.created} apres la creation.
+     *
+     * <h3>Pourquoi c'etait LE trou des « comptes sans actions »</h3>
+     *
+     * user-service ne garde que l'identifiant du compte et provisionne son profil
+     * applicatif en CONSOMMANT {@code user.created}. L'inscription normale publie
+     * cet evenement ; cette creation administrative ne le faisait pas. Resultat :
+     * un compte cree ici n'avait AUCUNE ligne cote user-service — donc aucun statut,
+     * donc aucune action de moderation sur la ligne de l'ecran « Comptes et roles ».
+     * Le commentaire « en double de l'evenement user.created » supposait un
+     * evenement qui, sur ce chemin, n'etait jamais emis.
+     */
+    private final IEventPublisher eventPublisher;
+
+    /** Longueur, en octets, du mot de passe aleatoire INUTILISABLE du mode invitation. */
+    private static final int OCTETS_MOT_DE_PASSE_ALEATOIRE = 32;
+    private static final SecureRandom ALEA = new SecureRandom();
+
+    /**
+     * Base de l'URL du lien de definition de mot de passe.
+     *
+     * <p>La MEME propriete que le lien « ce n'est pas moi »
+     * ({@code app.securite-lien-base}, repli sur {@code app.frontend-url}) : les
+     * deux liens visent le meme frontend, et la raison de la distinguer de
+     * {@code frontend-url} est identique — voir {@code AlerteDeSecuriteServiceImpl}.
+     */
+    @Value("${app.securite-lien-base:${app.frontend-url}}")
+    private String baseLienDefinition;
+
+    /**
+     * Durée de validité de l'invitation, en heures — LA MÊME que le jeton du lien
+     * de définition de mot de passe ({@code JetonDefinitionMotDePasseRedis}).
+     *
+     * <p>Elle sert ici à poser {@code invitationExpiresAt = now + TTL} sur le
+     * compte provisionné en mode invitation. La faire coïncider avec la validité
+     * du jeton garantit que le marqueur de suppression et le lien expirent
+     * ENSEMBLE : le compte devient supprimable exactement quand le lien cesse de
+     * fonctionner. Défaut 48 h.
+     */
+    @Value("${compte.definir-mdp.validity-hours:48}")
+    private long ttlInvitationHeures;
 
     /**
      * Refuse un role que l'API n'a pas le droit d'attribuer.
@@ -74,6 +141,25 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
             return Mono.error(new IllegalArgumentException(AppConstants.USER_NOT_FOUND_MESSAGE));
         }
 
+        // AU MOINS UN CONTACT. Le courriel n'est plus obligatoire : un compte peut
+        // etre provisionne par telephone seul. Mais sans aucun contact, on ne
+        // saurait ni envoyer l'identifiant (mode standard) ni le lien d'invitation
+        // — le compte serait injoignable par la personne a qui il est destine.
+        boolean aEmail = renseigne(request.getEmail());
+        boolean aTelephone = renseigne(request.getPhoneNumber());
+        if (!aEmail && !aTelephone) {
+            return Mono.error(new AuthException(ErrorCode.INVALID_REQUEST));
+        }
+
+        // LE CANAL D'ENVOI. Celui demande s'il est fourni, sinon le seul contact
+        // present (courriel d'abord, sinon telephone). Il DOIT correspondre a un
+        // contact reellement present : demander « SMS » sans numero enverrait le
+        // message nulle part.
+        String canal = canalDenvoi(request, aEmail, aTelephone);
+        if (canal == null) {
+            return Mono.error(new AuthException(ErrorCode.INVALID_REQUEST));
+        }
+
         // LE MEME CONTROLE QUE addRoleToUser, qui manquait ici.
         //
         // Le commentaire de addRoleToUser dit qu'une regle verifiee a un seul
@@ -97,12 +183,20 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                 ? request.getPrimaryRole()
                 : request.getRoles().iterator().next();
 
+        // LE MODE. Mot de passe fourni → STANDARD : le compte est actif tout de
+        // suite. Absent → INVITATION : on hache un mot de passe aleatoire
+        // INUTILISABLE (personne n'en connait le clair) pour que la colonne
+        // porte une empreinte BCrypt valide, et la personne definira le sien par
+        // le lien recu — ce qui verifiera aussi son contact.
+        boolean modeStandard = renseigne(request.getPassword());
+
         return ensureRolesAvailable(request)
                 // Le hachage est porte sur boundedElastic par
                 // IMotDePasseService : 241 ms de BCrypt sur un EventLoop
                 // Netty immobilisaient un thread de traitement par creation
                 // de compte.
-                .then(Mono.defer(() -> motDePasseService.chiffrer(request.getPassword())))
+                .then(Mono.defer(() -> motDePasseService.chiffrer(
+                        modeStandard ? request.getPassword() : motDePasseAleatoire())))
                 .flatMap(empreinte -> userRepository.save(User.builder()
                         .email(request.getEmail())
                         .phoneNumber(request.getPhoneNumber())
@@ -116,6 +210,14 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                         .isActive(true)
                         .isLocked(false)
                         .failedLoginAttempts(0)
+                        // MARQUEUR DE SUPPRESSION AUTOMATIQUE. En mode invitation
+                        // uniquement, l'echeance du lien : passee celle-ci sans
+                        // que la personne ait defini son mot de passe, le
+                        // planificateur supprimera le compte. En mode standard,
+                        // null : un compte normal n'est JAMAIS balaye.
+                        .invitationExpiresAt(modeStandard
+                                ? null
+                                : LocalDateTime.now().plusHours(ttlInvitationHeures))
                         .build()))
                 .doOnSuccess(user -> log.info(
                         "Utilisateur créé avec succès dans auth-service: userId={}", user.getId()))
@@ -139,8 +241,179 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                         // sur Mono. C'est `.then(sync(...))` qui assurait
                         // jusqu'ici la bascule Flux -> Mono.
                         .then()
+                        // PUBLICATION user.created : SEULEMENT en mode standard.
+                        //
+                        // Un compte invitation n'est pas encore un compte reel :
+                        // tant que la personne n'a pas defini son mot de passe, il
+                        // peut etre SUPPRIME par le planificateur a l'expiration du
+                        // lien. Publier user.created ici provisionnerait un profil
+                        // cote user-service que la suppression rendrait ORPHELIN.
+                        // La publication est donc differee a la completion de
+                        // l'invitation (DefinitionMotDePasseController) : le compte
+                        // devient reel, et user-service provisionne enfin son profil.
+                        //
+                        // En mode standard, le compte est actif immediatement :
+                        // on publie comme avant.
+                        .then(modeStandard
+                                ? publierUtilisateurCree(user)
+                                : Mono.<Void>empty())
+                        // ENVOI mono-canal, APRES la creation et les roles, et
+                        // BEST-EFFORT : le compte existe deja, une panne de
+                        // notification ne doit pas le faire paraitre non cree.
+                        .then(envoyerIdentifiants(user, canal, modeStandard))
                         .thenReturn(userRoleMapper.toUserWithRolesResponse(
                                 user, request.getRoles(), primaryRole)));
+    }
+
+    /** Un champ renseigne : non nul et non vide une fois les blancs retires. */
+    private static boolean renseigne(String valeur) {
+        return valeur != null && !valeur.isBlank();
+    }
+
+    /**
+     * Publie {@code user.created} pour que user-service provisionne le profil
+     * applicatif du compte. Miroir de {@code AuthServiceImpl.publishUserCreatedEvent}.
+     *
+     * <p>Best-effort : le compte est deja cree. La publication est isolee sur
+     * boundedElastic (le producteur Kafka reste non bloquant sur l'EventLoop), et
+     * une panne de bus est journalisee sans faire echouer la creation.
+     */
+    private Mono<Void> publierUtilisateurCree(User user) {
+        return Mono.fromRunnable(() -> eventPublisher.publishUserCreated(
+                        UserCreatedEvent.builder()
+                                .authUserId(user.getId())
+                                .email(user.getEmail())
+                                .phoneNumber(user.getPhoneNumber())
+                                .firstName(user.getFirstName())
+                                .lastName(user.getLastName())
+                                .role(user.getRole())
+                                .createdAt(LocalDateTime.now())
+                                .build()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .doOnSuccess(ignore -> log.info("Événement UserCreated publié pour: {}", user.getId()))
+                .onErrorResume(erreur -> {
+                    log.error("Publication de l'événement UserCreated échouée pour {} : {}",
+                            user.getId(), erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                })
+                .then();
+    }
+
+    @Override
+    public Mono<Long> reprovisionnerProfils() {
+        log.warn("Re-provisionnement des profils : republication de user.created pour les comptes réels");
+        return userRepository.findAll()
+                // On EXCLUT les invitations non honorées : leur profil ne doit
+                // naître qu'à la complétion (sinon un profil orphelin survivrait à
+                // la suppression automatique du compte à l'expiration du lien).
+                .filter(user -> user.getInvitationExpiresAt() == null)
+                // concatMap : republication sérialisée, un compte à la fois, pour
+                // garder un journal lisible et ne pas saturer le bus. Idempotent
+                // côté user-service (existsByAuthUserId).
+                .concatMap(user -> publierUtilisateurCree(user).thenReturn(user.getId()))
+                .count()
+                .doOnSuccess(total -> log.warn(
+                        "Re-provisionnement terminé : {} événement(s) user.created republié(s)", total));
+    }
+
+    /**
+     * Le canal d'envoi, ou {@code null} s'il ne correspond a aucun contact present.
+     *
+     * <p>{@code canalEnvoi} demande s'il est fourni ; sinon le courriel s'il
+     * existe, sinon le SMS. Un canal demande qui n'a pas son contact
+     * (« SMS » sans numero, « EMAIL » sans adresse) rend {@code null} : mieux vaut
+     * un refus clair qu'un message expedie nulle part.
+     */
+    private static String canalDenvoi(CreateUserWithRolesRequest request,
+                                      boolean aEmail, boolean aTelephone) {
+        String demande = request.getCanalEnvoi();
+        if (demande == null || demande.isBlank()) {
+            return aEmail ? AppConstants.CANAL_EMAIL : AppConstants.CANAL_SMS;
+        }
+        if (AppConstants.CANAL_EMAIL.equals(demande)) {
+            return aEmail ? AppConstants.CANAL_EMAIL : null;
+        }
+        if (AppConstants.CANAL_SMS.equals(demande)) {
+            return aTelephone ? AppConstants.CANAL_SMS : null;
+        }
+        return null;
+    }
+
+    /**
+     * Un mot de passe aleatoire dont PERSONNE ne connait le clair.
+     *
+     * <p>Mode invitation : la colonne {@code password_hash} est obligatoire et
+     * doit porter une empreinte BCrypt valide, mais aucun mot de passe ne doit
+     * ouvrir le compte tant que la personne n'a pas defini le sien par le lien.
+     * 32 octets de {@link SecureRandom} y pourvoient : l'empreinte est valide, et
+     * le clair n'est ecrit nulle part ni transmis a quiconque.
+     */
+    private static String motDePasseAleatoire() {
+        byte[] octets = new byte[OCTETS_MOT_DE_PASSE_ALEATOIRE];
+        ALEA.nextBytes(octets);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(octets);
+    }
+
+    /**
+     * Envoie l'identifiant (standard) ou le lien de definition (invitation) sur
+     * LE canal choisi, en best-effort.
+     *
+     * <h3>Best-effort, et compte deja cree</h3>
+     *
+     * Le compte et ses roles sont enregistres avant cet appel. Une panne de
+     * notification-service, de Redis (fabrique du jeton), ou un modele manquant
+     * ne doivent donc pas faire echouer la creation : l'erreur est journalisee —
+     * son TYPE, jamais la coordonnee — et avalee. L'administrateur voit le compte
+     * cree et peut relancer l'envoi.
+     */
+    private Mono<Void> envoyerIdentifiants(User user, String canal, boolean modeStandard) {
+        CanalDeNotification canalNotif = AppConstants.CANAL_SMS.equals(canal)
+                ? CanalDeNotification.SMS
+                : CanalDeNotification.COURRIEL;
+        // L'identifiant de connexion EST la coordonnee du canal choisi.
+        String destinataire = AppConstants.CANAL_SMS.equals(canal)
+                ? user.getPhoneNumber()
+                : user.getEmail();
+
+        Mono<Boolean> envoi = modeStandard
+                ? messagerie.envoyer(IMessagerieSortante.Demande.critique(
+                        canalNotif, destinataire, AppConstants.MODELE_COMPTE_BIENVENUE,
+                        Map.of(AppConstants.VARIABLE_PRENOM, texte(user.getFirstName()),
+                                AppConstants.VARIABLE_IDENTIFIANT, texte(destinataire))))
+                // Invitation : fabriquer le jeton, composer le lien, puis envoyer.
+                : jetonDefinitionMotDePasse.creer(
+                                new JetonDefinitionMotDePasseRedis.Charge(user.getId(), canal))
+                        .flatMap(jeton -> messagerie.envoyer(IMessagerieSortante.Demande.critique(
+                                canalNotif, destinataire,
+                                AppConstants.MODELE_COMPTE_DEFINIR_MOT_DE_PASSE,
+                                Map.of(AppConstants.VARIABLE_PRENOM, texte(user.getFirstName()),
+                                        AppConstants.VARIABLE_LIEN, lienDefinition(jeton)))));
+
+        return envoi
+                .doOnNext(remis -> {
+                    if (!Boolean.TRUE.equals(remis)) {
+                        log.warn("Message d'identifiants non remis pour {} (canal {}, mode {})",
+                                user.getId(), canal, modeStandard ? "standard" : "invitation");
+                    }
+                })
+                .onErrorResume(erreur -> {
+                    log.error("Envoi du message d'identifiants echoue pour {} (canal {}) : {} — "
+                                    + "le compte reste cree",
+                            user.getId(), canal, erreur.getClass().getSimpleName());
+                    return Mono.just(false);
+                })
+                .then();
+    }
+
+    /** Le lien public « definir mon mot de passe », jeton compris. */
+    private String lienDefinition(String jeton) {
+        return baseLienDefinition + AppConstants.CHEMIN_FRONT_DEFINIR_MDP + "?token="
+                + URLEncoder.encode(jeton, StandardCharsets.UTF_8);
+    }
+
+    /** Jamais {@code null} dans un modele : une variable absente vaut la chaine vide. */
+    private static String texte(String valeur) {
+        return valeur == null ? "" : valeur;
     }
 
     /**
@@ -268,6 +541,29 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                         .flatMap(user -> activeRoles(user.getId())
                                 .map(roles -> userRoleMapper.toUserWithRolesResponse(
                                         user, roles, user.getRole()))));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Flux<UserWithRolesResponse> rechercherComptes(String terme, UserRole role) {
+        // Le motif ILIKE est construit ICI, pas dans la requête : le dépôt reçoit
+        // une valeur déjà encadrée de « % » et n'a aucune règle de recherche à
+        // connaître. Un terme nul devient « %% », qui retourne tout — c'est la
+        // première page de l'écran d'administration, triée par dernière
+        // connexion. LIMIT 50 borne le coût d'un « %% » sur une grande table.
+        String motif = "%" + (terme == null ? "" : terme.trim()) + "%";
+        return userRepository.rechercherParIdentite(motif, 50, 0)
+                .concatMap(user -> activeRoles(user.getId())
+                        .map(roles -> userRoleMapper.toUserWithRolesResponse(
+                                user, roles, user.getRole())))
+                // Le filtre de rôle s'applique APRÈS l'enrichissement, car un
+                // compte peut porter plusieurs rôles : on le garde si le rôle
+                // demandé figure parmi ses rôles actifs OU est son rôle
+                // principal. Comparer au seul rôle principal manquerait un
+                // vendeur qui est aussi modérateur.
+                .filter(reponse -> role == null
+                        || role.equals(reponse.getPrimaryRole())
+                        || (reponse.getRoles() != null && reponse.getRoles().contains(role)));
     }
 
     @Override

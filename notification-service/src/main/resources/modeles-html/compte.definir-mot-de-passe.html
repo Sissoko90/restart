@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  Corps HTML du modele `compte.definir-mot-de-passe` (mode invitation).
+
+  Meme principe que securite.securite-activee : le lien est un BOUTON
+  <a href="{lien}">, jamais une URL collee en clair, pour que le client de
+  messagerie ne le reecrive pas. Le jeton du lien est a usage unique et expire
+  sous 48 heures ; suivre le lien pose le mot de passe ET verifie le contact.
+-->
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Definissez votre mot de passe Restart</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f7fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7fb;padding:32px 16px;">
+    <tr>
+        <td align="center">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:32px;">
+                <tr>
+                    <td align="center" style="padding-bottom:8px;">
+                        <img src="cid:logo" alt="Restart" width="120" height="40" style="display:block;border:0;">
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center" style="font-size:20px;font-weight:700;color:#0B3D91;padding-bottom:24px;">
+                        Restart
+                    </td>
+                </tr>
+                <tr>
+                    <td style="font-size:18px;font-weight:700;color:#1f2937;padding-bottom:12px;">
+                        Bonjour {firstName}
+                    </td>
+                </tr>
+                <tr>
+                    <td style="font-size:15px;color:#374151;line-height:22px;padding-bottom:20px;">
+                        Un compte Restart vient d'etre cree pour vous. Pour
+                        l'activer, definissez votre mot de passe en cliquant sur
+                        le bouton ci-dessous.
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center" style="padding-bottom:20px;">
+                        <a href="{lien}" style="display:inline-block;background:#0B3D91;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:14px 32px;border-radius:8px;">
+                            Definir mon mot de passe
+                        </a>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="font-size:14px;color:#1f2937;line-height:22px;padding-bottom:24px;">
+                        Choisissez un mot de passe que vous seul connaissez.
+                    </td>
+                </tr>
+                <tr>
+                    <td style="border-top:1px solid #e5e7eb;padding-top:16px;font-size:12px;color:#6b7280;line-height:18px;">
+                        Ce lien est a usage unique et expire sous 48 heures. Si
+                        vous n'attendiez pas ce message, ignorez-le. &mdash;
+                        L'equipe Restart.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

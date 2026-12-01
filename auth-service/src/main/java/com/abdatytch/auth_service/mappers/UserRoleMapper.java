@@ -38,6 +38,9 @@ public class UserRoleMapper {
                 .isPhoneVerified(user.getIsPhoneVerified())
                 .isEmailVerified(user.getIsEmailVerified())
                 .isActive(user.getIsActive())
+                .totpEnabled(user.getTotpEnabled())
+                .twofaSmsEnabled(user.getTwofaSmsEnabled())
+                .twofaEmailEnabled(user.getTwofaEmailEnabled())
                 .createdAt(user.getCreatedAt())
                 .lastLogin(user.getLastLogin())
                 .build();

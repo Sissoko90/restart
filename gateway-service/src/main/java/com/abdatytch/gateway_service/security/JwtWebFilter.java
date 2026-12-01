@@ -342,6 +342,11 @@ public class JwtWebFilter implements WebFilter {
             // personne est peut-être justement dépossédée. Le jeton à usage
             // unique du corps est le secret ; aucun jeton d'accès n'est requis.
             "/api/v1/auth-sdk/security/not-me",
+            // « Je définis mon mot de passe » : fin du mode invitation (compte
+            // provisionné par un administrateur sans mot de passe). Le jeton à
+            // usage unique du corps est le secret ; aucun jeton d'accès n'est
+            // requis. Miroir du permitAll /auth/definir-mot-de-passe d'auth-service.
+            "/api/v1/auth-sdk/definir-mot-de-passe",
             "/api/v1/auth-sdk/oauth2/callback",
             // Echange du code de remise contre les jetons : voir SecurityConfig.
             // Sans cette ligne, le parcours OAuth2 aboutirait, la redirection

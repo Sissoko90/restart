@@ -447,6 +447,23 @@ app:
   # domaine https du frontend, ou le probleme HSTS ne se pose pas.
   securite-lien-base: ${SECURITE_LIEN_BASE:http://127.0.0.1:5173}
 
+# Parametres des comptes provisionnes « par invitation » (sans mot de passe :
+# un lien de definition est envoye).
+compte:
+  definir-mdp:
+    # Validite du lien de definition de mot de passe, en heures. LA MEME valeur
+    # sert de TTL au jeton Redis du lien ET d'echeance du marqueur de
+    # suppression invitation_expires_at : le compte devient supprimable
+    # exactement quand le lien cesse de fonctionner. Defaut 48 h.
+    validity-hours: ${COMPTE_DEFINIR_MDP_VALIDITY_HOURS:48}
+  invitation:
+    # Intervalle du balayage qui supprime les comptes dont l'invitation a expire
+    # sans avoir ete honoree (NettoyageInvitationsExpirees). En millisecondes.
+    # Defaut 900000 ms = 15 min. Le balayage ne touche QUE les comptes dont
+    # invitation_expires_at est non nul et echu : un compte normal est hors de
+    # portee par construction.
+    nettoyage-intervalle-ms: ${COMPTE_INVITATION_NETTOYAGE_INTERVALLE_MS:900000}
+
 # Parametres du geste « ce n'est pas moi ».
 securite:
   pas-moi:

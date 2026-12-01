@@ -266,6 +266,14 @@ public class SecurityConfig {
                 // du corps est le secret). Derrière la passerelle comme le reste.
                 .pathMatchers(HttpMethod.POST, "/auth/security/not-me").permitAll()
 
+                // « Je définis mon mot de passe » : fin du mode invitation. La
+                // personne vient d'être provisionnée par un administrateur et n'a
+                // pas encore de mot de passe — lui exiger un jeton d'accès serait
+                // impossible par construction. Le secret est le jeton à usage
+                // unique du corps, consommé par JetonDefinitionMotDePasseRedis.
+                // Même patron que not-me ; déclaré AVANT /auth/** authenticated.
+                .pathMatchers(HttpMethod.POST, "/auth/definir-mot-de-passe").permitAll()
+
                 // Connexion des administrateurs de la plateforme. Publics par
                 // necessite, comme ci-dessus : un administrateur n'a aucune
                 // application devant lui pour presenter un jeton. Chacun porte

@@ -196,6 +196,12 @@ public class SecurityConfig {
                                 "/api/v1/auth-sdk/biometric/authenticate/initiate",
                                 "/api/v1/auth-sdk/biometric/authenticate/verify",
                                 "/api/v1/auth-sdk/security/not-me",
+                                // « Je définis mon mot de passe » : fin du mode
+                                // invitation (compte provisionné sans mot de passe).
+                                // Le jeton à usage unique du corps est le secret ;
+                                // aucun jeton d'accès requis. Miroir de JwtWebFilter
+                                // et du permitAll d'auth-service.
+                                "/api/v1/auth-sdk/definir-mot-de-passe",
                                 "/api/v1/auth-sdk/oauth2/callback",
                                 // Echange du code de remise contre les jetons.
                                 // Les jetons ne voyagent plus dans l'URL de

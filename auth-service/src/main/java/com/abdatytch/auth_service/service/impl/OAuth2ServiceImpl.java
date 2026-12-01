@@ -516,14 +516,16 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                                 savedUser.getId(), provider.getProviderName()))
                         .thenReturn(savedUser))
                 .flatMap(savedUser -> {
-                    EventType eventType = provider.getEvenementDeConnexion();
-
-                    return authenticationLogService.logAuthenticationEvent(
-                                    savedUser.getId(), savedUser.getPhoneNumber(), eventType,
-                                    Status.SUCCESS, ipAddress, userAgent,
-                                    "Authentification OAuth2 initiale via "
-                                            + provider.getProviderName() + " - Profil incomplet")
-                            .then(Mono.fromRunnable(() -> {
+                    // PAS de journal d'audit de CONNEXION ici. À ce stade,
+                    // l'inscription OAuth2 n'est pas finalisée : aucun jeton n'est
+                    // émis et le numéro n'est pas encore saisi. Une entrée écrite
+                    // maintenant aurait « phone_number » vide et n'identifierait la
+                    // personne que par son id technique — précisément le défaut
+                    // signalé. Le journal de connexion OAuth2 est écrit À LA
+                    // COMPLÉTION (voir completeProfile), AVEC le numéro, au moment
+                    // où un vrai jeton est délivré. Ici, on se borne aux métriques
+                    // et à l'événement de création du compte.
+                    return Mono.fromRunnable(() -> {
                                 authMetrics.recordOAuth2Login(provider.name().toLowerCase());
                                 authMetrics.recordRegistration("oauth2");
 
@@ -536,7 +538,7 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                                         .role(savedUser.getRole())
                                         .createdAt(savedUser.getCreatedAt())
                                         .build());
-                            }).subscribeOn(Schedulers.boundedElastic()))
+                            }).subscribeOn(Schedulers.boundedElastic())
                             .then(generateTempToken(savedUser.getId(), provider, userInfo.getProviderId(),
                                     ETAPE_COMPLETION))
                             .map(tempToken -> oAuth2ResponseMapper.toIncompleteProfileResponse(

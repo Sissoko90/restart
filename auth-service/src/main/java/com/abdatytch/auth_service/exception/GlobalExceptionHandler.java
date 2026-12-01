@@ -304,6 +304,12 @@ public class GlobalExceptionHandler {
             // « ALREADY » ci-dessus, et pour la meme raison : le prefixe SYS_
             // regroupe des causes de gravites differentes.
             return HttpStatus.SERVICE_UNAVAILABLE;
+        } else if (nom.contains("PROTEGE")) {
+            // 403 et non 401 : la personne est bien authentifiée et autorisée en
+            // général — c'est l'opération précise (verrouiller/effacer un
+            // SUPER_ADMIN, ou effacer son propre compte) qui est interdite.
+            // Testé sur le NOM avant la branche AUTH_, car le code reste « AUTH_ ».
+            return HttpStatus.FORBIDDEN;
         } else if (code.startsWith("AUTH_")) {
             return HttpStatus.UNAUTHORIZED;
         } else if (code.startsWith("REG_") || code.startsWith("VER_") || code.startsWith("VAL_")) {

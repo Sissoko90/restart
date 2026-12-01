@@ -581,6 +581,50 @@ public final class AppConstants {
     public static final String VARIABLE_CIRCONSTANCES = "circonstances";
 
     // ------------------------------------------------------------------
+    // Provisionnement d'un compte par l'administrateur
+    // ------------------------------------------------------------------
+    //
+    // Deux modes, decides avec l'utilisateur :
+    //   - STANDARD : l'admin fixe le mot de passe, le compte est actif, et un
+    //     message de BIENVENUE part par le canal choisi (jamais le mot de passe
+    //     en clair, seulement l'identifiant et le conseil de le changer vite) ;
+    //   - INVITATION : l'admin ne fixe pas de mot de passe, et un LIEN a usage
+    //     unique part par le canal choisi pour que la personne definisse
+    //     elle-meme son mot de passe, ce qui verifie du meme coup son contact.
+
+    /** Modele du message de bienvenue (mode standard). Variantes COURRIEL et SMS. */
+    public static final String MODELE_COMPTE_BIENVENUE = "compte.bienvenue";
+
+    /** Modele du lien de definition de mot de passe (mode invitation). */
+    public static final String MODELE_COMPTE_DEFINIR_MOT_DE_PASSE = "compte.definir-mot-de-passe";
+
+    /** Variable : le prenom, tel que le portent deja les gabarits de bienvenue. */
+    public static final String VARIABLE_PRENOM = "firstName";
+
+    /**
+     * Variable : l'identifiant de connexion remis dans le message de bienvenue —
+     * l'adresse ou le numero du canal choisi, jamais le mot de passe.
+     */
+    public static final String VARIABLE_IDENTIFIANT = "identifiant";
+
+    /**
+     * Chemin de la page publique « definir mon mot de passe » (sur le frontend),
+     * cible du lien d'invitation. La base d'URL est {@code app.securite-lien-base},
+     * la meme que le lien « ce n'est pas moi ».
+     */
+    public static final String CHEMIN_FRONT_DEFINIR_MDP = "/definir-mot-de-passe";
+
+    /** Canal d'envoi « EMAIL » : se mappe sur {@code CanalDeNotification.COURRIEL}. */
+    public static final String CANAL_EMAIL = "EMAIL";
+
+    /** Canal d'envoi « SMS » : se mappe sur {@code CanalDeNotification.SMS}. */
+    public static final String CANAL_SMS = "SMS";
+
+    /** Message : jeton de definition de mot de passe manquant. */
+    public static final String DEFINIR_MDP_TOKEN_REQUIS =
+            "Le jeton de definition de mot de passe est obligatoire";
+
+    // ------------------------------------------------------------------
     // Changement de numero de telephone
     // ------------------------------------------------------------------
 

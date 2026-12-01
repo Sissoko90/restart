@@ -61,12 +61,13 @@ class UserRoleManagementEscaladeTest {
         // precisement ce que ces tests verifient. Si une implementation future
         // touchait la base avant de refuser, elle echouerait ici — ce qui est le
         // comportement souhaite.
-        // Quatre dependances, et non cinq : le client Feign vers user-service a
-        // ete retire. Il recopiait l'identite du compte dans un service qui n'a
-        // aucune raison de la conserver, en double de l'evenement Kafka
-        // `user.created`.
+        // Dependances non sollicitees par les chemins de refus laissees nulles :
+        // le client Feign vers user-service a ete retire ; la messagerie sortante
+        // et le jeton de definition de mot de passe (ajoutes pour la creation a
+        // deux modes) n'interviennent qu'APRES la creation, donc jamais sur un
+        // chemin de refus d'escalade. Six parametres desormais.
         return new UserRoleManagementServiceImpl(
-                userRepository, roleAssignmentRepository, null, null);
+                userRepository, roleAssignmentRepository, null, null, null, null, null);
     }
 
     private CreateUserWithRolesRequest requete(UserRole... roles) {

@@ -160,6 +160,18 @@ public class AuthServiceImpl implements IAuthService {
         }
         java.util.List<String> methodes = methodes2faActivees(user);
         if (methodes.isEmpty()) {
+            // Un compte d'ADMINISTRATION doit porter un second facteur. Sans lui,
+            // le mot de passe suffirait, et le code fourni serait ignoré — c'est
+            // exactement le trou observé (super-admin qui entrait avec « 000000 »).
+            // On REFUSE et on force l'enrôlement via /auth/admin/totp/enroll.
+            //
+            // La règle est conditionnée au rôle, mais un rôle ne se change pas
+            // soi-même : SUPER_ADMIN vient du seeder, ADMIN d'une attribution par
+            // un administrateur. L'« on contourne en changeant de rôle » ne tient
+            // donc pas ici.
+            if (user.getRole() != null && user.getRole().estRoleDAdministration()) {
+                return Mono.error(new AuthException(ErrorCode.ADMIN_2FA_REQUIS));
+            }
             return finaliserConnexion(user, ipAddress, userAgent);
         }
         String totpCode = request.getTotpCode();

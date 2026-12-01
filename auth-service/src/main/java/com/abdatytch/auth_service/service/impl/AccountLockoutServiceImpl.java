@@ -1,7 +1,10 @@
 package com.abdatytch.auth_service.service.impl;
 
+import com.abdatytch.auth_service.constants.ErrorCode;
 import com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse;
 import com.abdatytch.auth_service.entities.User;
+import com.abdatytch.auth_service.enums.UserRole;
+import com.abdatytch.auth_service.exception.AuthException;
 import com.abdatytch.auth_service.util.IdentifiantDeCompte;
 import com.abdatytch.auth_service.repository.UserRepository;
 import com.abdatytch.auth_service.service.IAccountLockoutService;
@@ -200,6 +203,14 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
 
         return parIdentifiant(identifier)
                 .flatMap(user -> {
+                    // Un SUPER_ADMIN n'est pas verrouillable : le mettre hors ligne
+                    // couperait l'autorité qui, seule, peut déverrouiller les
+                    // autres. La règle est imposée ICI, au contact de la base, et
+                    // pas seulement masquée dans l'interface.
+                    if (UserRole.SUPER_ADMIN.equals(user.getRole())) {
+                        log.warn("Refus de verrouiller un SUPER_ADMIN : {}", user.getId());
+                        return Mono.<User>error(new AuthException(ErrorCode.SUPER_ADMIN_PROTEGE));
+                    }
                     appliquerLeVerrou(user, duree, MOTIF_SUSPENSION_ADMIN);
                     log.warn("Compte verrouillé pour {} minutes : {}", duree, user.getId());
                     return userRepository.save(user)

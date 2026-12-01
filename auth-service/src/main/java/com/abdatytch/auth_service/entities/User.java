@@ -223,6 +223,30 @@ public class User extends BaseEntity {
     @Column("registration_method")
     private String registrationMethod;
 
+    /**
+     * Échéance de l'invitation EN ATTENTE, {@code null} partout ailleurs.
+     *
+     * <h3>Règle</h3>
+     *
+     * « quand on creer un utilisateur et lui envoyé un lien pour changer le mot
+     * de passe si le delai de token expire que sans que l'utilisateur n'effectue
+     * qu'il soit automatiquent supprimer ».
+     *
+     * <p>Posée à {@code now + TTL} UNIQUEMENT quand un compte est provisionné en
+     * mode invitation (sans mot de passe) — même TTL que le jeton du lien
+     * ({@code compte.definir-mdp.validity-hours}). Un compte normal, un
+     * {@code SUPER_ADMIN}, ou une invitation déjà honorée la laissent / la
+     * remettent à {@code null}.
+     *
+     * <p>Le planificateur {@code NettoyageInvitationsExpirees} ne supprime QUE
+     * les comptes dont cette colonne est <b>non nulle ET échue</b> : un compte à
+     * {@code null} est hors de portée par construction. La définition du mot de
+     * passe par le lien la remet à {@code null} — l'invitation honorée n'est
+     * alors plus jamais supprimable par le balayage.
+     */
+    @Column("invitation_expires_at")
+    private LocalDateTime invitationExpiresAt;
+
     /** Une demande de changement de numéro est-elle encore recevable ? */
     public boolean aUneDemandeDeNumeroEnCours(LocalDateTime maintenant) {
         return numeroEnAttente != null

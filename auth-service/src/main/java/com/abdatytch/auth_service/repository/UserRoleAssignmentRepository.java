@@ -2,6 +2,7 @@ package com.abdatytch.auth_service.repository;
 
 import com.abdatytch.auth_service.entities.UserRoleAssignment;
 import com.abdatytch.auth_service.enums.UserRole;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -34,4 +35,19 @@ public interface UserRoleAssignmentRepository extends ReactiveCrudRepository<Use
 
     @Query("SELECT * FROM user_role_assignments WHERE phone_number = :phoneNumber AND role = :role AND is_active = true")
     Mono<UserRoleAssignment> findActiveByPhoneAndRole(String phoneNumber, String role);
+
+    /**
+     * Supprime toutes les affectations de rôles d'un utilisateur (FK
+     * {@code user_id}).
+     *
+     * <p>Appelée par {@code NettoyageInvitationsExpirees} AVANT la suppression de
+     * l'utilisateur lui-même : l'ordre évite de laisser des affectations
+     * orphelines pointant vers un compte qui n'existe plus. Bornée à un seul
+     * {@code userId} — jamais une suppression large.
+     *
+     * @return le nombre de lignes supprimées
+     */
+    @Modifying
+    @Query("DELETE FROM user_role_assignments WHERE user_id = :userId")
+    Mono<Integer> supprimerParUserId(String userId);
 }

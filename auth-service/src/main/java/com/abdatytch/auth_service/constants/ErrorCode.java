@@ -13,6 +13,16 @@ public enum ErrorCode {
     PHONE_NOT_VERIFIED("AUTH_1004", "Numéro de téléphone non vérifié"),
     EMAIL_NOT_VERIFIED("AUTH_1005", "Email non vérifié"),
     TWO_FACTOR_REQUIRED("AUTH_1009", "L'authentification à deux facteurs est obligatoire"),
+    // Un compte d'administration SANS second facteur enrôlé : on refuse la
+    // connexion au lieu de la laisser aboutir au mot de passe seul. C'est le
+    // trou observé (super-admin qui entrait avec un code ignoré).
+    ADMIN_2FA_REQUIS("AUTH_1011", "Ce compte d'administration exige un second facteur. Enrôlez-le avant de vous connecter."),
+    // Compte le plus privilégié de la plateforme : le verrouiller couperait
+    // l'autorité qui déverrouille, et l'effacer détruirait le dernier recours.
+    // On REFUSE donc verrouillage et effacement d'un SUPER_ADMIN, et l'effacement
+    // de son propre compte, ici — pas seulement dans l'interface. Le nom contient
+    // « PROTEGE » : GlobalExceptionHandler le traduit en 403 (et non 401).
+    SUPER_ADMIN_PROTEGE("AUTH_1012", "Un compte super-administrateur ne peut être ni verrouillé ni effacé, et vous ne pouvez pas effacer votre propre compte."),
     /**
      * Contexte de securite vide sur un chemin qui exige une session.
      *

@@ -172,4 +172,42 @@ public class UserRoleManagementController {
             .collectList()
             .map(ResponseEntity::ok);
     }
+
+    /**
+     * Recherche administrative de comptes par identité (nom, courriel, numéro),
+     * avec filtre de rôle optionnel.
+     *
+     * <p>C'est l'endpoint qui alimente l'écran « Gestion des comptes ». Il vit
+     * ici, et non dans user-service, parce que l'identité recherchée — courriel,
+     * numéro, prénom, nom — est détenue par auth-service seul ; user-service ne
+     * garde que le profil applicatif (ville, pays). Une recherche par nom dirigée
+     * vers user-service ne pouvait rien trouver, puisque le nom n'y est pas.
+     *
+     * <p>{@code GET /auth-users/search?q=makan&role=ADMIN}. Les deux paramètres
+     * sont optionnels : {@code q} vide retourne la première page des comptes
+     * récents, {@code role} absent ne filtre pas.
+     */
+    @GetMapping("/search")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+        summary = "Rechercher des comptes par identité, avec filtre de rôle",
+        description = "Recherche par nom, courriel ou numéro ; filtre de rôle optionnel. "
+                + "Un terme vide retourne les comptes les plus récents.",
+        security = @SecurityRequirement(name = "Bearer Authentication")
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Comptes correspondants récupérés"),
+        @ApiResponse(responseCode = "401", description = "Non authentifié"),
+        @ApiResponse(responseCode = "403", description = "Non autorisé - Rôle ADMIN requis")
+    })
+    public Mono<ResponseEntity<List<UserWithRolesResponse>>> rechercherComptes(
+            @Parameter(description = "Terme libre : nom, courriel ou numéro")
+            @RequestParam(name = "q", required = false, defaultValue = "") String q,
+            @Parameter(description = "Filtre de rôle optionnel")
+            @RequestParam(name = "role", required = false) UserRole role) {
+        log.info("Recherche de comptes (terme présent={}, rôle={})", !q.isBlank(), role);
+        return userRoleManagementService.rechercherComptes(q, role)
+            .collectList()
+            .map(ResponseEntity::ok);
+    }
 }

@@ -3,6 +3,7 @@ package com.abdatytch.auth_service.web;
 import com.abdatytch.auth_service.constants.WebConstants;
 import com.abdatytch.auth_service.dto.response.UserResponse;
 import com.abdatytch.auth_service.service.IInternalAccountService;
+import com.abdatytch.auth_service.service.IUserRoleManagementService;
 import com.abdatytch.commons.security.SecretComparisonUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,10 +12,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
+
+import java.util.Map;
 
 /**
  * Appels internes des autres services de la plateforme.
@@ -51,6 +55,9 @@ public class InternalAuthController {
     private static final String EN_TETE_SECRET = "X-Internal-Secret";
 
     private final IInternalAccountService internalAccountService;
+
+    /** Backfill des profils applicatifs (republication de {@code user.created}). */
+    private final IUserRoleManagementService userRoleManagementService;
 
     /**
      * Secret partage entre services.
@@ -121,5 +128,29 @@ public class InternalAuthController {
         }
         return internalAccountService.effacerCompte(userId, DEMANDEUR_INTERNE)
                 .thenReturn(ResponseEntity.noContent().<Void>build());
+    }
+
+    /**
+     * Backfill : republie {@code user.created} pour chaque compte réel afin que
+     * user-service recrée les profils applicatifs manquants.
+     *
+     * <p>Opération ponctuelle d'exploitation : des comptes créés avant que la
+     * création administrative n'émette l'événement — ou pendant une
+     * indisponibilité de user-service — n'avaient aucun profil, donc aucune
+     * action de modération dans l'écran « Comptes et rôles ». La republication est
+     * idempotente côté user-service (un profil déjà présent n'est pas dupliqué).
+     * Les invitations non honorées sont exclues (leur profil naît à la
+     * complétion). Protégé par le secret inter-services, comme le reste de
+     * {@code /internal/auth} ; refus = 404, jamais 403.
+     */
+    @PostMapping("/reprovisionner-profils")
+    public Mono<ResponseEntity<Map<String, Long>>> reprovisionnerProfils(
+            @RequestHeader(value = EN_TETE_SECRET, required = false) String secret) {
+        if (!secretValide(secret)) {
+            log.warn(WebConstants.LOG_WARN_INTERNAL_SECRET_REFUSE);
+            return Mono.just(ResponseEntity.notFound().build());
+        }
+        return userRoleManagementService.reprovisionnerProfils()
+                .map(total -> ResponseEntity.ok(Map.of("republies", total)));
     }
 }

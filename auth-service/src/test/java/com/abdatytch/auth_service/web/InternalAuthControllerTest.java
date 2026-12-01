@@ -48,12 +48,14 @@ class InternalAuthControllerTest {
     private static final String USER_ID = "ea310099-ee14-489c-9efb-76706aa79593";
 
     @Mock private com.abdatytch.auth_service.service.IInternalAccountService internalAccountService;
+    @Mock private com.abdatytch.auth_service.service.IUserRoleManagementService userRoleManagementService;
 
     private WebTestClient client;
 
     @BeforeEach
     void preparer() {
-        InternalAuthController controleur = new InternalAuthController(internalAccountService);
+        InternalAuthController controleur =
+                new InternalAuthController(internalAccountService, userRoleManagementService);
         client = WebTestClient.bindToController(controleur).build();
 
         // Le champ est pose APRES build(), et l'ordre n'est pas indifferent.
