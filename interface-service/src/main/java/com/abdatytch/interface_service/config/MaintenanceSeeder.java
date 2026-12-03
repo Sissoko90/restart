@@ -68,6 +68,18 @@ public class MaintenanceSeeder implements CommandLineRunner {
     @Value("${maintenance.email:}")
     private String maintenanceEmail;
 
+    /**
+     * Secret TOTP FOURNI par l'exploitant (option 1), au lieu d'en générer un à
+     * l'aveugle. Base32 (alphabet A-Z, 2-7). Défaut vide : repli sur la
+     * génération, pour ne rien casser d'un environnement qui ne l'a pas encore
+     * renseigné. L'exploitant met la MÊME valeur dans son authentificateur et
+     * dans {@code MAINTENANCE_TOTP_SECRET} ; le code ne connaît jamais un secret
+     * que l'humain ignore, ce qui rend {@code /maintenance/auth} réellement
+     * utilisable le jour d'une crise.
+     */
+    @Value("${maintenance.totp-secret:}")
+    private String maintenanceTotpSecret;
+
     @Override
     public void run(String... args) {
         seedMaintenanceUser();
@@ -91,6 +103,19 @@ public class MaintenanceSeeder implements CommandLineRunner {
             return;
         }
 
+        // Si un secret TOTP est fourni, il doit être du Base32 valide : sinon
+        // le compte serait créé avec un second facteur que personne ne peut
+        // satisfaire, et /maintenance/auth deviendrait inutilisable. On échoue
+        // alors FERMÉ, avec un message qui nomme la cause, plutôt que de créer
+        // un compte muet.
+        final boolean secretTotpFourni = maintenanceTotpSecret != null && !maintenanceTotpSecret.isBlank();
+        if (secretTotpFourni && !maintenanceTotpSecret.trim().matches("^[A-Z2-7]+=*$")) {
+            log.error("MAINTENANCE_TOTP_SECRET n'est pas un secret Base32 valide "
+                    + "(alphabet A-Z, 2-7) : le compte de maintenance n'est PAS créé. "
+                    + "Corrigez la variable.");
+            return;
+        }
+
         log.info("Vérification de l'utilisateur MAINTENANCE par défaut...");
 
         // Vérifier si l'utilisateur maintenance existe déjà
@@ -102,8 +127,11 @@ public class MaintenanceSeeder implements CommandLineRunner {
         try {
             log.info("Création de l'utilisateur MAINTENANCE par défaut...");
 
-            // Générer un secret TOTP unique pour la maintenance
-            String totpSecret = totpService.generateTotpSecret();
+            // Secret FOURNI si MAINTENANCE_TOTP_SECRET est renseigné (l'exploitant
+            // l'a déjà dans son authentificateur) ; sinon généré (ancien repli).
+            String totpSecret = secretTotpFourni
+                    ? maintenanceTotpSecret.trim()
+                    : totpService.generateTotpSecret();
 
             User maintenance = new User();
             maintenance.generateId();
@@ -137,23 +165,29 @@ public class MaintenanceSeeder implements CommandLineRunner {
                 // de passe de moins de quatre caractères, ce qui faisait
                 // échouer la création du compte dans le catch en aval.
                 log.info("Mot de passe : celui de MAINTENANCE_PASSWORD");
-                // Le secret TOTP n'est PAS journalisé : c'est la graine du second
-                // facteur, et les journaux partent vers Loki où ils sont conservés.
-                log.info("Secret TOTP généré pour le compte de maintenance");
-                // L'adresse du COMPTE, et non un litteral.
-                //
-                // C'etait une seconde adresse ecrite en dur, distincte de celle
-                // posee sur le compte quelques lignes plus haut. L'etiquette du
-                // QR code annoncait donc une adresse que le compte ne porte
-                // pas : l'exploitant scanne un code libelle pour quelqu'un
-                // d'autre, et son authentificateur affiche un compte qui
-                // n'existe pas sous ce nom.
-                String maskedQrUrl = totpService.generateQrCodeUrl(
-                        maintenanceEmail, totpSecret, "Restart Maintenance");
-                maskedQrUrl = maskedQrUrl.replaceAll("secret=[A-Z2-7]+", "secret=****");
-                log.info("QR Code URL: {}", maskedQrUrl);
-                log.warn("IMPORTANT: Configurez l'authentification TOTP avec le secret ci-dessus!");
-                log.warn("IMPORTANT: Conservez ce secret en lieu sûr!");
+                // Le secret TOTP n'est JAMAIS journalisé (ni généré, ni fourni) :
+                // c'est la graine du second facteur, et les journaux partent vers
+                // Loki où ils sont conservés.
+                if (secretTotpFourni) {
+                    // Rien à annoncer : l'exploitant a déjà ce secret dans son
+                    // authentificateur (c'est lui qui l'a fourni). On confirme
+                    // seulement la source, sans QR ni secret.
+                    log.info("Secret TOTP du compte de maintenance : appliqué depuis "
+                            + "MAINTENANCE_TOTP_SECRET (déjà dans votre authentificateur).");
+                } else {
+                    // Repli historique : secret généré. On logue un QR dont le
+                    // secret est MASQUÉ — l'étiquette porte l'adresse du COMPTE,
+                    // et non un littéral (un littéral annoncerait un compte que
+                    // l'authentificateur n'afficherait pas sous ce nom). Le secret
+                    // réel reste invisible, donc ce repli n'est pas réellement
+                    // enrôlable : préférez MAINTENANCE_TOTP_SECRET.
+                    String maskedQrUrl = totpService.generateQrCodeUrl(
+                            maintenanceEmail, totpSecret, "Restart Maintenance");
+                    maskedQrUrl = maskedQrUrl.replaceAll("secret=[A-Z2-7]+", "secret=****");
+                    log.info("QR Code URL (secret masqué): {}", maskedQrUrl);
+                    log.warn("IMPORTANT: secret TOTP généré et NON exposé. Pour un compte "
+                            + "réellement enrôlable, renseignez MAINTENANCE_TOTP_SECRET.");
+                }
             }
 
         } catch (Exception e) {

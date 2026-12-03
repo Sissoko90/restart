@@ -163,6 +163,12 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/admin/login").permitAll()
                         .pathMatchers("/api/v1/admin/totp/qr-code").permitAll()
 
+                        // La console de secours (« bris de glace », /maintenance/**)
+                        // n'est plus routée par la passerelle : plus de permitAll ici.
+                        // Elle est HORS-BANDE, joignable en loopback sur l'hôte
+                        // d'interface-service. Voir GatewayRoutesConfig et
+                        // scripts/recuperation-admin.sh.
+
                         // auth-service. La connexion d'un administrateur de la
                         // PLATEFORME est publique par necessite : il n'a aucun
                         // jeton a presenter avant de s'etre connecte. Declarees

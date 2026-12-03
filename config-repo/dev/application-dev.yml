@@ -203,7 +203,24 @@ spring:
 
         health-check-interval: 10s
         health-check-path: /actuator/health
-        instance-id: ${spring.application.name}:${random.value}
+        # ID STABLE, et non ${random.value}.
+        #
+        # LE DEFAUT CORRIGE — il remplissait Consul de fantomes. Avec
+        # ${random.value}, CHAQUE demarrage forgeait un nouvel identifiant
+        # d'instance. En dev, les services se font tuer par la pression memoire
+        # (SIGKILL, donc aucun arret propre, donc aucune desinscription) puis
+        # relancer par le superviseur. Chaque cycle laissait l'ancien
+        # enregistrement derriere lui. Comme tous pointent vers le MEME ip:port
+        # vivant, leur controle de sante reste « passing » : ils ne partent
+        # jamais. Mesure du 2026-12-03 : 11 enregistrements d'auth-service,
+        # 5 d'user-service, 7 de gateway-service, pour UN seul processus chacun.
+        #
+        # ${spring.application.name}:${server.port} est stable par hote+port :
+        # un redemarrage REUTILISE le meme identifiant, et Consul ECRASE
+        # l'enregistrement au lieu d'en empiler un second. En dev (un seul hote,
+        # une instance par port) il est aussi unique. Pour un vrai deploiement
+        # multi-hotes, ajouter l'hote : ${spring.application.name}:${spring.cloud.client.hostname}:${server.port}.
+        instance-id: ${spring.application.name}:${server.port}
         register: true
         fail-fast: false
 

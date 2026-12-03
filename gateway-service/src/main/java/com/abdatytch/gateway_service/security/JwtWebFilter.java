@@ -386,7 +386,10 @@ public class JwtWebFilter implements WebFilter {
                 || path.startsWith("/api/v1/auth-sdk/oauth2/callback/")
                 || path.startsWith("/api/v1/admin/login")
                 || path.startsWith("/api/v1/admin/totp/qr-code")
-                || path.startsWith("/api/v1/maintenance/")
+                // La console de secours (/api/v1/maintenance/) n'est plus routée
+                // par la passerelle : elle est hors-bande (loopback sur l'hôte
+                // interface-service). Elle n'a donc plus à figurer parmi les
+                // chemins publics ici.
                 || path.startsWith("/actuator/")
                 || path.equals("/")
                 || path.startsWith("/.well-known/")

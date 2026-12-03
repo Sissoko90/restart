@@ -651,6 +651,25 @@ public class GatewayRoutesConfig {
                 .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "interface-service", defaultCircuitBreaker))
                 .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "interface-service", defaultCircuitBreaker))
             )
+            // Gestion des clés de signature JWT — DevKeyManagementController
+            // d'interface-service (@RequestMapping("/dev"), chemin réel
+            // /dev/admin/keys/**). CheminCible retire /api/v1, donnant
+            // /dev/admin/keys/**. NON public : un JWT est requis à la passerelle,
+            // et interface-service exige en plus le rôle SUPER_ADMIN.
+            .nest(path("/api/v1/dev/admin/keys/**"), builder -> builder
+                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "interface-service", defaultCircuitBreaker))
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "interface-service", defaultCircuitBreaker))
+                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "interface-service", defaultCircuitBreaker))
+            )
+            // La console de secours (« bris de glace », MaintenanceController,
+            // /maintenance/**) n'est VOLONTAIREMENT PAS routée ici. C'est un
+            // endpoint privilégié (remplacer les identifiants admin, régénérer
+            // le TOTP) : l'exposer en permanence sur la passerelle publique en
+            // ferait une cible Internet permanente, où un seul secret séparerait
+            // un attaquant de la prise de contrôle du compte admin. Le « bris de
+            // glace » est HORS-BANDE : interface-service le laisse joindre en
+            // LOOPBACK uniquement (GatewayAccessFilter), depuis son propre hôte.
+            // Voir scripts/recuperation-admin.sh.
             .build();
     }
 

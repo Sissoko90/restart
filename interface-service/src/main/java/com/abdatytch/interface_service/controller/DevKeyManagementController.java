@@ -77,7 +77,12 @@ public class DevKeyManagementController {
      * Réservé aux administrateurs
      */
     @PostMapping("/admin/keys/rotate")
-    @PreAuthorize("hasRole('ADMIN')")
+    // SUPER_ADMIN, et non ADMIN : le trousseau de signature JWT est l'ancre de
+    // confiance de toute la plateforme. SecurityConfig impose deja SUPER_ADMIN
+    // sur /dev/admin/keys/** (path matcher, qui gagne sur une annotation plus
+    // laxiste). Cette annotation le DIT desormais aussi — les deux couches
+    // s'accordent, et un futur mainteneur ne lira pas « ADMIN suffit ».
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Mono<ResponseEntity<Map<String, Object>>> rotateKeys() {
         log.info("Manual dev key rotation requested");
 
@@ -130,7 +135,7 @@ public class DevKeyManagementController {
      * Réservé aux administrateurs
      */
     @GetMapping("/admin/keys/status")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Mono<ResponseEntity<Map<String, Object>>> getKeyStatus() {
         return Mono.fromCallable(() -> {
             Map<String, Object> status = new LinkedHashMap<>();
@@ -151,7 +156,7 @@ public class DevKeyManagementController {
      * Réservé aux administrateurs
      */
     @DeleteMapping("/admin/keys/expired")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Mono<ResponseEntity<Map<String, Object>>> cleanupExpiredKeys() {
         log.info("Manual dev key cleanup requested");
 

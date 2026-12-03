@@ -240,6 +240,17 @@ public final class CheminCible {
         // surface n'a jamais porte ce prefixe, et lui en donner un demanderait
         // une reecriture de plus pour aucun gain.
         SERVICES_PAR_PREFIXE.put("/dev/erasure", "interface-service");
+        // Gestion des cles de signature JWT (DevKeyManagementController,
+        // SUPER_ADMIN). Nouvellement routee : doit figurer ici pour que la
+        // signature HMAC porte le bon chemin et que le mode maintenance la coupe.
+        // Apres retrait de /api/v1 : /dev/admin/keys/** — aucune reecriture, le
+        // chemin reel servi par interface-service.
+        SERVICES_PAR_PREFIXE.put("/api/v1/dev/admin/keys", "interface-service");
+        // La console de secours (« bris de glace », MaintenanceController) a ete
+        // RETIREE de cette table : elle n'est plus routee par la passerelle. Un
+        // endpoint privilegie ouvert en permanence sur l'edge public est une
+        // cible Internet permanente ; il est desormais HORS-BANDE, joignable en
+        // loopback sur l'hote d'interface-service (GatewayAccessFilter).
         // DEUX PREFIXES /dev ONT ETE RETIRES D'ICI.
         //
         // Ils y figuraient parce que le YAML inerte pretendait les servir. Les

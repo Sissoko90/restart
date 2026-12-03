@@ -113,6 +113,39 @@ public class GatewayAccessFilter implements WebFilter {
             return chain.filter(exchange);
         }
 
+        // Console de secours (« bris de glace »), HORS-BANDE.
+        //
+        // Pourquoi elle ne passe PAS par la passerelle. /maintenance/** sert
+        // quand les administrateurs sont VERROUILLES : elle peut remplacer les
+        // identifiants admin et regenerer le TOTP. L'exposer en permanence sur
+        // la passerelle publique en ferait une cible Internet permanente, ou un
+        // seul secret separerait un attaquant de la prise de controle du compte
+        // admin. La passerelle ne la route donc plus (GatewayRoutesConfig).
+        //
+        // Comment on l'atteint : en LOOPBACK STRICT, depuis l'hote
+        // d'interface-service lui-meme (shell local, `docker exec`). Pas
+        // PrivateNetworks : en conteneurs, « reseau prive » englobe tous les
+        // voisins, ce qui reviendrait a rouvrir la surface a tout le cluster.
+        // La boucle locale exige un pied sur la machine — qui l'a peut deja
+        // faire pire.
+        //
+        // Ce qui protege toujours : les secrets restent exiges. Le controleur
+        // valide X-Admin-Secret + la cle dure de maintenance sur
+        // /maintenance/auth, et MaintenanceJwtFilter exige le jeton de
+        // maintenance sur les autres operations. Le loopback ne remplace pas ces
+        // controles : il remplace seulement la signature de la passerelle, que
+        // le script hors-bande ne peut pas produire.
+        if (estCheminDeMaintenance(path)) {
+            String pair = adresseDuPair(exchange);
+            if (!estBoucleLocale(pair)) {
+                log.warn("Console de secours refusée — pair non loopback {} sur {}", pair, path);
+                return accesRefuse(exchange,
+                    "Console de secours : accessible uniquement en local sur l'hôte interface-service.");
+            }
+            log.warn("Console de secours atteinte en loopback depuis {} : {}", pair, path);
+            return chain.filter(exchange);
+        }
+
         // Vérifier les headers Gateway obligatoires
         String timestamp = exchange.getRequest().getHeaders().getFirst("X-Gateway-Timestamp");
         String signature = exchange.getRequest().getHeaders().getFirst("X-Gateway-Signature");
@@ -168,6 +201,32 @@ public class GatewayAccessFilter implements WebFilter {
 
     private boolean isPublicEndpoint(String path) {
         return SONDES.contient(path) || JWKS.contains(path);
+    }
+
+    /**
+     * Le chemin relève-t-il de la console de secours ?
+     *
+     * <p>Egalite sur {@code /maintenance} exactement et prefixe
+     * {@code /maintenance/} — pas {@code startsWith("/maintenance")} nu, qui
+     * laisserait passer un hypothetique {@code /maintenancexyz}.
+     */
+    private boolean estCheminDeMaintenance(String path) {
+        return "/maintenance".equals(path) || path.startsWith("/maintenance/");
+    }
+
+    /**
+     * L'adresse est-elle la boucle locale ?
+     *
+     * <p>Volontairement plus stricte que {@link PrivateNetworks} : seule la
+     * boucle locale, pas tout le reseau prive. La console de secours doit exiger
+     * un pied sur l'hote d'interface-service, pas seulement un voisin dans le
+     * meme reseau de conteneurs. Les trois formes que prend {@code ::1} selon la
+     * pile sont couvertes.
+     */
+    private boolean estBoucleLocale(String adresse) {
+        return "127.0.0.1".equals(adresse)
+            || "::1".equals(adresse)
+            || "0:0:0:0:0:0:0:1".equals(adresse);
     }
 
     /**

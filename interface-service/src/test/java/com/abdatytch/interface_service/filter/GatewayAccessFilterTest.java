@@ -224,6 +224,71 @@ class GatewayAccessFilterTest {
 
     // ==================================================================
     @Nested
+    @DisplayName("Console de secours (« bris de glace ») : LOOPBACK STRICT")
+    class ConsoleDeSecours {
+
+        /**
+         * La console de secours (/maintenance/**) n'est plus routee par la
+         * passerelle publique : ce serait un endpoint privilegie ouvert en
+         * permanence sur Internet. Elle est HORS-BANDE, joignable UNIQUEMENT en
+         * boucle locale, depuis l'hote d'interface-service lui-meme.
+         *
+         * <p>Plus strict que /internal, a dessein : /internal accepte tout le
+         * reseau prive (en conteneurs, les voisins). Ici seule la boucle locale
+         * passe — il faut un pied sur la machine, pas seulement dans le reseau.
+         */
+        @ParameterizedTest(name = "loopback {0}")
+        @ValueSource(strings = {"127.0.0.1", "::1", "0:0:0:0:0:0:0:1"})
+        @DisplayName("la boucle locale passe sans en-tete du Gateway")
+        void boucleLocalePasse(String ipDuPair) {
+            assertThat(passe(appelInterne("/maintenance/auth", ipDuPair)))
+                    .withFailMessage("la console de secours est injoignable en local : "
+                            + "un admin verrouille n'aurait aucun recours")
+                    .isTrue();
+            assertThat(passe(appelInterne("/maintenance/unlock-account", ipDuPair))).isTrue();
+        }
+
+        @ParameterizedTest(name = "prive NON loopback {0}")
+        @ValueSource(strings = {"10.0.0.5", "172.21.0.2", "192.168.1.10"})
+        @DisplayName("un pair prive mais NON loopback est refuse")
+        void priveNonLoopbackRefuse(String ipDuPair) {
+            // LE durcissement vis-a-vis de /internal : un voisin du reseau de
+            // conteneurs ne doit PAS atteindre la console de secours.
+            assertThat(passe(appelInterne("/maintenance/auth", ipDuPair))).isFalse();
+        }
+
+        @ParameterizedTest(name = "pair public {0}")
+        @ValueSource(strings = {"203.0.113.7", "8.8.8.8"})
+        @DisplayName("un pair PUBLIC est refuse")
+        void pairPublicRefuse(String ipDuPair) {
+            assertThat(passe(appelInterne("/maintenance/auth", ipDuPair))).isFalse();
+        }
+
+        @Test
+        @DisplayName("l'adresse vient du PAIR, pas d'un en-tete que l'appelant choisit")
+        void lAdresseVientDuPair() {
+            var echange = MockServerWebExchange.from(MockServerHttpRequest
+                    .post("/maintenance/auth")
+                    .remoteAddress(new InetSocketAddress("203.0.113.7", 54321))
+                    .header("X-Client-Ip", "127.0.0.1")
+                    .header("X-Forwarded-For", "127.0.0.1")
+                    .build());
+
+            assertThat(passe(echange)).isFalse();
+        }
+
+        @ParameterizedTest(name = "{0} n''est PAS un chemin de maintenance")
+        @ValueSource(strings = {"/maintenancexyz", "/maintenance-x/y", "/admin/maintenance"})
+        @DisplayName("l'exemption ne depasse pas le segment /maintenance")
+        void exemptionLimiteeAuSegment(String chemin) {
+            // Depuis la boucle locale : seul un VRAI chemin de maintenance est
+            // exempte ; les autres exigent toujours la signature de la passerelle.
+            assertThat(passe(appelInterne(chemin, "127.0.0.1"))).isFalse();
+        }
+    }
+
+    // ==================================================================
+    @Nested
     @DisplayName("Le défaut corrigé : un client DISTANT passe")
     class ClientDistant {
 
