@@ -96,7 +96,8 @@ public class ZipBombProtectionFilter implements WebFilter, Ordered {
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
         String errorJson = String.format(
-            "{\"error\":\"ZIP_BOMB_DETECTED\",\"message\":\"File rejected: %s\",\"status\":400}",
+            "{\"errorCode\":\"ZIP_BOMB_DETECTED\",\"error\":\"ZIP_BOMB_DETECTED\","
+                + "\"message\":\"File rejected: %s\",\"service\":\"auth-service\",\"status\":400}",
             reason.replace("\"", "'")
         );
 

@@ -5,6 +5,8 @@ import com.abdatytch.commons.security.SecretComparisonUtil;
 import com.abdatytch.interface_service.dto.request.AdminCredentialsChangeRequest;
 import com.abdatytch.interface_service.dto.request.AdminTotpRegenerateRequest;
 import com.abdatytch.interface_service.dto.request.MaintenanceAuthRequest;
+import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.abdatytch.interface_service.exception.BusinessException;
 import com.abdatytch.interface_service.repository.UserRepository;
 import com.abdatytch.interface_service.service.IDevJwtService;
 import com.abdatytch.commons.totp.TotpService;
@@ -210,9 +212,8 @@ public class MaintenanceController {
             .onErrorResume(e -> {
                 log.error("Erreur lors de l'authentification de maintenance : {}",
                         e.getMessage(), e);
-                Map<String, String> corps = Map.of("error", "Erreur interne");
-                return Mono.just(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                        .body(corps));
+                return Mono.just(ResponseEntity.status(CodeErreurInterface.MAINT_INTERNE.statut())
+                        .body(corpsErreur(CodeErreurInterface.MAINT_INTERNE)));
             });
     }
 
@@ -243,8 +244,24 @@ public class MaintenanceController {
      * réel est journalisé : l'exploitant le voit, l'appelant non.
      */
     private Mono<ResponseEntity<Map<String, String>>> refus() {
-        return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(Map.of("error", "Authentification refusée")));
+        return Mono.just(ResponseEntity.status(CodeErreurInterface.MAINT_AUTH_REFUSEE.statut())
+                .body(corpsErreur(CodeErreurInterface.MAINT_AUTH_REFUSEE)));
+    }
+
+    /**
+     * Corps d'erreur aux clés de l'enveloppe unifiée (errorCode/message/service).
+     *
+     * <p>Pourquoi un Map ici et non Mono.error(BusinessException) comme ailleurs :
+     * la méthode /auth porte un {@code onErrorResume} qui capterait l'erreur et la
+     * transformerait en 500. On construit donc le corps directement, aux mêmes
+     * clés que {@code ReponseErreur}, pour que le client voie le même contrat.
+     */
+    private Map<String, String> corpsErreur(CodeErreurInterface code) {
+        Map<String, String> corps = new HashMap<>();
+        corps.put("errorCode", code.code());
+        corps.put("message", code.messageParDefaut());
+        corps.put("service", "interface-service");
+        return corps;
     }
 
     /**
@@ -260,9 +277,7 @@ public class MaintenanceController {
             .flatMap(user -> {
                 // Vérifier le recovery secret (mot de passe initial pour récupération d'accès)
                 if (!passwordEncoder.matches(request.getRecoverySecret(), user.getRecoverySecretHash())) {
-                    Map<String, Object> errorMap = new java.util.HashMap<>();
-                    errorMap.put("error", "Recovery secret incorrect");
-                    return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorMap));
+                    return Mono.error(new BusinessException(CodeErreurInterface.MAINT_RECOVERY_SECRET_INVALIDE));
                 }
 
                 // Mettre à jour les identifiants
@@ -281,8 +296,7 @@ public class MaintenanceController {
                 return userRepository.save(user)
                     .thenReturn(ResponseEntity.ok(successMap));
             })
-            .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Admin non trouvé"))));
+            .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.MAINT_ADMIN_INTROUVABLE)));
     }
 
     /**
@@ -303,9 +317,7 @@ public class MaintenanceController {
             .flatMap(user -> {
                 if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
                     log.warn("Consultation TOTP refusée : mot de passe admin incorrect");
-                    Map<String, Object> errorMap = new HashMap<>();
-                    errorMap.put("error", "Mot de passe incorrect");
-                    return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorMap));
+                    return Mono.error(new BusinessException(CodeErreurInterface.MAINT_MOT_DE_PASSE_INCORRECT));
                 }
 
                 Map<String, Object> config = new HashMap<>();
@@ -320,8 +332,7 @@ public class MaintenanceController {
                 log.info("Configuration TOTP consultée pour {}", user.getEmail());
                 return Mono.just(ResponseEntity.ok(config));
             })
-            .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Admin non trouvé"))));
+            .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.MAINT_ADMIN_INTROUVABLE)));
     }
 
     /**
@@ -337,9 +348,7 @@ public class MaintenanceController {
             .flatMap(user -> {
                 // Vérifier le mot de passe
                 if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-                    Map<String, Object> errorMap = new java.util.HashMap<>();
-                    errorMap.put("error", "Mot de passe incorrect");
-                    return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorMap));
+                    return Mono.error(new BusinessException(CodeErreurInterface.MAINT_MOT_DE_PASSE_INCORRECT));
                 }
 
                 // Générer un nouveau secret TOTP
@@ -358,8 +367,7 @@ public class MaintenanceController {
                 return userRepository.save(user)
                     .thenReturn(ResponseEntity.ok(successMap));
             })
-            .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Admin non trouvé"))));
+            .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.MAINT_ADMIN_INTROUVABLE)));
     }
 
     /**
@@ -401,8 +409,7 @@ public class MaintenanceController {
 
                 return Mono.just(ResponseEntity.ok(auditInfo));
             })
-            .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Admin non trouvé"))));
+            .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.MAINT_ADMIN_INTROUVABLE)));
     }
 
     /**
@@ -434,7 +441,6 @@ public class MaintenanceController {
                         "email", user.getEmail()
                     )));
             })
-            .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Admin non trouvé"))));
+            .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.MAINT_ADMIN_INTROUVABLE)));
     }
 }

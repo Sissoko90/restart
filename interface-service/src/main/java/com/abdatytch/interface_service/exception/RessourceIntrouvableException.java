@@ -1,5 +1,7 @@
 package com.abdatytch.interface_service.exception;
 
+import com.abdatytch.interface_service.constants.CodeErreurInterface;
+
 /**
  * Refus portant sur une ressource que l'appelant designe par un identifiant
  * qu'il ne peut pas deviner.
@@ -43,6 +45,6 @@ package com.abdatytch.interface_service.exception;
 public class RessourceIntrouvableException extends BusinessException {
 
     public RessourceIntrouvableException(String message) {
-        super(message, "RESSOURCE_INTROUVABLE");
+        super(message, CodeErreurInterface.RESSOURCE_INTROUVABLE);
     }
 }

@@ -1,6 +1,9 @@
 package com.abdatytch.auth_service.constants;
 
-public enum ErrorCode {
+import com.abdatytch.commons.erreur.CodeErreur;
+import org.springframework.http.HttpStatus;
+
+public enum ErrorCode implements CodeErreur {
     
     // Authentication Errors (1xxx)
     INVALID_CREDENTIALS("AUTH_1001", "Identifiants invalides"),
@@ -186,13 +189,9 @@ public enum ErrorCode {
         this.message = message;
     }
     
-    public String getCode() {
-        return code;
-    }
+    public String getCode() {return code;}
     
-    public String getMessage() {
-        return message;
-    }
+    public String getMessage() {return message;}
     
     public String getFormattedMessage(Object... args) {
         String formatted = message;
@@ -200,5 +199,44 @@ public enum ErrorCode {
             formatted = formatted.replace("{" + i + "}", String.valueOf(args[i]));
         }
         return formatted;
+    }
+
+    // ---- Implémentation de CodeErreur (socle partagé platform-commons) -------
+    // Les valeurs (code, message) restent portées par getCode()/getMessage() ;
+    // ces alias satisfont l'interface sans dupliquer l'état.
+
+    @Override
+    public String code() {return code;}
+
+    @Override
+    public String messageParDefaut() {return message;}
+
+    /**
+     * Statut HTTP de ce code.
+     *
+     * <p>Logique déplacée ICI depuis {@code GlobalExceptionHandler.determineHttpStatus}
+     * (comportement identique) : le statut devient une propriété DU code. Le test
+     * porte sur {@link #name()} pour NOT_FOUND / ALREADY / EXISTS / UNAVAILABLE /
+     * PROTEGE (le préfixe de la chaîne de code ne les contient pas), puis sur le
+     * préfixe du code pour AUTH_ (401) et REG_/VER_/VAL_ (400) ; défaut 500.
+     */
+    @Override
+    public HttpStatus statut() {
+        String nom = name();
+        if (nom.contains("NOT_FOUND")) {
+            return HttpStatus.NOT_FOUND;
+        } else if (nom.contains("ALREADY") || nom.contains("EXISTS")) {
+            return HttpStatus.CONFLICT;
+        } else if (nom.contains("UNAVAILABLE")) {
+            return HttpStatus.SERVICE_UNAVAILABLE;
+        } else if (nom.contains("PROTEGE")) {
+            return HttpStatus.FORBIDDEN;
+        } else if (code.startsWith("AUTH_")) {
+            return HttpStatus.UNAUTHORIZED;
+        } else if (code.startsWith("REG_") || code.startsWith("VER_") || code.startsWith("VAL_")) {
+            return HttpStatus.BAD_REQUEST;
+        } else {
+            return HttpStatus.INTERNAL_SERVER_ERROR;
+        }
     }
 }

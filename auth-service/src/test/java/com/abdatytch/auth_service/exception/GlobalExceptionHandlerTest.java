@@ -47,9 +47,10 @@ class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
+    // Le statut est désormais porté par le code lui-même (ErrorCode.statut()),
+    // la logique ayant quitté le handler pour l'enum (socle CodeErreur).
     private HttpStatus statut(ErrorCode code) {
-        return (HttpStatus) ReflectionTestUtils.invokeMethod(
-                handler, "determineHttpStatus", code);
+        return code.statut();
     }
 
     // ==================================================================
@@ -110,9 +111,13 @@ class GlobalExceptionHandlerTest {
         @EnumSource(ErrorCode.class)
         @DisplayName("un code AUTH_ rend 401, sauf absence ou conflit")
         void authRend401(ErrorCode code) {
+            // PROTEGE exclu, au même titre que NOT_FOUND/EXISTS : SUPER_ADMIN_PROTEGE
+            // (AUTH_1012) rend délibérément 403 — la personne est authentifiée, c'est
+            // l'opération (verrouiller/effacer un SUPER_ADMIN) qui est interdite.
             if (!code.getCode().startsWith("AUTH_")
                     || code.name().contains("NOT_FOUND")
-                    || code.name().contains("EXISTS")) {
+                    || code.name().contains("EXISTS")
+                    || code.name().contains("PROTEGE")) {
                 return;
             }
             assertThat(statut(code)).isEqualTo(HttpStatus.UNAUTHORIZED);

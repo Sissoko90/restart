@@ -78,6 +78,11 @@ public class JwtServerAuthenticationEntryPoint implements ServerAuthenticationEn
         corps.put("timestamp", LocalDateTime.now().toString());
         corps.put("status", HttpStatus.UNAUTHORIZED.value());
         corps.put("error", HttpStatus.UNAUTHORIZED.getReasonPhrase());
+        // Aligné sur l'enveloppe unique : le code est le contrat. AUTH_1010 =
+        // « Authentification requise » (session absente). On garde `error`/`path`
+        // pour ne rien retirer à un client existant.
+        corps.put("errorCode", "AUTH_1010");
+        corps.put("service", "auth-service");
         corps.put("message", MESSAGE_UNIFORME);
         corps.put("path", chemin);
 
