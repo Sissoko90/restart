@@ -117,7 +117,8 @@ public class AdminSecretFilter implements WebFilter {
     private Mono<Void> sendUnauthorized(ServerWebExchange exchange) {
         exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
         exchange.getResponse().getHeaders().add("Content-Type", "application/json");
-        String body = "{\"error\":\"Unauthorized\",\"message\":\"Accès non autorisé\"}";
+        String body = "{\"errorCode\":\"ADMIN_SECRET_INVALIDE\",\"error\":\"Unauthorized\","
+                + "\"message\":\"Accès non autorisé\",\"service\":\"interface-service\"}";
         DataBuffer buffer = DefaultDataBufferFactory.sharedInstance.wrap(body.getBytes());
         return exchange.getResponse().writeWith(Mono.just(buffer));
     }

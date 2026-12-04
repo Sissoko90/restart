@@ -132,7 +132,10 @@ public class MaintenanceJwtFilter implements WebFilter, Ordered {
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
-        String body = String.format("{\"status\":%d,\"error\":\"%s\"}", status.value(), message);
+        String body = String.format(
+                "{\"errorCode\":\"MAINT_JETON_MAINTENANCE\",\"status\":%d,\"error\":\"%s\","
+                        + "\"message\":\"%s\",\"service\":\"interface-service\"}",
+                status.value(), message, message);
         return exchange.getResponse().writeWith(Mono.just(
                 exchange.getResponse().bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8))));
     }

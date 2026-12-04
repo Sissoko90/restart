@@ -198,7 +198,7 @@ class GlobalExceptionHandlerTest {
                     .expectStatus().isNotFound()
                     .expectBody()
                     .jsonPath("$.status").isEqualTo(404)
-                    .jsonPath("$.errorCode").isEqualTo("RESSOURCE_INTROUVABLE");
+                    .jsonPath("$.errorCode").isEqualTo("RES_7001");
         }
 
         /**
@@ -240,7 +240,7 @@ class GlobalExceptionHandlerTest {
             client.get().uri("/essai/quota").exchange()
                     .expectStatus().isForbidden()
                     .expectBody()
-                    .jsonPath("$.errorCode").isEqualTo("PROJECT_LIMIT_EXCEEDED");
+                    .jsonPath("$.errorCode").isEqualTo("PRJ_6002");
         }
 
         /**
@@ -253,7 +253,7 @@ class GlobalExceptionHandlerTest {
             client.get().uri("/essai/panne").exchange()
                     .expectStatus().is5xxServerError()
                     .expectBody()
-                    .jsonPath("$.errorCode").isEqualTo("INTERNAL_ERROR")
+                    .jsonPath("$.errorCode").isEqualTo("SYS_9003")
                     .jsonPath("$.message").isEqualTo("Une erreur interne s'est produite");
         }
     }

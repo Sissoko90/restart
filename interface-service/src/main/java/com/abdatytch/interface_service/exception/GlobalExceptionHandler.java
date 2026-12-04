@@ -43,24 +43,18 @@ public class GlobalExceptionHandler {
         return Mono.just(ResponseEntity.status(statut).body(corps));
     }
 
-    /** Statut d'un code LEGACY (chaîne) non encore basculé vers le catalogue. */
+    /**
+     * Statut d'un code LEGACY (chaîne), non encore basculé vers le catalogue.
+     *
+     * <p>Toujours 400, c'est-à-dire exactement le comportement historique :
+     * l'ancien {@code handleBusinessException} rendait {@code BAD_REQUEST} pour
+     * toute {@code BusinessException}. On ne change donc PAS le statut des sites
+     * legacy (surface « dev » utilisateurs/projets) — seul l'enveloppe change
+     * (champ {@code errorCode}). Un statut correct (404, 409, 403…) vient quand
+     * un site bascule vers {@code CodeErreurInterface}, qui porte son statut.
+     */
     private HttpStatus statutLegacy(String code) {
-        if (code == null) {
-            return HttpStatus.BAD_REQUEST;
-        }
-        if (code.contains("NOT_FOUND")) {
-            return HttpStatus.NOT_FOUND;
-        } else if (code.contains("EXISTS") || code.contains("ALREADY")) {
-            return HttpStatus.CONFLICT;
-        } else if (code.contains("UNAVAILABLE")) {
-            return HttpStatus.SERVICE_UNAVAILABLE;
-        } else if (code.contains("LOCKED")) {
-            return HttpStatus.FORBIDDEN;
-        } else if (code.contains("CREDENTIALS") || code.contains("REFRESH_TOKEN")) {
-            return HttpStatus.UNAUTHORIZED;
-        } else {
-            return HttpStatus.BAD_REQUEST;
-        }
+        return HttpStatus.BAD_REQUEST;
     }
 
     @ExceptionHandler(BusinessException.class)

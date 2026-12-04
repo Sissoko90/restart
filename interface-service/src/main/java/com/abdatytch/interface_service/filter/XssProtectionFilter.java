@@ -288,8 +288,10 @@ public class XssProtectionFilter implements WebFilter {
         
         String errorResponse = """
             {
+                "errorCode": "XSS_DETECTED",
                 "error": "XSS_DETECTED",
                 "message": "Contenu potentiellement malveillant détecté",
+                "service": "interface-service",
                 "timestamp": "%s"
             }
             """

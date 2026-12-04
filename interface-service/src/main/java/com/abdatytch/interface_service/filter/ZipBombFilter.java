@@ -269,7 +269,8 @@ public class ZipBombFilter implements WebFilter {
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
         String jsonResponse = String.format(
-            "{\"error\":\"Request blocked\",\"reason\":\"%s\",\"timestamp\":\"%s\"}",
+            "{\"errorCode\":\"ZIP_BOMB_DETECTED\",\"error\":\"Request blocked\","
+                + "\"reason\":\"%s\",\"service\":\"interface-service\",\"timestamp\":\"%s\"}",
             reason,
             java.time.Instant.now()
         );

@@ -427,7 +427,8 @@ public class GatewayAccessFilter implements WebFilter {
         exchange.getResponse().getHeaders().add("Content-Type", "application/json");
 
         String jsonResponse = String.format(
-            "{\"error\":\"Forbidden\",\"message\":\"%s\",\"timestamp\":\"%s\"}",
+            "{\"errorCode\":\"ACCES_DIRECT_REFUSE\",\"error\":\"Forbidden\",\"message\":\"%s\","
+                + "\"service\":\"interface-service\",\"timestamp\":\"%s\"}",
             message, Instant.now().toString()
         );
 

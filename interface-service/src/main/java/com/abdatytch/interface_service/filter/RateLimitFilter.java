@@ -197,7 +197,9 @@ public class RateLimitFilter implements WebFilter {
         exchange.getResponse().getHeaders().add("Retry-After", String.valueOf(windowSeconds));
         
         String jsonResponse = String.format(
-                "{\"error\":\"Too Many Requests\",\"message\":\"Rate limit exceeded. Maximum %d requests per %d seconds.\",\"retryAfter\":%d}",
+                "{\"errorCode\":\"RATE_LIMIT_EXCEEDED\",\"error\":\"Too Many Requests\","
+                        + "\"message\":\"Rate limit exceeded. Maximum %d requests per %d seconds.\","
+                        + "\"service\":\"interface-service\",\"retryAfter\":%d}",
                 requestsPerMinute, windowSeconds, windowSeconds
         );
         

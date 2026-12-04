@@ -259,8 +259,10 @@ public class IpBlacklistFilter implements WebFilter {
         
         String errorResponse = """
             {
+                "errorCode": "IP_BLACKLISTED",
                 "error": "IP_BLACKLISTED",
                 "message": "Votre adresse IP a été temporairement bloquée",
+                "service": "interface-service",
                 "timestamp": "%s"
             }
             """
