@@ -89,6 +89,32 @@ public class FenetreDeMaintenance implements Persistable<String> {
     @Column("finit_le")
     private Instant finitLe;
 
+    /**
+     * Motif de chemin cible, ou {@code null} pour TOUT le service.
+     *
+     * <p>Exprime dans les coordonnees de la documentation OpenAPI du service —
+     * {@code /admin/accounts/{id}/unlock} — et non le chemin public. Le gateway
+     * ramene le chemin public sur ce chemin interne ({@code CheminCible.pour})
+     * avant de rapprocher le motif : stocker le chemin public obligerait a tenir
+     * une table de correspondance de prefixes de plus.
+     *
+     * <p>{@code null} = coupure de service entier : c'est le comportement
+     * historique, conserve. Un chemin present restreint la coupure a ce seul
+     * endpoint.
+     */
+    @Column("chemin")
+    private String chemin;
+
+    /**
+     * Methode HTTP ciblee ({@code GET}, {@code POST}…) ou {@code *} pour toutes.
+     *
+     * <p>Permet de couper les ecritures d'un endpoint sans couper ses lectures.
+     * {@code null} quand {@link #chemin} est {@code null} — une coupure de
+     * service entier n'a pas de methode.
+     */
+    @Column("methode")
+    private String methode;
+
     @Column("activee_par")
     private String activeePar;
 
@@ -139,5 +165,16 @@ public class FenetreDeMaintenance implements Persistable<String> {
 
     public boolean concerneToutePlateforme() {
         return TOUTE_LA_PLATEFORME.equals(service);
+    }
+
+    /**
+     * Vrai si la fenetre ne coupe qu'un chemin, non le service entier.
+     *
+     * <p>Un {@code chemin} absent ou vide est une coupure de service entier :
+     * c'est la distinction que la publication vers Redis emploie pour choisir
+     * entre la valeur plate {@code message|echeance} et une regle par chemin.
+     */
+    public boolean concerneUnChemin() {
+        return chemin != null && !chemin.isBlank();
     }
 }

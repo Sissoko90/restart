@@ -30,6 +30,12 @@ public class MaintenanceResponse {
     @Schema(description = "Message lu par l'appelant pendant la coupure")
     private String message;
 
+    @Schema(description = "Motif de chemin coupe (coordonnees OpenAPI). Absent = service entier")
+    private String chemin;
+
+    @Schema(description = "Methode HTTP ciblee, ou « * ». Absent = service entier")
+    private String methode;
+
     private Instant debuteLe;
 
     @Schema(description = "Fin annoncee. Absente = coupure sans terme")
@@ -65,6 +71,8 @@ public class MaintenanceResponse {
                 .id(fenetre.getId())
                 .service(fenetre.getService())
                 .message(fenetre.getMessage())
+                .chemin(fenetre.getChemin())
+                .methode(fenetre.getMethode())
                 .debuteLe(fenetre.getDebuteLe())
                 .finitLe(fenetre.getFinitLe())
                 .activeePar(fenetre.getActiveePar())

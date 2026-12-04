@@ -1,19 +1,25 @@
 package com.abdatytch.gateway_service.security;
 
+import com.abdatytch.commons.security.CacheDeMaintenance;
 import com.abdatytch.commons.security.CheminDeDecision;
 import com.abdatytch.commons.security.ClesRedisSecurite;
+import com.abdatytch.commons.security.RegleDeMaintenance;
 import com.abdatytch.gateway_service.routing.CheminCible;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Applique le mode maintenance. C'est la piece qui manquait entierement.
@@ -162,8 +168,18 @@ public class MaintenanceWebFilter implements WebFilter {
 
         String service = CheminCible.serviceCible(chemin);
 
+        // Le chemin que le SERVICE voit (prefixe public retire, reecritures
+        // appliquees) : c'est dans ces coordonnees que la documentation OpenAPI
+        // decrit ses endpoints, donc celles ou un motif de maintenance par
+        // chemin est exprime. CheminCible.pour est deja la fonction que le
+        // routeur emploie, donc aucune divergence possible.
+        String cheminLocal = CheminCible.pour(chemin);
+        String methode = echange.getRequest().getMethod().name();
+
         // La fenetre GLOBALE est consultee d'abord : elle est plus restrictive,
         // et une maintenance ciblee ne doit pas pouvoir la lever par accident.
+        // (« * » ne porte jamais de regle par chemin : voir la validation de la
+        // requete d'ouverture.)
         //
         // ATTENTION a la forme de cette chaine. Le piege du Mono vide :
         // `refuser(...)` rend un Mono<Void>, qui se termine VIDE meme quand il a
@@ -174,9 +190,14 @@ public class MaintenanceWebFilter implements WebFilter {
         // La regle, corrigee une douzaine de fois dans ce depot :
         // `switchIfEmpty` et `defaultIfEmpty` vont sur le Mono TYPE, jamais sur
         // le Mono<Void> final. D'ou le booleen intermediaire.
-        return fenetre(ClesRedisSecurite.MAINTENANCE_TOUTE_PLATEFORME)
-                .switchIfEmpty(service == null ? Mono.empty() : fenetre(service))
-                .flatMap(description -> refuser(echange, description).thenReturn(Boolean.TRUE))
+        //
+        // `evaluer` rend [message, echeance] quand la requete est coupee, ou un
+        // Mono vide sinon — y compris quand un service a des regles par chemin
+        // mais qu'aucune ne vise CE chemin : la requete passe alors.
+        return evaluer(ClesRedisSecurite.MAINTENANCE_TOUTE_PLATEFORME, cheminLocal, methode)
+                .switchIfEmpty(service == null ? Mono.empty()
+                        : evaluer(service, cheminLocal, methode))
+                .flatMap(refus -> refuser(echange, refus[0], refus[1]).thenReturn(Boolean.TRUE))
                 .defaultIfEmpty(Boolean.FALSE)
                 .flatMap(refuse -> Boolean.TRUE.equals(refuse)
                         ? Mono.empty()
@@ -187,21 +208,74 @@ public class MaintenanceWebFilter implements WebFilter {
     }
 
     /**
-     * Lit la fenetre d'un service dans le cache.
+     * Evalue le cache pour un champ (un service, ou {@code *}) et rend le
+     * {@code [message, echeance]} de la coupure qui vise cette requete, ou un
+     * {@code Mono} vide si rien ne la coupe.
+     *
+     * <h2>Deux formes de valeur</h2>
+     *
+     * <ul>
+     *   <li><b>Service entier</b> : la valeur est le format plat
+     *       {@code message|echeance}. Elle coupe quel que soit le chemin.</li>
+     *   <li><b>Regles par chemin</b> : la premiere regle qui couvre la methode
+     *       ET dont le motif rapproche le chemin coupe. Si aucune ne vise ce
+     *       chemin, le service a bien une maintenance en cours mais pas sur CE
+     *       endpoint : la requete passe (Mono vide).</li>
+     * </ul>
      *
      * <p>Une erreur Redis rend un {@code Mono} vide, donc « pas de maintenance »
      * : voir la javadoc de la classe pour ce choix. L'erreur est journalisee en
      * {@code warn} et non en {@code error} — elle est attendue pendant un
      * redemarrage de Redis, et une alerte a chaque redemarrage serait ignoree.
      */
-    private Mono<String> fenetre(String service) {
+    private Mono<String[]> evaluer(String champ, String cheminLocal, String methode) {
         return redis.<String, String>opsForHash()
-                .get(ClesRedisSecurite.HACHAGE_MAINTENANCE, service)
+                .get(ClesRedisSecurite.HACHAGE_MAINTENANCE, champ)
                 .onErrorResume(erreur -> {
                     log.warn("Cache de maintenance illisible ({}) : la requete passe",
                             erreur.getClass().getSimpleName());
                     return Mono.empty();
+                })
+                .flatMap(valeur -> {
+                    if (!CacheDeMaintenance.estRegles(valeur)) {
+                        return Mono.just(CacheDeMaintenance.decoderService(valeur));
+                    }
+                    List<RegleDeMaintenance> regles = CacheDeMaintenance.decoderRegles(valeur);
+                    for (RegleDeMaintenance regle : regles) {
+                        if (regle.couvreLaMethode(methode)
+                                && motifCorrespond(regle.motif(), cheminLocal)) {
+                            return Mono.just(new String[]{regle.message(), regle.echeance()});
+                        }
+                    }
+                    return Mono.empty();
                 });
+    }
+
+    /**
+     * Analyseur de motifs partage. {@link PathPatternParser#parse} est sans
+     * etat une fois construit : un seul suffit pour tout le filtre.
+     */
+    private static final PathPatternParser ANALYSEUR_DE_MOTIF = new PathPatternParser();
+
+    /**
+     * Le motif de la regle rapproche-t-il le chemin coupe ?
+     *
+     * <p>{@code PathPattern} gere {@code {id}} (un segment) et {@code **}
+     * (plusieurs), exactement comme la documentation OpenAPI les ecrit. Le
+     * chemin est celui que le service voit ({@code CheminCible.pour}).
+     *
+     * <p>Un motif que l'analyseur refuse est journalise et considere comme NON
+     * correspondant : un motif invalide ne doit pas, sur le chemin de chaque
+     * requete, faire echouer le filtre ni couper par erreur tout le service.
+     */
+    private static boolean motifCorrespond(String motif, String chemin) {
+        try {
+            PathPattern motifCompile = ANALYSEUR_DE_MOTIF.parse(motif);
+            return motifCompile.matches(PathContainer.parsePath(chemin));
+        } catch (RuntimeException motifInvalide) {
+            log.warn("Motif de maintenance invalide ignore : {}", motif);
+            return false;
+        }
     }
 
     /**
@@ -221,11 +295,7 @@ public class MaintenanceWebFilter implements WebFilter {
      * maintenance recoit alors plus de trafic qu'un fonctionnement normal, ce
      * qui gene precisement les travaux qu'elle protege.
      */
-    private Mono<Void> refuser(ServerWebExchange echange, String description) {
-        String[] morceaux = description.split("\\|", 2);
-        String message = morceaux[0];
-        String echeance = morceaux.length > 1 ? morceaux[1] : "";
-
+    private Mono<Void> refuser(ServerWebExchange echange, String message, String echeance) {
         var reponse = echange.getResponse();
         reponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
         reponse.getHeaders().setContentType(MediaType.APPLICATION_JSON);

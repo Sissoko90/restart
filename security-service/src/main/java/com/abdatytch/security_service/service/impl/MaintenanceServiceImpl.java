@@ -64,6 +64,8 @@ public class MaintenanceServiceImpl implements IMaintenanceService {
                 .id(UUID.randomUUID().toString())
                 .service(requete.getService().trim())
                 .message(requete.getMessage().trim())
+                .chemin(normaliserChemin(requete.getChemin()))
+                .methode(normaliserMethode(requete.getMethode()))
                 .debuteLe(debut)
                 .finitLe(requete.getFinitLe())
                 .activeePar(auteur)
@@ -77,6 +79,22 @@ public class MaintenanceServiceImpl implements IMaintenanceService {
                 .doOnSuccess(enregistree -> log.warn(SecurityConstants.LOG_MAINTENANCE_ACTIVEE,
                         enregistree.getService(), auteur, enregistree.getMessage()))
                 .map(enregistree -> MaintenanceResponse.de(enregistree, maintenant));
+    }
+
+    /** Trim, ou {@code null} si vide : un chemin vide est une coupure de service entier. */
+    private static String normaliserChemin(String chemin) {
+        if (chemin == null || chemin.isBlank()) {
+            return null;
+        }
+        return chemin.trim();
+    }
+
+    /** Majuscules, ou {@code null} si vide (coherent avec un chemin absent). */
+    private static String normaliserMethode(String methode) {
+        if (methode == null || methode.isBlank()) {
+            return null;
+        }
+        return methode.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
     @Override

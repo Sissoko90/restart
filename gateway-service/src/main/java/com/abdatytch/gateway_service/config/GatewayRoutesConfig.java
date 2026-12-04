@@ -1,7 +1,7 @@
 package com.abdatytch.gateway_service.config;
 
+import com.abdatytch.commons.security.HMACSignatureUtil;
 import com.abdatytch.commons.security.JwtClaimsReader;
-import com.abdatytch.gateway_service.util.SecurityLogUtil;
 import com.abdatytch.gateway_service.routing.CheminCible;
 import com.abdatytch.gateway_service.security.ClientIpResolver;
 import com.abdatytch.gateway_service.security.JwtWebFilter;
@@ -159,14 +159,30 @@ public class GatewayRoutesConfig {
     private final CircuitBreaker userServiceCircuitBreaker;
     private final CircuitBreaker defaultCircuitBreaker;
 
+    /**
+     * Le signataire HMAC, partage avec {@code GatewaySignatureFilter}.
+     *
+     * <p>Le catalogue d'endpoints lit la documentation OpenAPI d'un service via
+     * son {@code /v3/api-docs}, que les services n'exemptent du jeton mais JAMAIS
+     * de la signature. Une signature fraiche est donc forgee pour ce chemin,
+     * exactement comme le filtre le fait pour une requete proxifiee.
+     */
+    private final HMACSignatureUtil hmacSignatureUtil;
+
+    /** Lecteur JSON de la documentation OpenAPI recue. Sans etat, partageable. */
+    private static final com.fasterxml.jackson.databind.ObjectMapper LECTEUR_JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
     public GatewayRoutesConfig(
             com.abdatytch.gateway_service.routing.ChoixDInstance choixDInstance,
             ClientIpResolver clientIpResolver,
+            HMACSignatureUtil hmacSignatureUtil,
             @Qualifier("authServiceCircuitBreaker") CircuitBreaker authServiceCircuitBreaker,
             @Qualifier("userServiceCircuitBreaker") CircuitBreaker userServiceCircuitBreaker,
             @Qualifier("defaultCircuitBreaker") CircuitBreaker defaultCircuitBreaker) {
         this.choixDInstance = choixDInstance;
         this.clientIpResolver = clientIpResolver;
+        this.hmacSignatureUtil = hmacSignatureUtil;
         this.authServiceCircuitBreaker = authServiceCircuitBreaker;
         this.userServiceCircuitBreaker = userServiceCircuitBreaker;
         this.defaultCircuitBreaker = defaultCircuitBreaker;
@@ -670,6 +686,26 @@ public class GatewayRoutesConfig {
             // glace » est HORS-BANDE : interface-service le laisse joindre en
             // LOOPBACK uniquement (GatewayAccessFilter), depuis son propre hôte.
             // Voir scripts/recuperation-admin.sh.
+
+            // Catalogue d'endpoints d'un service, pour l'ecran de maintenance.
+            //
+            // Endpoint LOCAL (non proxifie) : il lit la documentation OpenAPI du
+            // service demande (/v3/api-docs, atteint avec une signature HMAC
+            // fraiche) et en rend la liste allegee chemins/methodes, pour que
+            // l'administrateur choisisse un endpoint a couper sans le taper.
+            //
+            // Pourquoi ICI et non dans security-service : /v3/api-docs n'est
+            // lisible que signe, et seule la passerelle signe. Elle appelle sa
+            // propre logique de signature sans repasser par le bord, donc sans
+            // l'authentification HTTP Basic de la documentation, et atteint
+            // N'IMPORTE quel service par son nom Consul — y compris ceux qui
+            // n'ont pas de route /api/v1/docs publique.
+            //
+            // JWT requis a la passerelle ; le ROLE administrateur est verifie
+            // dans le handler, car cet endpoint ne traverse aucun service aval
+            // qui le ferait a sa place.
+            .GET("/api/v1/maintenance-catalogue",
+                    request -> recupererCatalogue(request, webClient))
             .build();
     }
 
@@ -729,6 +765,125 @@ public class GatewayRoutesConfig {
                     .bodyValue(String.format(
                         "{\"error\":\"Service %s temporarily unavailable\"}", serviceName));
             });
+    }
+
+    /**
+     * Rend la liste allegee des endpoints d'un service, lue dans sa
+     * documentation OpenAPI, pour l'ecran de maintenance par endpoint.
+     *
+     * <p>Voir la route {@code /api/v1/maintenance-catalogue} pour le pourquoi de
+     * l'hebergement ici. Garde-fous : role administrateur exige (le JWT seul ne
+     * suffit pas), et service limite aux noms Consul reellement routes (anti-SSRF
+     * — on ne forge une requete signee que vers un service connu).
+     */
+    private Mono<ServerResponse> recupererCatalogue(
+            org.springframework.web.reactive.function.server.ServerRequest request,
+            WebClient webClient) {
+
+        Claims claims = validatedClaims(request);
+        String role = JwtClaimsReader.primaryRole(claims);
+        if (role == null || !role.toUpperCase(java.util.Locale.ROOT).contains("ADMIN")) {
+            return ServerResponse.status(403)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("{\"errorCode\":\"MAINT_CATALOGUE_REFUSE\","
+                            + "\"message\":\"Role administrateur requis\"}");
+        }
+
+        String service = request.queryParam("service").orElse("");
+        if (!servicesConnus().contains(service)) {
+            return ServerResponse.badRequest()
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("{\"errorCode\":\"MAINT_CATALOGUE_SERVICE_INCONNU\","
+                            + "\"message\":\"Service inconnu\"}");
+        }
+
+        // /v3/api-docs n'est exempte que du jeton, jamais de la signature : on la
+        // forge comme GatewaySignatureFilter le ferait, sur le chemin REEL recu
+        // par le service.
+        String targetPath = "/v3/api-docs";
+        String timestamp = String.valueOf(System.currentTimeMillis());
+        String requestId = java.util.UUID.randomUUID().toString();
+        String donnees = hmacSignatureUtil.buildSignatureData(timestamp, targetPath, "GET", requestId);
+        String signature = hmacSignatureUtil.generateSignature(gatewaySecretKey, donnees);
+        String clientIp = clientIpResolver.resolve(request.exchange());
+
+        return choixDInstance.pour(service)
+                .flatMap(instance -> webClient.get()
+                        .uri(java.net.URI.create(instance.getUri().toString() + targetPath))
+                        .header("X-Gateway-Timestamp", timestamp)
+                        .header("X-Gateway-Signature", signature)
+                        .header("X-Gateway-Request-Id", requestId)
+                        .header("X-Gateway-Source", "spring-cloud-gateway")
+                        .header("X-Forwarded-For", clientIp)
+                        .retrieve()
+                        .bodyToMono(String.class)
+                        .map(GatewayRoutesConfig::extraireEndpoints)
+                        .flatMap(liste -> ServerResponse.ok()
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .bodyValue(liste))
+                        .onErrorResume(erreur -> {
+                            // Un service sans springdoc, ou une doc illisible, ne
+                            // doit pas faire echouer l'ecran : liste vide, et
+                            // l'interface bascule en saisie manuelle du motif.
+                            log.warn("Catalogue OpenAPI indisponible pour {} : {}",
+                                    service, erreur.getClass().getSimpleName());
+                            return ServerResponse.ok()
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .bodyValue("[]");
+                        }))
+                .switchIfEmpty(ServerResponse.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue("[]"));
+    }
+
+    /**
+     * Extrait de la documentation OpenAPI la liste {@code [{chemin, methodes[]}]}.
+     *
+     * <p>Les chemins sont ceux de la documentation du service — les coordonnees
+     * internes, {@code /orders/{id}} — exactement celles ou une regle de
+     * maintenance par chemin est exprimee et rapprochee par le gateway. Seules
+     * les operations HTTP sont retenues (les champs {@code parameters},
+     * {@code summary}… d'un chemin sont ignores).
+     */
+    private static String extraireEndpoints(String openApiJson) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode racine = LECTEUR_JSON.readTree(openApiJson);
+            com.fasterxml.jackson.databind.JsonNode paths = racine.get("paths");
+            com.fasterxml.jackson.databind.node.ArrayNode sortie = LECTEUR_JSON.createArrayNode();
+            if (paths != null && paths.isObject()) {
+                var cheminsIter = paths.fields();
+                while (cheminsIter.hasNext()) {
+                    var entree = cheminsIter.next();
+                    com.fasterxml.jackson.databind.node.ArrayNode methodes =
+                            LECTEUR_JSON.createArrayNode();
+                    var opsIter = entree.getValue().fieldNames();
+                    while (opsIter.hasNext()) {
+                        String op = opsIter.next().toLowerCase(java.util.Locale.ROOT);
+                        switch (op) {
+                            case "get", "post", "put", "patch", "delete" ->
+                                    methodes.add(op.toUpperCase(java.util.Locale.ROOT));
+                            default -> { }
+                        }
+                    }
+                    if (!methodes.isEmpty()) {
+                        com.fasterxml.jackson.databind.node.ObjectNode ligne =
+                                LECTEUR_JSON.createObjectNode();
+                        ligne.put("chemin", entree.getKey());
+                        ligne.set("methodes", methodes);
+                        sortie.add(ligne);
+                    }
+                }
+            }
+            return LECTEUR_JSON.writeValueAsString(sortie);
+        } catch (Exception illisible) {
+            log.warn("Documentation OpenAPI illisible : {}", illisible.getClass().getSimpleName());
+            return "[]";
+        }
+    }
+
+    /** Noms Consul reellement routes : garde-fou anti-SSRF du catalogue. */
+    private static java.util.Set<String> servicesConnus() {
+        return new java.util.HashSet<>(CheminCible.servicesParPrefixe().values());
     }
 
 

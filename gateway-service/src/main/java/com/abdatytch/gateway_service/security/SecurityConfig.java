@@ -242,6 +242,14 @@ public class SecurityConfig {
                         // surface d'administration d'une surface de client.
                         .pathMatchers("/api/v1/security-admin/**").hasRole("ADMIN")
 
+                        // Catalogue d'endpoints servi LOCALEMENT par la passerelle
+                        // (lecture de la documentation OpenAPI d'un service, pour
+                        // l'ecran de maintenance par endpoint). Meme garde que
+                        // /security-admin, qui ouvre et ferme ces memes coupures :
+                        // reserve a l'administration. Le handler reverifie le role
+                        // (et accepte SUPER_ADMIN explicitement).
+                        .pathMatchers("/api/v1/maintenance-catalogue").hasRole("ADMIN")
+
                         // ===================================================
                         // LE CATALOGUE, CONSULTABLE SANS COMPTE
                         // ===================================================

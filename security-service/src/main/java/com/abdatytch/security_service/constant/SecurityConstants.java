@@ -107,6 +107,16 @@ public final class SecurityConstants {
             "Le message de maintenance est requis : un refus sans message n'est pas interpretable";
     public static final String MESSAGE_MAINTENANCE_SEPARATEUR_INTERDIT =
             "Le message ne peut pas contenir le caractere « | »";
+    public static final String MESSAGE_MAINTENANCE_CONTROLE_INTERDIT =
+            "Le message ne peut pas contenir de caractere de controle (saut de ligne, tabulation)";
+    public static final String CHEMIN_MAINTENANCE_INVALIDE =
+            "Le chemin doit commencer par « / » (coordonnees OpenAPI du service)";
+    public static final String METHODE_MAINTENANCE_INVALIDE =
+            "La methode doit etre GET, POST, PUT, PATCH, DELETE ou « * »";
+    public static final String MAINTENANCE_CHEMIN_METHODE_INCOHERENTS =
+            "Le chemin et la methode vont ensemble : les deux, ou aucun (coupure de service entier)";
+    public static final String CHEMIN_PLATEFORME_INTERDIT =
+            "Un chemin cible un service concret, pas « * » : « * » coupe la plateforme entiere";
     public static final String PERMANENT_INTERDIT_POUR_DETECTION =
             "Une detection automatique doit porter une echeance : un faux positif "
                     + "permanent enferme une adresse sans recours";

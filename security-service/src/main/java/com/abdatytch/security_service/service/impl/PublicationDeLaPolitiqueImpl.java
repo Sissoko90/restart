@@ -1,6 +1,8 @@
 package com.abdatytch.security_service.service.impl;
 
+import com.abdatytch.commons.security.CacheDeMaintenance;
 import com.abdatytch.commons.security.ClesRedisSecurite;
+import com.abdatytch.commons.security.RegleDeMaintenance;
 import com.abdatytch.security_service.config.MetriquesDeSecurite;
 import com.abdatytch.security_service.constant.SecurityConstants;
 import com.abdatytch.security_service.entities.FenetreDeMaintenance;
@@ -20,6 +22,10 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -173,13 +179,10 @@ public class PublicationDeLaPolitiqueImpl implements IPublicationDeLaPolitique {
                             if (actives.isEmpty()) {
                                 return Mono.just(0);
                             }
-                            Map<String, String> parService = new java.util.HashMap<>();
-                            for (FenetreDeMaintenance fenetre : actives) {
-                                // Le message et l'echeance sont publies, pas un
-                                // simple drapeau : le gateway doit pouvoir les
-                                // rendre a l'appelant sans appeler personne.
-                                parService.put(fenetre.getService(), decrire(fenetre));
-                            }
+                            // Le message et l'echeance sont publies, pas un simple
+                            // drapeau : le gateway doit pouvoir les rendre a
+                            // l'appelant sans appeler personne.
+                            Map<String, String> parService = construireCache(actives);
                             return redis.opsForHash()
                                     .putAll(ClesRedisSecurite.HACHAGE_MAINTENANCE,
                                             Map.copyOf(parService))
@@ -190,16 +193,60 @@ public class PublicationDeLaPolitiqueImpl implements IPublicationDeLaPolitique {
     }
 
     /**
-     * Serialise une fenetre pour le cache.
+     * Construit, par service, la valeur mise dans le cache.
      *
-     * <p>Format volontairement plat — {@code message|echeance} — et non du JSON :
-     * le gateway le lit sur le chemin de chaque requete, et un desserialisateur
-     * JSON y ajouterait du travail pour deux champs. L'echeance vide signifie
-     * « sans terme annonce ».
+     * <h2>Service entier ou regles par chemin</h2>
+     *
+     * Pour un service donne, une fenetre de <b>service entier</b> (sans chemin)
+     * prime : elle coupe tout, et les regles par chemin du meme service
+     * deviennent sans objet. Sa valeur est le format plat historique
+     * {@code message|echeance}, que le gateway lit sans desserialiseur.
+     *
+     * <p>Sinon, les fenetres par chemin du service sont serialisees ensemble en
+     * une liste de regles ({@link CacheDeMaintenance#encoderRegles}). Le gateway
+     * rapprochera chaque regle (methode + motif) du chemin de la requete.
+     *
+     * <p>Le format est porte par {@link CacheDeMaintenance}, partage avec le
+     * gateway : producteur et consommateur ne peuvent pas diverger.
      */
-    private static String decrire(FenetreDeMaintenance fenetre) {
-        String echeance = fenetre.getFinitLe() != null ? fenetre.getFinitLe().toString() : "";
-        return fenetre.getMessage() + SecurityConstants.SEPARATEUR_MAINTENANCE + echeance;
+    private static Map<String, String> construireCache(List<FenetreDeMaintenance> actives) {
+        Map<String, List<FenetreDeMaintenance>> parService = new LinkedHashMap<>();
+        for (FenetreDeMaintenance fenetre : actives) {
+            parService.computeIfAbsent(fenetre.getService(), cle -> new ArrayList<>())
+                    .add(fenetre);
+        }
+
+        Map<String, String> cache = new HashMap<>();
+        for (Map.Entry<String, List<FenetreDeMaintenance>> entree : parService.entrySet()) {
+            List<FenetreDeMaintenance> fenetres = entree.getValue();
+
+            FenetreDeMaintenance serviceEntier = fenetres.stream()
+                    .filter(fenetre -> !fenetre.concerneUnChemin())
+                    .findFirst()
+                    .orElse(null);
+
+            if (serviceEntier != null) {
+                cache.put(entree.getKey(), CacheDeMaintenance.encoderService(
+                        serviceEntier.getMessage(), echeance(serviceEntier)));
+                continue;
+            }
+
+            List<RegleDeMaintenance> regles = new ArrayList<>();
+            for (FenetreDeMaintenance fenetre : fenetres) {
+                regles.add(new RegleDeMaintenance(
+                        fenetre.getMethode(),
+                        fenetre.getChemin(),
+                        fenetre.getMessage(),
+                        echeance(fenetre)));
+            }
+            cache.put(entree.getKey(), CacheDeMaintenance.encoderRegles(regles));
+        }
+        return cache;
+    }
+
+    /** Echeance ISO-8601, ou chaine vide pour une coupure sans terme. */
+    private static String echeance(FenetreDeMaintenance fenetre) {
+        return fenetre.getFinitLe() != null ? fenetre.getFinitLe().toString() : "";
     }
 
     @Override

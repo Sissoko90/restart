@@ -1,6 +1,8 @@
 package com.abdatytch.gateway_service.security;
 
+import com.abdatytch.commons.security.CacheDeMaintenance;
 import com.abdatytch.commons.security.ClesRedisSecurite;
+import com.abdatytch.commons.security.RegleDeMaintenance;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -10,6 +12,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.core.ReactiveHashOperations;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
@@ -18,6 +21,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -78,8 +82,17 @@ class MaintenanceWebFilterTest {
         return MockServerWebExchange.from(MockServerHttpRequest.get(chemin).build());
     }
 
+    private MockServerWebExchange appel(HttpMethod methode, String chemin) {
+        return MockServerWebExchange.from(
+                MockServerHttpRequest.method(methode, chemin).build());
+    }
+
     private void maintenanceSur(String service, String message, String echeance) {
         cache.put(service, message + "|" + echeance);
+    }
+
+    private void maintenanceSurChemin(String service, RegleDeMaintenance... regles) {
+        cache.put(service, CacheDeMaintenance.encoderRegles(List.of(regles)));
     }
 
     // ==================================================================
@@ -205,7 +218,10 @@ class MaintenanceWebFilterTest {
         @ParameterizedTest(name = "{0} -> coupe : {1}")
         @CsvSource({
                 "/api/v1/auth-sdk/login,        true",
-                "/api/v1/auth-admin/accounts,   true",
+                // auth-users va chez auth-service et n'est PAS une surface
+                // d'administration exemptee : il est donc bien coupe. (On ne
+                // prend plus /auth-admin ici : voir surfacesAdminExemptees.)
+                "/api/v1/auth-users/42,         true",
                 "/api/v1/users/42,              false",
                 "/api/v1/media/documents,       false",
                 "/api/v1/settings,              false",
@@ -224,31 +240,30 @@ class MaintenanceWebFilterTest {
         }
 
         /**
-         * L'ordre de la table de routage est la regle.
+         * Les surfaces d'administration passent MEME sous maintenance.
          *
-         * <p>{@code /api/v1/admin/documents} va chez media-service, et
-         * {@code /api/v1/admin/**} chez interface-service. Si le prefixe le plus
-         * court etait teste d'abord, couper media-service ne couperait pas ses
-         * documents, et couper interface-service couperait les leurs.
+         * <p>{@code SURFACES_ADMIN_EXEMPTES} ({@code /api/v1/admin},
+         * {@code /api/v1/auth-admin}, {@code /api/v1/security-admin},
+         * {@code /api/v1/auth-sdk/admin}) franchissent le filtre avant meme la
+         * lecture du cache : une maintenance s'adresse aux utilisateurs, pas a
+         * l'operateur, qui doit pouvoir se connecter et LEVER la coupure. Sans
+         * cela, une coupure se refermerait sur l'administration elle-meme.
+         *
+         * <p>Ici media-service est en travaux, mais {@code /api/v1/admin/documents}
+         * — une surface d'administration — passe tout de meme. Pour couper la
+         * lecture publique des documents, on vise un chemin non administratif
+         * (voir la maintenance par chemin, plus bas).
          */
         @Test
-        @DisplayName("les chemins /admin les plus specifiques vont au bon service")
-        void prefixesAdminOrdonnes() {
+        @DisplayName("les surfaces d'administration passent meme sous maintenance")
+        void surfacesAdminExemptees() {
             maintenanceSur("media-service", "Documents en travaux", "");
 
             StepVerifier.create(filtre.filter(appel("/api/v1/admin/documents/7"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte)
-                    .withFailMessage("/api/v1/admin/documents n'a pas ete rattache a "
-                            + "media-service : le prefixe /api/v1/admin l'a capture")
-                    .isFalse();
-
-            chaineAtteinte.set(false);
-            StepVerifier.create(filtre.filter(appel("/api/v1/admin/stats"), chaine))
-                    .verifyComplete();
-            assertThat(chaineAtteinte)
-                    .withFailMessage("/api/v1/admin/stats a ete coupe alors que la "
-                            + "maintenance ne vise que media-service")
+                    .withFailMessage("/api/v1/admin/documents a ete coupe alors que les "
+                            + "surfaces d'administration sont exemptees de maintenance")
                     .isTrue();
         }
 
@@ -263,6 +278,119 @@ class MaintenanceWebFilterTest {
                     .verifyComplete();
 
             assertThat(chaineAtteinte).isTrue();
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Maintenance d'un seul endpoint (chemin + methode)")
+    class MaintenanceParChemin {
+
+        /**
+         * Couper la creation d'un produit sans couper sa lecture ni le reste du
+         * service : methode ET chemin doivent tous deux correspondre.
+         */
+        @Test
+        @DisplayName("seuls le chemin ET la methode vises sont coupes")
+        void seulLeCheminEtLaMethodeVises() {
+            maintenanceSurChemin("market-service",
+                    new RegleDeMaintenance("POST", "/market/produits",
+                            "Depot de produit momentanement suspendu", ""));
+
+            // POST sur le chemin vise : coupe.
+            chaineAtteinte.set(false);
+            StepVerifier.create(filtre.filter(
+                    appel(HttpMethod.POST, "/api/v1/market/produits"), chaine))
+                    .verifyComplete();
+            assertThat(chaineAtteinte.get())
+                    .withFailMessage("POST /market/produits aurait du etre coupe")
+                    .isFalse();
+
+            // GET sur le MEME chemin : la lecture passe.
+            chaineAtteinte.set(false);
+            StepVerifier.create(filtre.filter(
+                    appel(HttpMethod.GET, "/api/v1/market/produits"), chaine))
+                    .verifyComplete();
+            assertThat(chaineAtteinte.get())
+                    .withFailMessage("GET /market/produits aurait du passer (methode non visee)")
+                    .isTrue();
+
+            // POST sur un AUTRE chemin du meme service : passe.
+            chaineAtteinte.set(false);
+            StepVerifier.create(filtre.filter(
+                    appel(HttpMethod.POST, "/api/v1/market/categories"), chaine))
+                    .verifyComplete();
+            assertThat(chaineAtteinte.get())
+                    .withFailMessage("POST /market/categories aurait du passer (chemin non vise)")
+                    .isTrue();
+        }
+
+        /**
+         * La methode {@code *} coupe toutes les methodes du chemin.
+         */
+        @Test
+        @DisplayName("la methode « * » coupe toutes les methodes du chemin")
+        void methodeEtoileCoupeTout() {
+            maintenanceSurChemin("market-service",
+                    new RegleDeMaintenance("*", "/market/produits", "Rayon ferme", ""));
+
+            for (HttpMethod methode : new HttpMethod[]{HttpMethod.GET, HttpMethod.POST}) {
+                chaineAtteinte.set(false);
+                StepVerifier.create(filtre.filter(
+                        appel(methode, "/api/v1/market/produits"), chaine))
+                        .verifyComplete();
+                assertThat(chaineAtteinte.get())
+                        .withFailMessage("%s /market/produits aurait du etre coupe par « * »", methode)
+                        .isFalse();
+            }
+        }
+
+        /**
+         * Un motif a variable ({@code {id}}) rapproche le segment concret, et la
+         * methode discrimine toujours.
+         */
+        @Test
+        @DisplayName("un motif {id} coupe le segment concret, la methode discrimine")
+        void motifAvecVariable() {
+            maintenanceSurChemin("order-service",
+                    new RegleDeMaintenance("DELETE", "/orders/{id}",
+                            "Annulation suspendue", ""));
+
+            chaineAtteinte.set(false);
+            StepVerifier.create(filtre.filter(
+                    appel(HttpMethod.DELETE, "/api/v1/orders/42"), chaine))
+                    .verifyComplete();
+            assertThat(chaineAtteinte.get())
+                    .withFailMessage("DELETE /orders/42 aurait du etre coupe")
+                    .isFalse();
+
+            chaineAtteinte.set(false);
+            StepVerifier.create(filtre.filter(
+                    appel(HttpMethod.GET, "/api/v1/orders/42"), chaine))
+                    .verifyComplete();
+            assertThat(chaineAtteinte.get())
+                    .withFailMessage("GET /orders/42 aurait du passer (methode non visee)")
+                    .isTrue();
+        }
+
+        /**
+         * Un service qui a des regles par chemin mais qu'aucune ne vise : la
+         * requete passe. La maintenance par endpoint ne coupe pas le service
+         * entier par accident.
+         */
+        @Test
+        @DisplayName("regles presentes mais aucune ne vise : passe")
+        void aucuneRegleNeVise() {
+            maintenanceSurChemin("order-service",
+                    new RegleDeMaintenance("POST", "/orders", "Commande suspendue", ""));
+
+            chaineAtteinte.set(false);
+            StepVerifier.create(filtre.filter(
+                    appel(HttpMethod.GET, "/api/v1/orders/42"), chaine))
+                    .verifyComplete();
+            assertThat(chaineAtteinte.get())
+                    .withFailMessage("une requete non visee par les regles aurait du passer")
+                    .isTrue();
         }
     }
 
