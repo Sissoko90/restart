@@ -598,6 +598,16 @@ public final class AppConstants {
     /** Modele du lien de definition de mot de passe (mode invitation). */
     public static final String MODELE_COMPTE_DEFINIR_MOT_DE_PASSE = "compte.definir-mot-de-passe";
 
+    /**
+     * Modele de reinitialisation par un administrateur : porte le NOUVEAU mot de
+     * passe temporaire en clair (le seul cas ou un mot de passe transite), avec le
+     * conseil de le changer sans tarder. Variantes COURRIEL et SMS.
+     */
+    public static final String MODELE_COMPTE_MOT_DE_PASSE_REINITIALISE = "compte.mot-de-passe-reinitialise";
+
+    /** Variable : le mot de passe temporaire remis lors d'une reinitialisation admin. */
+    public static final String VARIABLE_MOT_DE_PASSE = "motDePasse";
+
     /** Variable : le prenom, tel que le portent deja les gabarits de bienvenue. */
     public static final String VARIABLE_PRENOM = "firstName";
 

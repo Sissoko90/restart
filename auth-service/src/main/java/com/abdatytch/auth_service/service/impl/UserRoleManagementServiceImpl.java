@@ -2,6 +2,8 @@ package com.abdatytch.auth_service.service.impl;
 
 import com.abdatytch.auth_service.constants.AppConstants;
 import com.abdatytch.auth_service.constants.ErrorCode;
+import com.abdatytch.auth_service.dto.request.ReinitialiserMotDePasseRequest;
+import com.abdatytch.auth_service.dto.response.ReinitialisationMotDePasseResponse;
 import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
 import com.abdatytch.auth_service.dto.request.UserCreationDTO;
 import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
@@ -414,6 +416,138 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
     /** Jamais {@code null} dans un modele : une variable absente vaut la chaine vide. */
     private static String texte(String valeur) {
         return valeur == null ? "" : valeur;
+    }
+
+    /**
+     * Réinitialisation du mot de passe d'un utilisateur par un administrateur.
+     *
+     * <p>Mode {@code GENERE} : un mot de passe temporaire LISIBLE est tiré et livré
+     * sur le canal. Mode {@code FOURNI} : l'admin impose le mot de passe (déjà
+     * validé par le DTO). Le compte est déverrouillé (comme un reset), pour que le
+     * nouveau mot de passe fonctionne aussitôt. Refusé sur un {@code SUPER_ADMIN}.
+     *
+     * <p><b>Avec canal : on LIVRE d'abord, on APPLIQUE ensuite.</b> Si la remise
+     * échoue, le mot de passe n'est pas changé — sinon l'utilisateur serait
+     * verrouillé hors de son compte avec un secret qu'il n'a jamais reçu. Le clair
+     * n'est jamais renvoyé dans la réponse.
+     */
+    @Override
+    public Mono<ReinitialisationMotDePasseResponse> reinitialiserMotDePasse(
+            String userId, ReinitialiserMotDePasseRequest request) {
+        final boolean fourni = "FOURNI".equals(request.getMode());
+        if (fourni && !renseigne(request.getMotDePasse())) {
+            return Mono.error(new IllegalArgumentException(
+                    "Le mot de passe est obligatoire en mode FOURNI."));
+        }
+        final String canal = request.getCanalEnvoi();
+        if (!fourni && !renseigne(canal)) {
+            return Mono.error(new IllegalArgumentException(
+                    "Le canal d'envoi (EMAIL ou SMS) est obligatoire pour un mot de passe généré."));
+        }
+        final String nouveau = fourni ? request.getMotDePasse() : motDePasseTemporaireLisible();
+
+        return userRepository.findById(userId)
+                .switchIfEmpty(Mono.error(new ResourceNotFoundException("Utilisateur non trouvé")))
+                .flatMap(user -> {
+                    if (UserRole.SUPER_ADMIN.equals(user.getRole())) {
+                        return Mono.<ReinitialisationMotDePasseResponse>error(
+                                new AuthException(ErrorCode.SUPER_ADMIN_PROTEGE));
+                    }
+                    // Sans canal (mode FOURNI uniquement) : on applique directement,
+                    // l'administrateur communiquera le mot de passe lui-même.
+                    if (!renseigne(canal)) {
+                        return appliquer(user, nouveau).thenReturn(
+                                ReinitialisationMotDePasseResponse.builder()
+                                        .envoye(false).canal(null)
+                                        .message("Mot de passe réinitialisé. Communiquez-le vous-même "
+                                                + "à l'utilisateur ; il devra le changer rapidement.")
+                                        .build());
+                    }
+                    // Avec canal : livrer AVANT d'appliquer (voir javadoc).
+                    return livrer(user, canal, nouveau).flatMap(remis -> {
+                        if (!Boolean.TRUE.equals(remis)) {
+                            return Mono.just(ReinitialisationMotDePasseResponse.builder()
+                                    .envoye(false).canal(canal)
+                                    .message("Le message n'a pas pu être remis : mot de passe INCHANGÉ. "
+                                            + "Réessayez ou saisissez un mot de passe vous-même.")
+                                    .build());
+                        }
+                        return appliquer(user, nouveau).thenReturn(
+                                ReinitialisationMotDePasseResponse.builder()
+                                        .envoye(true).canal(canal)
+                                        .message("Nouveau mot de passe envoyé par " + canal
+                                                + ". L'utilisateur devra le changer rapidement.")
+                                        .build());
+                    });
+                });
+    }
+
+    /** Applique le nouveau mot de passe et déverrouille le compte (comme un reset). */
+    private Mono<Void> appliquer(com.abdatytch.auth_service.entities.User user, String motDePasseEnClair) {
+        return motDePasseService.chiffrer(motDePasseEnClair).flatMap(empreinte -> {
+            user.setPasswordHash(empreinte);
+            user.setFailedLoginAttempts(0);
+            user.setIsLocked(false);
+            user.setLockedUntil(null);
+            return userRepository.save(user);
+        }).then();
+    }
+
+    /**
+     * Livre le nouveau mot de passe sur le canal choisi. Rend {@code false} si le
+     * contact du canal est absent ou si la remise échoue — sans lever, pour que
+     * l'appelant décide alors de NE PAS changer le mot de passe.
+     */
+    private Mono<Boolean> livrer(com.abdatytch.auth_service.entities.User user, String canal,
+                                 String motDePasseEnClair) {
+        boolean sms = AppConstants.CANAL_SMS.equals(canal);
+        String destinataire = sms ? user.getPhoneNumber() : user.getEmail();
+        if (!renseigne(destinataire)) {
+            log.warn("Réinitialisation : aucune coordonnée {} pour {}", canal, user.getId());
+            return Mono.just(false);
+        }
+        CanalDeNotification canalNotif = sms ? CanalDeNotification.SMS : CanalDeNotification.COURRIEL;
+        return messagerie.envoyer(IMessagerieSortante.Demande.critique(
+                        canalNotif, destinataire,
+                        AppConstants.MODELE_COMPTE_MOT_DE_PASSE_REINITIALISE,
+                        Map.of(AppConstants.VARIABLE_PRENOM, texte(user.getFirstName()),
+                                AppConstants.VARIABLE_IDENTIFIANT, texte(destinataire),
+                                AppConstants.VARIABLE_MOT_DE_PASSE, motDePasseEnClair)))
+                .onErrorResume(erreur -> {
+                    log.error("Réinitialisation : envoi échoué pour {} (canal {}) : {}",
+                            user.getId(), canal, erreur.getClass().getSimpleName());
+                    return Mono.just(false);
+                });
+    }
+
+    /**
+     * Un mot de passe temporaire LISIBLE : sans caractères ambigus (ni I/O/l/o, ni
+     * 0/1), mais conforme à la politique (au moins une majuscule, une minuscule, un
+     * chiffre ; longueur 10). « Pas complexe » à relire et à saisir, le temps que
+     * l'utilisateur le change.
+     */
+    private static String motDePasseTemporaireLisible() {
+        final String maj = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        final String min = "abcdefghijkmnpqrstuvwxyz";
+        final String chiffres = "23456789";
+        final String tous = maj + min + chiffres;
+        final int longueur = 10;
+        char[] c = new char[longueur];
+        // Au moins un de chaque classe exigée par la politique.
+        c[0] = maj.charAt(ALEA.nextInt(maj.length()));
+        c[1] = min.charAt(ALEA.nextInt(min.length()));
+        c[2] = chiffres.charAt(ALEA.nextInt(chiffres.length()));
+        for (int i = 3; i < longueur; i++) {
+            c[i] = tous.charAt(ALEA.nextInt(tous.length()));
+        }
+        // Mélange de Fisher–Yates : ne pas figer la position des trois garantis.
+        for (int i = longueur - 1; i > 0; i--) {
+            int j = ALEA.nextInt(i + 1);
+            char t = c[i];
+            c[i] = c[j];
+            c[j] = t;
+        }
+        return new String(c);
     }
 
     /**

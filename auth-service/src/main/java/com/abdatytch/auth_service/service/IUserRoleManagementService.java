@@ -1,6 +1,8 @@
 package com.abdatytch.auth_service.service;
 
 import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
+import com.abdatytch.auth_service.dto.request.ReinitialiserMotDePasseRequest;
+import com.abdatytch.auth_service.dto.response.ReinitialisationMotDePasseResponse;
 import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
 import com.abdatytch.auth_service.enums.UserRole;
 
@@ -55,6 +57,17 @@ public interface IUserRoleManagementService {
      * Change le rôle principal d'un utilisateur
      */
     Mono<UserWithRolesResponse> changePrimaryRole(String userId, UserRole newPrimaryRole);
+
+    /**
+     * Réinitialise le mot de passe d'un utilisateur, à l'initiative d'un
+     * administrateur. Deux modes (voir {@link ReinitialiserMotDePasseRequest}) :
+     * mot de passe temporaire LISIBLE généré, ou mot de passe imposé par l'admin.
+     * Le nouveau mot de passe est livré sur le canal choisi (jamais renvoyé en
+     * clair dans la réponse), et le compte est déverrouillé pour qu'il fonctionne
+     * aussitôt. Refusé sur un {@code SUPER_ADMIN}.
+     */
+    Mono<ReinitialisationMotDePasseResponse> reinitialiserMotDePasse(
+            String userId, ReinitialiserMotDePasseRequest request);
 
     /**
      * Re-provisionne les profils applicatifs manquants côté user-service.

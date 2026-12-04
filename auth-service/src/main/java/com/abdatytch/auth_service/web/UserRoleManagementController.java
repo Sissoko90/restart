@@ -1,6 +1,8 @@
 package com.abdatytch.auth_service.web;
 
 import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
+import com.abdatytch.auth_service.dto.request.ReinitialiserMotDePasseRequest;
+import com.abdatytch.auth_service.dto.response.ReinitialisationMotDePasseResponse;
 import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
 import com.abdatytch.auth_service.enums.UserRole;
 import com.abdatytch.auth_service.service.IUserRoleManagementService;
@@ -54,6 +56,31 @@ public class UserRoleManagementController {
         log.info("Création d'un utilisateur avec rôles: {}", request.getEmail());
         return Mono.defer(() -> userRoleManagementService.createUserWithRoles(request))
             .map(response -> ResponseEntity.status(HttpStatus.CREATED).body(response));
+    }
+
+    @PostMapping("/{userId}/reinitialiser-mot-de-passe")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+        summary = "Réinitialiser le mot de passe d'un utilisateur",
+        description = "GENERE : mot de passe temporaire lisible envoyé par le canal choisi. "
+                + "FOURNI : mot de passe imposé par l'administrateur. Le compte est déverrouillé. "
+                + "Refusé sur un SUPER_ADMIN.",
+        security = @SecurityRequirement(name = "Bearer Authentication")
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Mot de passe réinitialisé"),
+        @ApiResponse(responseCode = "400", description = "Requête invalide"),
+        @ApiResponse(responseCode = "401", description = "Non authentifié"),
+        @ApiResponse(responseCode = "403", description = "Non autorisé ou compte protégé (SUPER_ADMIN)"),
+        @ApiResponse(responseCode = "404", description = "Utilisateur non trouvé")
+    })
+    public Mono<ResponseEntity<ReinitialisationMotDePasseResponse>> reinitialiserMotDePasse(
+            @PathVariable String userId,
+            @Valid @RequestBody ReinitialiserMotDePasseRequest request) {
+        log.info("Réinitialisation du mot de passe demandée pour l'utilisateur {} (mode {})",
+                userId, request.getMode());
+        return Mono.defer(() -> userRoleManagementService.reinitialiserMotDePasse(userId, request))
+            .map(ResponseEntity::ok);
     }
     
     @GetMapping("/{userId}")
