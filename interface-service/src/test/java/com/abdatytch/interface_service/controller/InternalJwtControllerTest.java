@@ -73,11 +73,18 @@ class InternalJwtControllerTest {
         // une valeur posee par ReflectionTestUtils n'atteignait pas le
         // gestionnaire et tous les appels repondaient 403 — avec un secret
         // pourtant identique des deux cotes.
+        // On câble le GlobalExceptionHandler, comme en production : les refus
+        // passent désormais par Mono.error(BusinessException), que seul l'advice
+        // transforme en statut (403/401). Sans lui, bindToController rendrait 500
+        // — un montage qui n'existe pas en prod (même leçon que le préfixe de
+        // liste noire : un test doit exercer le vrai assemblage).
         client = WebTestClient.bindToController(
                 new InternalJwtController(
                         jwtService,
                         Mockito.mock(com.abdatytch.interface_service.service.IDevTokenBlacklistService.class),
-                        SECRET)).build();
+                        SECRET))
+                .controllerAdvice(new com.abdatytch.interface_service.exception.GlobalExceptionHandler())
+                .build();
     }
 
     /** Pose le type et les rôles que le jeton présenté est censé porter. */
@@ -192,10 +199,17 @@ class InternalJwtControllerTest {
             byte[] mauvaisType = rafraichir(SECRET).expectStatus().isUnauthorized()
                     .expectBody().returnResult().getResponseBody();
 
-            assertThat(new String(mauvaisType))
+            // Le timestamp de l'enveloppe varie entre deux appels et n'est PAS un
+            // oracle (il ne révèle pas la cause du refus). On le neutralise avant
+            // de comparer : tout le RESTE (errorCode, message, status, service)
+            // doit être strictement identique.
+            String motif = "\"timestamp\":(\"[^\"]*\"|\\[[^\\]]*\\])";
+            String a = new String(invalide).replaceAll(motif, "\"timestamp\":\"_\"");
+            String b = new String(mauvaisType).replaceAll(motif, "\"timestamp\":\"_\"");
+            assertThat(b)
                     .withFailMessage("la réponse distingue « invalide » de « mauvais "
                             + "type » : c'est un oracle sur l'authenticité du jeton")
-                    .isEqualTo(new String(invalide));
+                    .isEqualTo(a);
         }
     }
 

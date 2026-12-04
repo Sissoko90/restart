@@ -4,6 +4,8 @@ import com.abdatytch.commons.security.ClesRedisSecurite;
 import com.abdatytch.commons.security.GatewayClientIp;
 import com.abdatytch.commons.security.SecretMasking;
 import com.abdatytch.interface_service.dto.request.AdminLoginRequest;
+import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.abdatytch.interface_service.exception.BusinessException;
 import com.abdatytch.interface_service.entity.User;
 import com.abdatytch.interface_service.repository.UserRepository;
 import com.abdatytch.interface_service.service.EmailService;
@@ -180,8 +182,15 @@ public class AdminController {
             })
             .onErrorResume(error -> {
                 log.error("Échec de connexion admin pour {}: {}", request.getEmail(), error.getMessage());
-                return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "Échec d'authentification", "message", error.getMessage())));
+                // Enveloppe unifiée (errorCode). Le message guide l'utilisateur
+                // (ex. « compte en attente de confirmation ») ; repli sur le
+                // libellé du code s'il est nul, pour éviter un NPE de Map.of.
+                String message = error.getMessage() != null
+                        ? error.getMessage()
+                        : CodeErreurInterface.ADMIN_AUTH_REFUSEE.messageParDefaut();
+                return Mono.just(ResponseEntity.status(CodeErreurInterface.ADMIN_AUTH_REFUSEE.statut())
+                    .body(Map.of("errorCode", CodeErreurInterface.ADMIN_AUTH_REFUSEE.code(),
+                        "message", message, "service", "interface-service")));
             });
     }
 
@@ -262,8 +271,8 @@ public class AdminController {
             @RequestBody Map<String, String> requete) {
         String email = requete.get("email");
         if (email == null || email.isBlank()) {
-            return Mono.just(ResponseEntity.badRequest()
-                    .body(Map.of("error", "email est requis")));
+            return Mono.error(new BusinessException("email est requis",
+                    CodeErreurInterface.ADMIN_CHAMPS_REQUIS));
         }
         return userRepository.findByEmail(email)
                 .filter(user -> "ADMIN".equals(user.getRole()))
@@ -282,8 +291,7 @@ public class AdminController {
                 })
                 // Un compte inexistant et un compte non-admin donnent la meme
                 // reponse : distinguer les deux permettrait d'enumerer.
-                .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(Map.of("error", "Aucun compte administrateur pour cette adresse"))));
+                .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.ADMIN_COMPTE_INTROUVABLE)));
     }
 
     @PostMapping("/totp/enroll")
@@ -296,8 +304,8 @@ public class AdminController {
         String password = request.get("password");
 
         if (email == null || password == null) {
-            return Mono.just(ResponseEntity.badRequest()
-                    .body(Map.of("error", "email et password sont requis")));
+            return Mono.error(new BusinessException("email et password sont requis",
+                    CodeErreurInterface.ADMIN_CHAMPS_REQUIS));
         }
 
         return userRepository.findByEmail(email)
@@ -307,13 +315,10 @@ public class AdminController {
                     // Le secret a déjà été remis et le facteur est actif : le
                     // resservir rouvrirait exactement la faille corrigée ici.
                     log.warn("Enrôlement TOTP refusé pour {} : déjà actif", email);
-                    return Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
-                            .body(Map.of("error", "Le second facteur est déjà actif. "
-                    + "Passer par /maintenance/regenerate-totp pour le réinitialiser.")));
+                    return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_2FA_DEJA_ACTIF));
                 }
                 if (user.getTotpSecret() == null) {
-                    return Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
-                            .body(Map.of("error", "Aucun secret TOTP généré pour ce compte")));
+                    return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_SECRET_TOTP_ABSENT));
                 }
 
                 String qrCodeUrl = totpService.generateQrCodeUrl(
@@ -330,10 +335,9 @@ public class AdminController {
             })
             // Identifiants faux comme compte inexistant donnent la même réponse :
             // distinguer les deux permettrait d'énumérer les comptes.
-            .switchIfEmpty(Mono.fromCallable(() -> {
+            .switchIfEmpty(Mono.defer(() -> {
                 log.warn("Enrôlement TOTP refusé pour {}", email);
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body(Map.of("error", "Identifiants invalides"));
+                return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
             }));
     }
 
@@ -555,8 +559,11 @@ public class AdminController {
                     user.setAdminConfirmationExpiresAt(null);
                     user.setAdminConfirmationIp(null);
                     return userRepository.save(user)
-                        .thenReturn(ResponseEntity.status(HttpStatus.GONE)
-                            .body(Map.of("error", "Token expiré")));
+                        .thenReturn(ResponseEntity.status(CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_EXPIRE.statut())
+                            .body(Map.of(
+                                "errorCode", CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_EXPIRE.code(),
+                                "message", CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_EXPIRE.messageParDefaut(),
+                                "service", "interface-service")));
                 }
 
                 if ("confirm".equals(action)) {
@@ -601,16 +608,25 @@ public class AdminController {
                         .then(userRepository.save(user))
                         .thenReturn(ResponseEntity.ok(Map.of("message", "IP bloquée avec succès")));
                 } else {
-                    return Mono.just(ResponseEntity.badRequest()
-                        .body(Map.of("error", "Action invalide")));
+                    return Mono.just(ResponseEntity.status(CodeErreurInterface.ADMIN_ACTION_INVALIDE.statut())
+                        .body(Map.of(
+                            "errorCode", CodeErreurInterface.ADMIN_ACTION_INVALIDE.code(),
+                            "message", CodeErreurInterface.ADMIN_ACTION_INVALIDE.messageParDefaut(),
+                            "service", "interface-service")));
                 }
             })
-            .switchIfEmpty(Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", "Token invalide"))))
+            .switchIfEmpty(Mono.just(ResponseEntity.status(CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_INVALIDE.statut())
+                .body(Map.of(
+                    "errorCode", CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_INVALIDE.code(),
+                    "message", CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_INVALIDE.messageParDefaut(),
+                    "service", "interface-service"))))
             .onErrorResume(error -> {
                 log.error("Erreur confirmation admin: {}", error.getMessage());
-                return Mono.just(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Erreur lors de la confirmation")));
+                return Mono.just(ResponseEntity.status(CodeErreurInterface.ADMIN_INTERNE.statut())
+                    .body(Map.of(
+                        "errorCode", CodeErreurInterface.ADMIN_INTERNE.code(),
+                        "message", CodeErreurInterface.ADMIN_INTERNE.messageParDefaut(),
+                        "service", "interface-service")));
             });
     }
 

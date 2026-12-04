@@ -1,6 +1,7 @@
 package com.abdatytch.interface_service.controller;
 
 import com.abdatytch.interface_service.service.IDevKeyRotationService;
+import com.abdatytch.interface_service.constants.CodeErreurInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -109,23 +110,35 @@ public class DevKeyManagementController {
                 // successfully » : le service rendait un Mono VIDE, que le
                 // .then() ci-dessus transformait en reponse de succes, avec un
                 // newKeyId inchange.
+                // Deux onErrorResume CHAÎNÉS : le second capterait un Mono.error
+                // émis par le premier. On construit donc le corps aux clés de
+                // l'enveloppe unifiée directement (errorCode/message/service/status),
+                // sans repasser par une exception.
                 .onErrorResume(IllegalStateException.class, refus -> {
                     log.warn("Rotation des cles refusee : {}", refus.getMessage());
                     Map<String, Object> reponse = new LinkedHashMap<>();
-                    reponse.put("status", "refused");
+                    reponse.put("errorCode", CodeErreurInterface.KEY_ROTATION_REFUSEE.code());
                     reponse.put("message", refus.getMessage());
+                    reponse.put("service", "interface-service");
+                    reponse.put("status", CodeErreurInterface.KEY_ROTATION_REFUSEE.statut().value());
                     reponse.put("currentKeyId", keyRotationService.getCurrentKeyId());
                     reponse.put("timestamp", java.time.Instant.now().toString());
                     return Mono.just(ResponseEntity
-                            .status(org.springframework.http.HttpStatus.CONFLICT)
+                            .status(CodeErreurInterface.KEY_ROTATION_REFUSEE.statut())
                             .body(reponse));
                 })
                 .onErrorResume(e -> {
+                    // e.getMessage() N'EST PLUS exposé : une panne de rotation peut
+                    // porter un détail interne. Message générique, détail au journal.
                     log.error("Dev key rotation failed", e);
                     Map<String, Object> error = new LinkedHashMap<>();
-                    error.put("status", "error");
-                    error.put("message", "Dev key rotation failed: " + e.getMessage());
-                    return Mono.just(ResponseEntity.internalServerError().body(error));
+                    error.put("errorCode", CodeErreurInterface.KEY_ROTATION_ECHEC.code());
+                    error.put("message", CodeErreurInterface.KEY_ROTATION_ECHEC.messageParDefaut());
+                    error.put("service", "interface-service");
+                    error.put("status", CodeErreurInterface.KEY_ROTATION_ECHEC.statut().value());
+                    return Mono.just(ResponseEntity
+                            .status(CodeErreurInterface.KEY_ROTATION_ECHEC.statut())
+                            .body(error));
                 });
     }
 

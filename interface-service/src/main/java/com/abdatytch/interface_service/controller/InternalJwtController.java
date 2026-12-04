@@ -1,6 +1,8 @@
 package com.abdatytch.interface_service.controller;
 
 import com.abdatytch.interface_service.service.IDevJwtService;
+import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.abdatytch.interface_service.exception.BusinessException;
 import com.abdatytch.commons.security.SecretComparisonUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -114,8 +116,7 @@ public class InternalJwtController {
         // Vérifier le secret interne (obligatoire)
         if (!SecretComparisonUtil.matches(internalSecret, secretHeader)) {
             log.warn("Tentative d'accès non autorisée à /internal/jwt/sign - Secret invalide");
-            return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Unauthorized - Invalid internal secret")));
+            return Mono.error(new BusinessException(CodeErreurInterface.JWT_SECRET_INTERNE_INVALIDE));
         }
 
         // Log du service token si présent (pour audit)
@@ -152,8 +153,7 @@ public class InternalJwtController {
             return ResponseEntity.ok(response);
         }).onErrorResume(e -> {
             log.error("Erreur lors de la génération du token", e);
-            return Mono.just(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Token generation failed")));
+            return Mono.error(new BusinessException(CodeErreurInterface.JWT_GENERATION_ECHEC));
         });
     }
 
@@ -168,8 +168,7 @@ public class InternalJwtController {
 
         if (!SecretComparisonUtil.matches(internalSecret, secretHeader)) {
             log.warn("Tentative d'accès non autorisée à /internal/jwt/refresh");
-            return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Unauthorized")));
+            return Mono.error(new BusinessException(CodeErreurInterface.JWT_SECRET_INTERNE_INVALIDE));
         }
 
         return jwtService.validateTokenReactive(request.getRefreshToken())
@@ -183,8 +182,7 @@ public class InternalJwtController {
                 .defaultIfEmpty(Boolean.FALSE)
                 .flatMap(isValid -> {
                     if (!isValid) {
-                        return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                .body(Map.<String, Object>of("error", "Invalid refresh token")));
+                        return Mono.error(new BusinessException(CodeErreurInterface.JWT_REFRESH_INVALIDE));
                     }
 
                     // Le TYPE du jeton est verifie.
@@ -207,8 +205,7 @@ public class InternalJwtController {
                     // trouve par le test ecrit pour elle.
                     if (type == null || !TYPES_DE_RAFRAICHISSEMENT.contains(type)) {
                         log.warn("Jeton de type '{}' refusé sur /internal/jwt/refresh", type);
-                        return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                .body(Map.<String, Object>of("error", "Invalid refresh token")));
+                        return Mono.error(new BusinessException(CodeErreurInterface.JWT_REFRESH_INVALIDE));
                     }
 
                     String userId = jwtService.extractUserId(request.getRefreshToken());
@@ -270,8 +267,7 @@ public class InternalJwtController {
             @RequestBody VerifyTokenRequest request) {
 
         if (!SecretComparisonUtil.matches(internalSecret, secretHeader)) {
-            return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Unauthorized")));
+            return Mono.error(new BusinessException(CodeErreurInterface.JWT_SECRET_INTERNE_INVALIDE));
         }
 
         return jwtService.validateTokenReactive(request.getToken())
@@ -323,13 +319,11 @@ public class InternalJwtController {
 
         if (!SecretComparisonUtil.matches(internalSecret, secretHeader)) {
             log.warn("Tentative d'accès non autorisée à /internal/jwt/revoke - Secret invalide");
-            return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "Unauthorized - Invalid internal secret")));
+            return Mono.error(new BusinessException(CodeErreurInterface.JWT_SECRET_INTERNE_INVALIDE));
         }
 
         if (request.getTokenId() == null || request.getTokenId().isBlank()) {
-            return Mono.just(ResponseEntity.badRequest()
-                    .body(Map.of("error", "tokenId (jti) requis")));
+            return Mono.error(new BusinessException(CodeErreurInterface.JWT_JTI_REQUIS));
         }
 
         // Défaut prudent : une entrée trop longue est inoffensive (jti unique),
@@ -343,8 +337,7 @@ public class InternalJwtController {
                 .onErrorResume(e -> {
                     log.error("Échec de la révocation du jeton {} : {}",
                             request.getTokenId(), e.getMessage());
-                    return Mono.just(ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                            .body(Map.of("error", "revocation failed")));
+                    return Mono.error(new BusinessException(CodeErreurInterface.JWT_REVOCATION_ECHEC));
                 });
     }
 

@@ -42,6 +42,7 @@ public enum CodeErreurInterface implements CodeErreur {
     ADMIN_TOKEN_CONFIRMATION_INVALIDE("ADMIN_2006", "Lien de confirmation invalide", HttpStatus.NOT_FOUND),
     ADMIN_ACTION_INVALIDE("ADMIN_2007", "Action invalide", HttpStatus.BAD_REQUEST),
     ADMIN_INTERNE("ADMIN_2008", "Erreur lors de la confirmation", HttpStatus.INTERNAL_SERVER_ERROR),
+    ADMIN_COMPTE_INTROUVABLE("ADMIN_2009", "Aucun compte administrateur pour cette adresse", HttpStatus.NOT_FOUND),
 
     // ---- Clés de signature JWT — DevKeyManagementController -------------------
     KEY_ROTATION_REFUSEE("KEY_3001", "Rotation des clés refusée", HttpStatus.CONFLICT),

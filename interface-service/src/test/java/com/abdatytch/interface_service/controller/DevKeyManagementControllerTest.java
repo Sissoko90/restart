@@ -113,7 +113,7 @@ class DevKeyManagementControllerTest {
             org.assertj.core.api.Assertions.assertThat(corps)
                     .as("la reponse doit dire que la rotation a ete REFUSEE, "
                             + "nommer le motif, et ne presenter aucune cle neuve")
-                    .contains("\"status\":\"refused\"")
+                    .contains("\"errorCode\":\"KEY_3001\"")
                     .contains("desactivee")
                     // Le kid COURANT, nomme comme tel : l'ancienne reponse
                     // publiait ce meme identifiant sous le nom « newKeyId »,
@@ -153,7 +153,7 @@ class DevKeyManagementControllerTest {
                     .exchange()
                     .expectStatus().is5xxServerError()
                     .expectBody()
-                    .jsonPath("$.status").isEqualTo("error");
+                    .jsonPath("$.errorCode").isEqualTo("KEY_3002");
         }
     }
 
