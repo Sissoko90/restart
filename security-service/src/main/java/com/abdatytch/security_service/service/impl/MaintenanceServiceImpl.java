@@ -60,25 +60,56 @@ public class MaintenanceServiceImpl implements IMaintenanceService {
                     SecurityConstants.FENETRE_DEJA_TERMINEE));
         }
 
-        FenetreDeMaintenance fenetre = FenetreDeMaintenance.builder()
-                .id(UUID.randomUUID().toString())
-                .service(requete.getService().trim())
-                .message(requete.getMessage().trim())
-                .chemin(normaliserChemin(requete.getChemin()))
-                .methode(normaliserMethode(requete.getMethode()))
-                .debuteLe(debut)
-                .finitLe(requete.getFinitLe())
-                .activeePar(auteur)
-                .creeLe(maintenant)
-                .build();
+        String service = requete.getService().trim();
+        String chemin = normaliserChemin(requete.getChemin());
+        String methode = normaliserMethode(requete.getMethode());
 
-        return fenetres.save(fenetre)
-                // WARN et non INFO : couper un service est l'operation la plus
-                // visible de ce service, et une alerte doit pouvoir se declencher
-                // des la premiere occurrence plutot que sur un taux.
-                .doOnSuccess(enregistree -> log.warn(SecurityConstants.LOG_MAINTENANCE_ACTIVEE,
-                        enregistree.getService(), auteur, enregistree.getMessage()))
-                .map(enregistree -> MaintenanceResponse.de(enregistree, maintenant));
+        // PAS DEUX FOIS LA MEME CIBLE. On ne regarde que les fenetres ENCORE
+        // VIVANTES : non levees ET non expirees. Une fenetre levee ou dont la fin
+        // est passee ne coupe plus rien, donc n'empeche pas d'en declarer une
+        // nouvelle. Comparer chemin ET methode : deux endpoints distincts du meme
+        // service restent permis, seul le doublon exact est refuse (un service
+        // entier porte chemin == null && methode == null).
+        return fenetres.findByServiceAndLeveeLeIsNull(service)
+                .filter(f -> f.getFinitLe() == null || f.getFinitLe().isAfter(maintenant))
+                .collectList()
+                .flatMap(vivantes -> {
+                    boolean doublon = vivantes.stream().anyMatch(f ->
+                            java.util.Objects.equals(f.getChemin(), chemin)
+                                    && java.util.Objects.equals(f.getMethode(), methode));
+                    if (doublon) {
+                        return Mono.<MaintenanceResponse>error(new SecurityPolicyException(
+                                SecurityConstants.MAINTENANCE_DEJA_DECLAREE));
+                    }
+                    // Un endpoint n'a aucun sens si le service entier est deja
+                    // coupe : il est deja injoignable.
+                    boolean serviceEntierDejaCoupe = chemin != null
+                            && vivantes.stream().anyMatch(f -> f.getChemin() == null);
+                    if (serviceEntierDejaCoupe) {
+                        return Mono.<MaintenanceResponse>error(new SecurityPolicyException(
+                                SecurityConstants.MAINTENANCE_SERVICE_DEJA_COUPE));
+                    }
+
+                    FenetreDeMaintenance fenetre = FenetreDeMaintenance.builder()
+                            .id(UUID.randomUUID().toString())
+                            .service(service)
+                            .message(requete.getMessage().trim())
+                            .chemin(chemin)
+                            .methode(methode)
+                            .debuteLe(debut)
+                            .finitLe(requete.getFinitLe())
+                            .activeePar(auteur)
+                            .creeLe(maintenant)
+                            .build();
+
+                    return fenetres.save(fenetre)
+                            // WARN et non INFO : couper un service est l'operation la plus
+                            // visible de ce service, et une alerte doit pouvoir se declencher
+                            // des la premiere occurrence plutot que sur un taux.
+                            .doOnSuccess(enregistree -> log.warn(SecurityConstants.LOG_MAINTENANCE_ACTIVEE,
+                                    enregistree.getService(), auteur, enregistree.getMessage()))
+                            .map(enregistree -> MaintenanceResponse.de(enregistree, maintenant));
+                });
     }
 
     /** Trim, ou {@code null} si vide : un chemin vide est une coupure de service entier. */

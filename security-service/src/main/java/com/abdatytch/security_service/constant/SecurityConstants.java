@@ -152,6 +152,20 @@ public final class SecurityConstants {
             "Fenetre de maintenance introuvable";
     public static final String FENETRE_DEJA_LEVEE =
             "Cette fenetre a deja ete levee";
+    /**
+     * Declarer deux fois la MEME cible (meme service, meme chemin, meme methode)
+     * tant que la premiere court n'a aucun sens : la coupure est deja annoncee.
+     * On refuse plutot que d'empiler des fenetres jumelles qu'il faudrait ensuite
+     * lever une par une.
+     */
+    public static final String MAINTENANCE_DEJA_DECLAREE =
+            "Une maintenance est deja declaree pour cette cible ; levez-la avant d'en declarer une autre";
+    /**
+     * Le service entier est deja coupe : y ajouter une coupure d'endpoint est
+     * redondant (l'endpoint est deja injoignable) et trompeur dans la liste.
+     */
+    public static final String MAINTENANCE_SERVICE_DEJA_COUPE =
+            "Ce service est deja en maintenance en entier ; inutile d'y couper un endpoint";
     public static final String SERVICE_REQUIS =
             "Le service est requis, ou « * » pour toute la plateforme";
     public static final String REGLE_IP_INTROUVABLE =
