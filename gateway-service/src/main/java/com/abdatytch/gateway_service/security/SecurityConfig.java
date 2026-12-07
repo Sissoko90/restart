@@ -71,6 +71,7 @@ public class SecurityConfig {
             GeoLocationService geoLocationService,
             @Qualifier("reactiveRedisTemplate") ReactiveRedisTemplate<String, String> gatewayRedis,
             @Qualifier("sharedSecurityRedisTemplate") ReactiveRedisTemplate<String, String> sharedSecurityRedis,
+            @Qualifier("securityPublishedRedisTemplate") ReactiveRedisTemplate<String, String> securityPublishedRedis,
             @Value("${jwt.issuer:interface-service}") String jwtIssuer,
             @Value("${jwt.audience:}") String jwtAudience,
             io.micrometer.core.instrument.MeterRegistry meterRegistry,
@@ -249,6 +250,8 @@ public class SecurityConfig {
                         // reserve a l'administration. Le handler reverifie le role
                         // (et accepte SUPER_ADMIN explicitement).
                         .pathMatchers("/api/v1/maintenance-catalogue").hasRole("ADMIN")
+                        // Sante agregee des services : meme garde, meme raison.
+                        .pathMatchers("/api/v1/services-sante").hasRole("ADMIN")
 
                         // ===================================================
                         // LE CATALOGUE, CONSULTABLE SANS COMPTE
@@ -337,7 +340,17 @@ public class SecurityConfig {
                 // Ce filtre est la piece qui MANQUAIT : setting-service ecrivait
                 // system.maintenance-mode et rien ne le lisait, donc une
                 // maintenance activee ne coupait rien.
-                .addFilterAfter(new MaintenanceWebFilter(sharedSecurityRedis), SecurityWebFiltersOrder.FIRST)
+                // LE DEFAUT CORRIGE : ce filtre lisait `sharedSecurityRedis`
+                // (DB3, l'espace de revocation JWT ecrit par interface-service),
+                // alors que security-service PUBLIE les fenetres de maintenance
+                // dans `security:maintenance` sur la base PROPRE au gateway (DB0,
+                // `reactiveRedisTemplate`), exactement la ou GeoLocationService
+                // lit `security:politique`. Resultat : le filtre lisait un hash
+                // toujours vide, et AUCUNE maintenance — ni globale ni par
+                // endpoint — ne coupait quoi que ce soit. On branche donc le
+                // meme template que la politique (DB0).
+                .addFilterAfter(new MaintenanceWebFilter(securityPublishedRedis)
+                        .avecCors(corsConfigurationSource()), SecurityWebFiltersOrder.FIRST)
                 // `avecCors` : ce filtre est pose a SecurityWebFiltersOrder.FIRST,
                 // donc AVANT la chaine CORS. Quand il court-circuite, la reponse
                 // part sans Access-Control-Allow-Origin, le navigateur la bloque,

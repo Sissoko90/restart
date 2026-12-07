@@ -8,8 +8,12 @@ import com.abdatytch.gateway_service.routing.CheminCible;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.http.server.PathContainer;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
@@ -139,6 +143,22 @@ public class MaintenanceWebFilter implements WebFilter {
         this.redis = redis;
     }
 
+    /**
+     * Source CORS, pour que le 503 de maintenance porte les en-tetes CORS.
+     *
+     * <p>Ce filtre court-circuite AVANT la chaine CORS (il est pose a
+     * {@code SecurityWebFiltersOrder.FIRST}). Sans en-tete
+     * {@code Access-Control-Allow-Origin}, le navigateur bloque la reponse 503 et
+     * l'application voit une panne reseau au lieu du message de maintenance —
+     * exactement le defaut deja corrige sur le 429 du rate-limiting.
+     */
+    private CorsConfigurationSource corsSource;
+
+    public MaintenanceWebFilter avecCors(CorsConfigurationSource source) {
+        this.corsSource = source;
+        return this;
+    }
+
     @Override
     public Mono<Void> filter(ServerWebExchange echange, WebFilterChain chaine) {
         // Le chemin de DECISION, decode, et non le chemin brut.
@@ -162,7 +182,14 @@ public class MaintenanceWebFilter implements WebFilter {
         // maintenance globale : la premiere pour ne pas transformer la coupure
         // en panne, les secondes pour que l'operateur puisse se connecter et
         // lever la coupure (voir SURFACES_ADMIN_EXEMPTES).
-        if (sousPrefixe(chemin, PREFIXE_ACTUATOR) || estSurfaceAdmin(chemin)) {
+        // OPTIONS (preflight CORS) ne porte aucune semantique applicative : le
+        // couper renverrait un 503 sans en-tete CORS, et le navigateur lirait une
+        // panne reseau au lieu du message de maintenance. On le laisse rejoindre
+        // la couche CORS, qui y repond 200 avec les en-tetes. La vraie requete qui
+        // suit (POST…) recevra, elle, le 503 de maintenance muni de ses en-tetes.
+        if (sousPrefixe(chemin, PREFIXE_ACTUATOR)
+                || estSurfaceAdmin(chemin)
+                || HttpMethod.OPTIONS.equals(echange.getRequest().getMethod())) {
             return chaine.filter(echange);
         }
 
@@ -299,6 +326,9 @@ public class MaintenanceWebFilter implements WebFilter {
         var reponse = echange.getResponse();
         reponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
         reponse.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // En-tetes CORS AVANT d'ecrire le corps : sans eux, le navigateur bloque
+        // ce 503 et l'ecran voit une panne reseau au lieu du message de maintenance.
+        appliquerCors(echange);
         if (!echeance.isBlank()) {
             reponse.getHeaders().add("X-Maintenance-Until", echeance);
         }
@@ -314,6 +344,38 @@ public class MaintenanceWebFilter implements WebFilter {
         var tampon = reponse.bufferFactory()
                 .wrap(corps.getBytes(StandardCharsets.UTF_8));
         return reponse.writeWith(Mono.just(tampon));
+    }
+
+    /**
+     * Pose les en-tetes CORS sur la reponse de refus, depuis la MEME source que
+     * la chaine CORS normale (pas de seconde liste d'origines). Repris a
+     * l'identique de {@code RedisRateLimitWebFilter} : un refus court-circuite
+     * avant la chaine CORS, donc il doit porter lui-meme ces en-tetes.
+     */
+    private void appliquerCors(ServerWebExchange echange) {
+        String origine = echange.getRequest().getHeaders().getOrigin();
+        if (origine == null || corsSource == null) {
+            // Pas d'origine : appel serveur a serveur. Rien a autoriser.
+            return;
+        }
+        CorsConfiguration configuration = corsSource.getCorsConfiguration(echange);
+        if (configuration == null) {
+            return;
+        }
+        String autorisee = configuration.checkOrigin(origine);
+        if (autorisee == null) {
+            return;
+        }
+        HttpHeaders entetes = echange.getResponse().getHeaders();
+        entetes.setAccessControlAllowOrigin(autorisee);
+        if (Boolean.TRUE.equals(configuration.getAllowCredentials())) {
+            entetes.setAccessControlAllowCredentials(true);
+        }
+        if (configuration.getExposedHeaders() != null
+                && !configuration.getExposedHeaders().isEmpty()) {
+            entetes.setAccessControlExposeHeaders(configuration.getExposedHeaders());
+        }
+        entetes.add(HttpHeaders.VARY, HttpHeaders.ORIGIN);
     }
 
     /**

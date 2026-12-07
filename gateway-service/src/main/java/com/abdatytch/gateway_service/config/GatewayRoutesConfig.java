@@ -706,6 +706,12 @@ public class GatewayRoutesConfig {
             // qui le ferait a sa place.
             .GET("/api/v1/maintenance-catalogue",
                     request -> recupererCatalogue(request, webClient))
+            // Sante agregee de la plateforme pour le panneau d'administration.
+            // Meme raison d'etre ici que le catalogue : la passerelle atteint
+            // chaque service par Consul, alors que /actuator est ferme au bord.
+            // Role administrateur verifie dans le handler.
+            .GET("/api/v1/services-sante",
+                    request -> recupererSante(request, webClient))
             .build();
     }
 
@@ -834,6 +840,119 @@ public class GatewayRoutesConfig {
                 .switchIfEmpty(ServerResponse.ok()
                         .contentType(MediaType.APPLICATION_JSON)
                         .bodyValue("[]"));
+    }
+
+    /**
+     * Agrege l'etat de sante de chaque service pour le panneau d'administration :
+     * statut global et detail des composants (base, Redis, Consul, disque…), lus
+     * dans le {@code /actuator/health} de chaque service.
+     *
+     * <p>Heberge ici pour la meme raison que le catalogue : la passerelle atteint
+     * n'importe quel service par Consul, alors que {@code /actuator} est ferme au
+     * bord. Role administrateur exige. L'{@code /actuator/health} d'une instance
+     * est ouvert en appel DIRECT (il ne traverse pas la garde de bord), donc
+     * aucune signature n'est forgee ici. {@code exchangeToMono} lit le corps meme
+     * sur un 503 : un service DOWN rend precisement un 503 porteur du detail.
+     */
+    private Mono<ServerResponse> recupererSante(
+            org.springframework.web.reactive.function.server.ServerRequest request,
+            WebClient webClient) {
+
+        Claims claims = validatedClaims(request);
+        String role = JwtClaimsReader.primaryRole(claims);
+        if (role == null || !role.toUpperCase(java.util.Locale.ROOT).contains("ADMIN")) {
+            return ServerResponse.status(403)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("{\"errorCode\":\"SANTE_REFUSE\",\"message\":\"Role administrateur requis\"}");
+        }
+
+        return reactor.core.publisher.Flux.fromIterable(new java.util.TreeSet<>(servicesConnus()))
+                .flatMap(service -> santeDunService(service, webClient))
+                .collectList()
+                .flatMap(noeuds -> {
+                    com.fasterxml.jackson.databind.node.ArrayNode sortie = LECTEUR_JSON.createArrayNode();
+                    noeuds.forEach(sortie::add);
+                    return ServerResponse.ok()
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .bodyValue(sortie.toString());
+                });
+    }
+
+    /** Sante d'UN service : resolution Consul puis lecture de son actuator/health. */
+    private Mono<com.fasterxml.jackson.databind.node.ObjectNode> santeDunService(
+            String service, WebClient webClient) {
+        return choixDInstance.pour(service)
+                .flatMap(instance -> {
+                    String adresse = instance.getHost() + ":" + instance.getPort();
+                    return webClient.get()
+                            .uri(java.net.URI.create(instance.getUri().toString() + "/actuator/health"))
+                            .exchangeToMono(reponse -> reponse.bodyToMono(String.class)
+                                    .map(json -> noeudSante(service, adresse, json)))
+                            .onErrorResume(erreur -> {
+                                log.warn("Sante indisponible pour {} : {}",
+                                        service, erreur.getClass().getSimpleName());
+                                return Mono.just(noeudIndispo(service, adresse, "INJOIGNABLE"));
+                            });
+                })
+                // Aucune instance enregistree : le service n'est pas la.
+                //
+                // DEUX formes de « pas d'instance », et il faut les DEUX : selon
+                // l'equilibreur, `pour()` rend soit un Mono VIDE (switchIfEmpty),
+                // soit une ERREUR « Aucune instance disponible » (onErrorResume).
+                // Sans ce second filet, un seul service a terre (quotas-service,
+                // faute de Cassandra) faisait ECHOUER tout le fan-out, donc tout
+                // le panneau. Ce handler ne doit JAMAIS lever : il emet un noeud
+                // par service, coute que coute.
+                .switchIfEmpty(Mono.just(noeudIndispo(service, null, "ABSENT")))
+                .onErrorResume(erreur -> {
+                    log.warn("Sante: pas d'instance joignable pour {} : {}",
+                            service, erreur.getClass().getSimpleName());
+                    return Mono.just(noeudIndispo(service, null, "ABSENT"));
+                });
+    }
+
+    /** Transforme un corps actuator/health en {service, adresse, statut, composants[]}. */
+    private static com.fasterxml.jackson.databind.node.ObjectNode noeudSante(
+            String service, String adresse, String healthJson) {
+        com.fasterxml.jackson.databind.node.ObjectNode noeud = LECTEUR_JSON.createObjectNode();
+        noeud.put("service", service);
+        noeud.put("adresse", adresse);
+        try {
+            com.fasterxml.jackson.databind.JsonNode racine = LECTEUR_JSON.readTree(healthJson);
+            noeud.put("statut", racine.path("status").asText("INCONNU"));
+            com.fasterxml.jackson.databind.node.ArrayNode composants = LECTEUR_JSON.createArrayNode();
+            com.fasterxml.jackson.databind.JsonNode comps = racine.get("components");
+            if (comps != null && comps.isObject()) {
+                var it = comps.fields();
+                while (it.hasNext()) {
+                    var entree = it.next();
+                    com.fasterxml.jackson.databind.node.ObjectNode c = LECTEUR_JSON.createObjectNode();
+                    c.put("nom", entree.getKey());
+                    c.put("statut", entree.getValue().path("status").asText("INCONNU"));
+                    composants.add(c);
+                }
+            }
+            noeud.set("composants", composants);
+        } catch (Exception illisible) {
+            noeud.put("statut", "INCONNU");
+            noeud.set("composants", LECTEUR_JSON.createArrayNode());
+        }
+        return noeud;
+    }
+
+    /** Service injoignable ou absent : un noeud sans composants, au statut explicite. */
+    private static com.fasterxml.jackson.databind.node.ObjectNode noeudIndispo(
+            String service, String adresse, String statut) {
+        com.fasterxml.jackson.databind.node.ObjectNode noeud = LECTEUR_JSON.createObjectNode();
+        noeud.put("service", service);
+        if (adresse != null) {
+            noeud.put("adresse", adresse);
+        } else {
+            noeud.putNull("adresse");
+        }
+        noeud.put("statut", statut);
+        noeud.set("composants", LECTEUR_JSON.createArrayNode());
+        return noeud;
     }
 
     /**
