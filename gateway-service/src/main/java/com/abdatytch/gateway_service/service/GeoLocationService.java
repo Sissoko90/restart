@@ -56,8 +56,14 @@ public class GeoLocationService {
 
     private static final Logger log = LoggerFactory.getLogger(GeoLocationService.class);
 
+    // DB0, PAS reactiveRedisTemplate (DB3). security-service publie l'ensemble
+    // des pays refuses (geo_blocked_countries) dans sa base par defaut DB0,
+    // exactement comme security:maintenance. Lire via reactiveRedisTemplate
+    // (DB3, la base propre du gateway) rendait TOUJOURS un ensemble vide : le
+    // geo-blocage ne bloquait rien, en silence — meme cause racine que la
+    // maintenance (voir RedisConfig, securityPublishedRedisTemplate).
     @Autowired
-    @Qualifier("reactiveRedisTemplate")
+    @Qualifier("securityPublishedRedisTemplate")
     private ReactiveRedisTemplate<String, String> redisTemplate;
 
     @Autowired
