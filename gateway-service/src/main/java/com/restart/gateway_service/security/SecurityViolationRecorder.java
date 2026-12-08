@@ -108,6 +108,21 @@ public class SecurityViolationRecorder {
             return Mono.empty();
         }
 
+        // Une adresse INTERNE n'est jamais mise en liste noire.
+        //
+        // Loopback (`::1`, `127.0.0.1`), privee (RFC 1918 / ULA) ou lien-local :
+        // c'est la machine de developpement, un conteneur voisin ou l'hote
+        // lui-meme. La bannir couperait toute la plateforme pour se proteger de
+        // soi — exactement le symptome observe : le navigateur, qui atteint
+        // `localhost` par `::1`, se faisait bannir au bout de quelques 401 de
+        // chargement, puis recevait 403 sur CHAQUE requete, preflight CORS
+        // compris. On ne compte meme pas la violation : son seul effet possible
+        // etait ce bannissement.
+        if (estAdresseInterne(clientIp)) {
+            log.debug("Violation ignoree pour une adresse interne : {} ({})", clientIp, motif);
+            return Mono.empty();
+        }
+
         // Le compteur est incremente AVANT Redis, et deliberement.
         //
         // L'enregistrement Redis avale ses erreurs — perdre un compteur de
@@ -167,6 +182,32 @@ public class SecurityViolationRecorder {
      * seuil puis resterait definitivement signalee a cause d'un incident Redis
      * d'une seconde.
      */
+    /**
+     * Vrai pour une adresse qu'on ne doit jamais bannir : loopback, « n'importe
+     * laquelle » (0.0.0.0 / ::), privee ou lien-local.
+     *
+     * <p>{@code ClientIpResolver} rend une IP NUMERIQUE ; le pre-controle sur
+     * les seuls caracteres d'une IP garantit que {@code getByName} ne recoit
+     * jamais un nom d'hote, donc ne declenche aucune resolution DNS sur le
+     * chemin de la requete. Une entree qu'on ne sait pas lire est traitee comme
+     * NON interne : mieux vaut pouvoir bannir une vraie IP douteuse que d'ouvrir
+     * une exemption sur une valeur inattendue.
+     */
+    private static boolean estAdresseInterne(String ip) {
+        if (!ip.matches("[0-9a-fA-F:.]+")) {
+            return false;
+        }
+        try {
+            java.net.InetAddress adresse = java.net.InetAddress.getByName(ip);
+            return adresse.isLoopbackAddress()
+                    || adresse.isAnyLocalAddress()
+                    || adresse.isSiteLocalAddress()
+                    || adresse.isLinkLocalAddress();
+        } catch (java.net.UnknownHostException illisible) {
+            return false;
+        }
+    }
+
     private Mono<Boolean> assurerExpiration(String cle, Long nombre) {
         if (nombre != null && nombre == 1L) {
             return redis.expire(cle, VIOLATION_WINDOW);
