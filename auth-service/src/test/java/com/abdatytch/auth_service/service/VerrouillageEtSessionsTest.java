@@ -5,12 +5,13 @@ import com.abdatytch.auth_service.entities.User;
 import com.abdatytch.auth_service.metrics.AuthMetrics;
 import com.abdatytch.auth_service.repository.UserRepository;
 import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
+import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
@@ -70,10 +71,12 @@ class VerrouillageEtSessionsTest {
         when(userRepository.save(any(User.class)))
                 .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
 
+        // Politique de verrouillage fixe : seuil 3, durée 30 min. Le service ne
+        // sait pas d'où la valeur vient (politique publiée ou config) — le test
+        // n'a donc pas besoin de Redis.
+        PolitiqueDeVerrouillage politique = () -> Mono.just(new SeuilVerrouillage(3, 30));
         verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(),
-                revocationQuiEnregistre());
-        ReflectionTestUtils.setField(verrouillage, "maxAttempts", 3);
-        ReflectionTestUtils.setField(verrouillage, "lockoutDurationMinutes", 30);
+                revocationQuiEnregistre(), politique);
     }
 
     private AuthMetrics metriques() {

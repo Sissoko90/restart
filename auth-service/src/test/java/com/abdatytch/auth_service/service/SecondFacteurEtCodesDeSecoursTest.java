@@ -11,6 +11,7 @@ import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
 import com.abdatytch.auth_service.service.impl.CodeDeSecoursServiceImpl;
 import com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl;
 import com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl;
+import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
 import com.abdatytch.commons.totp.TotpService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,7 +19,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -117,9 +117,8 @@ class SecondFacteurEtCodesDeSecoursTest {
                 depot, new MotDePasseServiceImpl(new BCryptPasswordEncoder(4)), 10);
 
         AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(
-                userRepository, metriques(), revocationQuiNeFaitRien());
-        ReflectionTestUtils.setField(verrouillage, "maxAttempts", 5);
-        ReflectionTestUtils.setField(verrouillage, "lockoutDurationMinutes", 30);
+                userRepository, metriques(), revocationQuiNeFaitRien(),
+                () -> Mono.just(new PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
 
         secondFacteur = new SecondFacteurServiceImpl(
                 userRepository, totpService, verrouillage, codesDeSecours,
@@ -215,7 +214,8 @@ class SecondFacteurEtCodesDeSecoursTest {
             SecondFacteurServiceImpl avecDepotCasse = new SecondFacteurServiceImpl(
                     userRepository, totpService,
                     new AccountLockoutServiceImpl(userRepository, metriques(),
-                            revocationQuiNeFaitRien()),
+                            revocationQuiNeFaitRien(),
+                            () -> Mono.just(new PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30))),
                     new CodeDeSecoursServiceImpl(casse,
                             new MotDePasseServiceImpl(new BCryptPasswordEncoder(4)), 10),
                     metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
@@ -234,9 +234,8 @@ class SecondFacteurEtCodesDeSecoursTest {
             when(casse.findByUserIdAndConsommeLeIsNullAndInvalideLeIsNull(anyString()))
                     .thenReturn(Flux.error(new IllegalStateException("base indisponible")));
             AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(
-                    userRepository, metriques(), revocationQuiNeFaitRien());
-            ReflectionTestUtils.setField(verrouillage, "maxAttempts", 5);
-            ReflectionTestUtils.setField(verrouillage, "lockoutDurationMinutes", 30);
+                    userRepository, metriques(), revocationQuiNeFaitRien(),
+                    () -> Mono.just(new PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
             SecondFacteurServiceImpl avecDepotCasse = new SecondFacteurServiceImpl(
                     userRepository, totpService, verrouillage,
                     new CodeDeSecoursServiceImpl(casse,

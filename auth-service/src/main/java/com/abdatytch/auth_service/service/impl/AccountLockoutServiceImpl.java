@@ -8,9 +8,9 @@ import com.abdatytch.auth_service.exception.AuthException;
 import com.abdatytch.auth_service.util.IdentifiantDeCompte;
 import com.abdatytch.auth_service.repository.UserRepository;
 import com.abdatytch.auth_service.service.IAccountLockoutService;
+import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -57,11 +57,15 @@ import java.time.LocalDateTime;
  * lui-même : il n'y a donc rien à purger, et aucun risque d'enfermer
  * définitivement un administrateur.
  *
- * <h2>Un seul seuil</h2>
+ * <h2>Un seul seuil, et il vient de la politique publiée</h2>
  *
- * Le seuil et la durée viennent de {@code auth.lockout.*}. Ils étaient
- * auparavant déclarés ici <b>et</b> codés en dur dans {@code AppConstants},
- * avec deux valeurs à maintenir d'accord pour une même règle.
+ * Le seuil et la durée viennent de {@link PolitiqueDeVerrouillage} : la
+ * politique publiée par security-service ({@code security:politique}) quand
+ * elle est lisible, {@code auth.lockout.*} en repli. Les deux valeurs étaient
+ * auparavant des {@code @Value} figés ici — modifier le seuil dans la console
+ * de sécurité ne changeait donc rien, puisque personne ne lisait la politique
+ * publiée. Le repli garantit qu'une panne de Redis ne laisse jamais un compte
+ * sans seuil.
  */
 @Service
 @RefreshScope
@@ -91,11 +95,14 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
      */
     private final com.abdatytch.auth_service.service.IRefreshTokenService refreshTokenService;
 
-    @Value("${auth.lockout.max-attempts}")
-    private int maxAttempts;
-
-    @Value("${auth.lockout.duration-minutes}")
-    private int lockoutDurationMinutes;
+    /**
+     * Seuil et duree EFFECTIFS : la politique publiee par security-service
+     * ({@code security:politique}) quand elle est lisible, {@code auth.lockout.*}
+     * en repli. Avant ce cablage, les deux valeurs etaient des {@code @Value}
+     * figes ici — modifier le seuil dans la console de securite ne changeait
+     * rien, puisque personne ne lisait la politique publiee.
+     */
+    private final PolitiqueDeVerrouillage politique;
 
     @Override
     public Mono<Boolean> recordFailedAttempt(String identifier) {
@@ -109,29 +116,31 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
 
     @Override
     public Mono<Boolean> enregistrerEchec(User user) {
-        user.setFailedLoginAttempts(nombreDEchecs(user) + 1);
+        return politique.charger().flatMap(seuil -> {
+            user.setFailedLoginAttempts(nombreDEchecs(user) + 1);
 
-        boolean atteintLeSeuil = user.getFailedLoginAttempts() >= maxAttempts;
-        if (atteintLeSeuil) {
-            appliquerLeVerrou(user, lockoutDurationMinutes, MOTIF_SEUIL_ATTEINT);
-            log.warn("Compte verrouillé après {} tentatives échouées : {}",
-                    user.getFailedLoginAttempts(), user.getId());
-        } else {
-            log.info("Tentative échouée {}/{} pour : {}",
-                    user.getFailedLoginAttempts(), maxAttempts, user.getId());
-        }
+            boolean atteintLeSeuil = user.getFailedLoginAttempts() >= seuil.seuil();
+            if (atteintLeSeuil) {
+                appliquerLeVerrou(user, seuil.dureeMinutes(), MOTIF_SEUIL_ATTEINT);
+                log.warn("Compte verrouillé après {} tentatives échouées : {}",
+                        user.getFailedLoginAttempts(), user.getId());
+            } else {
+                log.info("Tentative échouée {}/{} pour : {}",
+                        user.getFailedLoginAttempts(), seuil.seuil(), user.getId());
+            }
 
-        if (!atteintLeSeuil) {
-            return userRepository.save(user).thenReturn(false);
-        }
-        // Le verrouillage automatique ferme les sessions comme le verrouillage
-        // administratif. Sans cela, qui tient déjà une session la conserve en
-        // déclenchant lui-même le verrou — un attaquant qui a réussi une
-        // connexion puis épuise le compteur garderait son accès, et le verrou
-        // ne gênerait que le propriétaire légitime.
-        return userRepository.save(user)
-                .flatMap(this::fermerLesSessions)
-                .thenReturn(true);
+            if (!atteintLeSeuil) {
+                return userRepository.save(user).thenReturn(false);
+            }
+            // Le verrouillage automatique ferme les sessions comme le verrouillage
+            // administratif. Sans cela, qui tient déjà une session la conserve en
+            // déclenchant lui-même le verrou — un attaquant qui a réussi une
+            // connexion puis épuise le compteur garderait son accès, et le verrou
+            // ne gênerait que le propriétaire légitime.
+            return userRepository.save(user)
+                    .flatMap(this::fermerLesSessions)
+                    .thenReturn(true);
+        });
     }
 
     @Override
@@ -198,10 +207,14 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
     public Mono<Void> lockAccount(String identifier, int durationMinutes) {
         // Une duree nulle ou negative poserait une echeance DEJA passee, donc un
         // verrou qui ne verrouille rien — et l'appel rendrait pourtant un
-        // succes. On se replie sur la duree de configuration.
-        int duree = durationMinutes > 0 ? durationMinutes : lockoutDurationMinutes;
+        // succes. Quand l'appelant fixe la duree (durationMinutes > 0) on la
+        // prend telle quelle ; sinon on se replie sur la duree EFFECTIVE
+        // (politique publiee si lisible, configuration locale sinon).
+        Mono<Integer> dureeMono = durationMinutes > 0
+                ? Mono.just(durationMinutes)
+                : politique.charger().map(PolitiqueDeVerrouillage.SeuilVerrouillage::dureeMinutes);
 
-        return parIdentifiant(identifier)
+        return dureeMono.flatMap(duree -> parIdentifiant(identifier)
                 .flatMap(user -> {
                     // Un SUPER_ADMIN n'est pas verrouillable : le mettre hors ligne
                     // couperait l'autorité qui, seule, peut déverrouiller les
@@ -218,7 +231,7 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
                             // verrou ne porte que sur les connexions futures.
                             .flatMap(this::fermerLesSessions);
                 })
-                .then();
+                .then());
     }
 
     /**
@@ -237,9 +250,10 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
 
     @Override
     public Mono<Integer> getRemainingAttempts(String identifier) {
-        return parIdentifiant(identifier)
-                .map(user -> Math.max(0, maxAttempts - nombreDEchecs(user)))
-                .defaultIfEmpty(maxAttempts);
+        return politique.charger().flatMap(seuil ->
+                parIdentifiant(identifier)
+                        .map(user -> Math.max(0, seuil.seuil() - nombreDEchecs(user)))
+                        .defaultIfEmpty(seuil.seuil()));
     }
 
     /**
@@ -263,14 +277,15 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
 
     @Override
     public Mono<EtatVerrouillageResponse> etatDuCompte(String identifier) {
-        return parIdentifiant(identifier)
-                .map(user -> EtatVerrouillageResponse.de(
-                        identifier, user, verrouEnCours(user),
-                        Math.max(0, maxAttempts - nombreDEchecs(user))))
-                // Identifiant inconnu : non verrouille, seuil complet. Une
-                // erreur ou un 404 revelerait l'inexistence du compte.
-                .defaultIfEmpty(EtatVerrouillageResponse.de(
-                        identifier, null, false, maxAttempts));
+        return politique.charger().flatMap(seuil ->
+                parIdentifiant(identifier)
+                        .map(user -> EtatVerrouillageResponse.de(
+                                identifier, user, verrouEnCours(user),
+                                Math.max(0, seuil.seuil() - nombreDEchecs(user))))
+                        // Identifiant inconnu : non verrouille, seuil complet. Une
+                        // erreur ou un 404 revelerait l'inexistence du compte.
+                        .defaultIfEmpty(EtatVerrouillageResponse.de(
+                                identifier, null, false, seuil.seuil())));
     }
 
     /** Le verrou court-il encore ? Faux si absent ou échu. */

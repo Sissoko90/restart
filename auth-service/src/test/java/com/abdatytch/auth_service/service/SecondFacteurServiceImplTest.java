@@ -6,6 +6,7 @@ import com.abdatytch.auth_service.exception.AuthException;
 import com.abdatytch.auth_service.repository.UserRepository;
 import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
 import com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl;
+import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
 import com.abdatytch.commons.totp.TotpService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,7 +17,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -87,9 +87,9 @@ class SecondFacteurServiceImplTest {
      * codes errones qui empeche d'epuiser un million de possibilites.
      */
     private AccountLockoutServiceImpl serviceDeVerrouillage() {
-        AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(), revocationQuiNeFaitRien());
-        ReflectionTestUtils.setField(verrouillage, "maxAttempts", 5);
-        ReflectionTestUtils.setField(verrouillage, "lockoutDurationMinutes", 30);
+        AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(),
+                revocationQuiNeFaitRien(),
+                () -> Mono.just(new PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
         return verrouillage;
     }
 

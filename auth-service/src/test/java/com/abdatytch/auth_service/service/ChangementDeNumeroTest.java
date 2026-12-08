@@ -19,7 +19,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -121,9 +120,8 @@ class ChangementDeNumeroTest {
 
         AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(
                 userRepository, new AuthMetrics(new SimpleMeterRegistry()),
-                revocationQuiNeFaitRien());
-        ReflectionTestUtils.setField(verrouillage, "maxAttempts", 5);
-        ReflectionTestUtils.setField(verrouillage, "lockoutDurationMinutes", 30);
+                revocationQuiNeFaitRien(),
+                () -> Mono.just(new com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
 
         service = new ConfirmationDeContactServiceImpl(
                 userRepository, codes, new VerificationResponseMapper(),

@@ -118,6 +118,21 @@ public final class ClesRedisSecurite {
     public static final String HACHAGE_POLITIQUE = "security:politique";
 
     /**
+     * Champ du {@link #HACHAGE_POLITIQUE} : tentatives echouees avant
+     * verrouillage de compte.
+     *
+     * <p>Ecrit par security-service, lu par auth-service (qui applique le
+     * verrou). La cle est recopiee de {@code ParametreDeSecurite} de
+     * security-service, et vit ICI pour la meme raison que tout le reste de
+     * cette classe : un contrat de cle entre deux services recopie de part et
+     * d'autre divergerait en silence.
+     */
+    public static final String CLE_POLITIQUE_MAX_TENTATIVES = "security.max-login-attempts";
+
+    /** Champ du {@link #HACHAGE_POLITIQUE} : duree du verrou, en minutes. */
+    public static final String CLE_POLITIQUE_DUREE_VERROUILLAGE = "security.lockout-duration-minutes";
+
+    /**
      * Fenetres de maintenance actives, par service.
      *
      * <p>Hachage dont la cle est le nom du service tel que Consul le connait, et

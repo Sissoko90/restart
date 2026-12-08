@@ -257,11 +257,8 @@ class NoBlockingCallsTest {
     }
 
     private AccountLockoutServiceImpl serviceDeVerrouillage() {
-        AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(), revocationQuiNeFaitRien());
-        org.springframework.test.util.ReflectionTestUtils.setField(
-                verrouillage, "maxAttempts", 5);
-        org.springframework.test.util.ReflectionTestUtils.setField(
-                verrouillage, "lockoutDurationMinutes", 30);
+        AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(), revocationQuiNeFaitRien(),
+                () -> Mono.just(new com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
         return verrouillage;
     }
 
