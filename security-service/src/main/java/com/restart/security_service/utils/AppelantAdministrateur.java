@@ -18,17 +18,18 @@ import reactor.core.publisher.Mono;
  * autre — et le journal d'audit, qui est la raison d'etre de ces colonnes,
  * deviendrait une source de desinformation plutot qu'une preuve.
  *
- * <p>Il vient donc du jeton, pose par {@code JwtAuthenticationWebFilter}. Meme
- * forme que {@code AppelantAuthentifie} dans auth-service, et pour la meme
- * raison : une seule source pour une seule identite.
+ * <p>Il vient donc du jeton, pose par {@code JwtAuthenticationWebFilter}.
  *
- * <h2>Un libelle que l'on reconnait, pas un UUID</h2>
+ * <h2>Identifiant qui fait foi vs libelle lisible</h2>
  *
- * Le journal doit nommer une PERSONNE. Le sujet du jeton est un UUID opaque que
- * personne ne reconnait dans « bloque par … ». {@code JwtAuthenticationWebFilter}
- * depose donc, en {@code details} de l'authentification, un libelle lisible tire
- * des claims (email, a defaut nom ou username). On le prefere ici au sujet ; a
- * son absence, on retombe sur le nom (le sujet) — jamais une erreur.
+ * L'auteur PERSISTE est toujours le sujet du jeton — un UUID stable, unique,
+ * non reattribue, non modifiable. C'est lui qui fait foi : un claim d'affichage
+ * (email, nom) peut changer dans le temps, et le prendre comme auteur
+ * affaiblirait la non-repudiation du journal.
+ *
+ * <p>Pour l'affichage, {@link #acteur()} rend EN PLUS un libelle lisible
+ * (email/nom), pose en {@code details} par le filtre. Il ACCOMPAGNE l'UUID dans
+ * une colonne distincte, il ne le remplace jamais.
  */
 public final class AppelantAdministrateur {
 
@@ -36,25 +37,36 @@ public final class AppelantAdministrateur {
     }
 
     /**
-     * @return l'identifiant de l'administrateur, ou une erreur si le contexte est
-     *         vide. Ce chemin est derriere une regle d'autorisation : un contexte
-     *         vide signale une regle manquante, pas un appel anonyme legitime.
+     * @return l'identifiant STABLE de l'administrateur (le sujet du jeton, un
+     *         UUID), ou une erreur si le contexte est vide. Ce chemin est
+     *         derriere une regle d'autorisation : un contexte vide signale une
+     *         regle manquante, pas un appel anonyme legitime.
      */
     public static Mono<String> identifiant() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
-                .map(AppelantAdministrateur::libelleLisible)
+                .map(Authentication::getName)
                 .filter(nom -> nom != null && !nom.isBlank())
                 .switchIfEmpty(Mono.error(new SecurityPolicyException(
                         SecurityConstants.APPELANT_NON_IDENTIFIE)));
     }
 
     /**
-     * Le libelle lisible pose par le filtre ({@code details}), sinon le nom du
-     * principal (le sujet du jeton). Le filtre est la seule source : l'auteur ne
-     * vient jamais du corps de la requete.
+     * L'acteur complet : l'identifiant stable (UUID, qui fait foi) ET un libelle
+     * lisible (email/nom) pour l'affichage. A utiliser la ou une colonne d'audit
+     * veut aussi un nom lisible a cote de l'UUID.
      */
-    private static String libelleLisible(Authentication authentication) {
+    public static Mono<Acteur> acteur() {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .map(authentication -> new Acteur(authentication.getName(), libelle(authentication)))
+                .filter(acteur -> acteur.id() != null && !acteur.id().isBlank())
+                .switchIfEmpty(Mono.error(new SecurityPolicyException(
+                        SecurityConstants.APPELANT_NON_IDENTIFIE)));
+    }
+
+    /** Le libelle lisible pose par le filtre ({@code details}), sinon l'UUID. */
+    private static String libelle(Authentication authentication) {
         Object details = authentication.getDetails();
         if (details instanceof String libelle && !libelle.isBlank()) {
             return libelle;

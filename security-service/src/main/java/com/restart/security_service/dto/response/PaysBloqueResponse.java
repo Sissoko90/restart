@@ -25,8 +25,11 @@ public class PaysBloqueResponse {
     @Schema(description = "Pourquoi ce pays est refuse")
     private String motif;
 
-    @Schema(description = "Qui a decide")
+    @Schema(description = "Qui a decide (UUID stable, fait foi)")
     private String bloquePar;
+
+    @Schema(description = "Nom lisible de l'auteur du blocage (email/nom), pour affichage")
+    private String bloqueParLibelle;
 
     private Instant creeLe;
 
@@ -36,18 +39,23 @@ public class PaysBloqueResponse {
     @Schema(description = "Levee du refus. Absent si le refus court toujours")
     private Instant leveeLe;
 
-    @Schema(description = "Qui a leve le refus")
+    @Schema(description = "Qui a leve le refus (UUID stable, fait foi)")
     private String leveePar;
+
+    @Schema(description = "Nom lisible de l'auteur de la levee (email/nom), pour affichage")
+    private String leveeParLibelle;
 
     public static PaysBloqueResponse de(PaysBloque pays) {
         return PaysBloqueResponse.builder()
                 .codeIso(pays.getCodeIso())
                 .motif(pays.getMotif())
                 .bloquePar(pays.getBloquePar())
+                .bloqueParLibelle(pays.getBloqueParLibelle())
                 .creeLe(pays.getCreeLe())
                 .actif(pays.estActif())
                 .leveeLe(pays.getLeveeLe())
                 .leveePar(pays.getLeveePar())
+                .leveeParLibelle(pays.getLeveeParLibelle())
                 .build();
     }
 }

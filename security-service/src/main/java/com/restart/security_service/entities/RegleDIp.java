@@ -135,6 +135,18 @@ public class RegleDIp implements Persistable<String> {
     @Column("levee_par")
     private String leveePar;
 
+    /**
+     * Libelle lisible de l'auteur de la pose (email/nom au moment de l'acte).
+     * Instantane d'AFFICHAGE : l'auteur qui fait foi reste {@link #posePar}
+     * (l'UUID). Nul pour les lignes anterieures a l'ajout de la colonne.
+     */
+    @Column("pose_par_libelle")
+    private String poseParLibelle;
+
+    /** Libelle lisible de l'auteur de la levee. Voir {@link #poseParLibelle}. */
+    @Column("levee_par_libelle")
+    private String leveeParLibelle;
+
     @Transient
     @Builder.Default
     private boolean nouvelle = true;

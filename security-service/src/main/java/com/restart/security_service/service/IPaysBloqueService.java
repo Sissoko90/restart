@@ -2,6 +2,7 @@ package com.restart.security_service.service;
 
 import com.restart.security_service.dto.request.BlocageDePaysRequest;
 import com.restart.security_service.dto.response.PaysBloqueResponse;
+import com.restart.security_service.utils.Acteur;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -52,7 +53,7 @@ public interface IPaysBloqueService {
      *         un code n'est pas un ISO 3166-1 alpha-2 — <b>apres</b>
      *         normalisation, pour que {@code ml} soit accepte
      */
-    Flux<PaysBloqueResponse> refuser(BlocageDePaysRequest requete, String auteur);
+    Flux<PaysBloqueResponse> refuser(BlocageDePaysRequest requete, Acteur auteur);
 
     /**
      * Accepte de nouveau un pays.
@@ -64,5 +65,5 @@ public interface IPaysBloqueService {
      *         le code est invalide, ou si ce pays n'est pas refuse — les deux
      *         sont distingues, contrairement a l'implementation remplacee
      */
-    Mono<PaysBloqueResponse> accepter(String codeIso, String auteur);
+    Mono<PaysBloqueResponse> accepter(String codeIso, Acteur auteur);
 }

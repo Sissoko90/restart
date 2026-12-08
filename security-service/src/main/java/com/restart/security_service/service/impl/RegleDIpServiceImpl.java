@@ -9,6 +9,7 @@ import com.restart.security_service.exception.RessourceIntrouvableException;
 import com.restart.security_service.exception.SecurityPolicyException;
 import com.restart.security_service.repositories.RegleDIpRepository;
 import com.restart.security_service.service.IRegleDIpService;
+import com.restart.security_service.utils.Acteur;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,14 +47,14 @@ public class RegleDIpServiceImpl implements IRegleDIpService {
 
     @Override
     @Transactional
-    public Mono<RegleDIpResponse> poser(PoseDeRegleIpRequest requete, String auteur) {
+    public Mono<RegleDIpResponse> poser(PoseDeRegleIpRequest requete, Acteur auteur) {
         // Mono.defer : la normalisation leve sur une adresse illisible, et une
         // levee a l'assemblage sortirait de la chaine. Meme piege que dans les
         // autres services de ce module.
         return Mono.defer(() -> poserMaintenant(requete, auteur));
     }
 
-    private Mono<RegleDIpResponse> poserMaintenant(PoseDeRegleIpRequest requete, String auteur) {
+    private Mono<RegleDIpResponse> poserMaintenant(PoseDeRegleIpRequest requete, Acteur auteur) {
         String adresse = normaliser(requete.getAdresse());
         Instant maintenant = Instant.now();
 
@@ -96,7 +97,7 @@ public class RegleDIpServiceImpl implements IRegleDIpService {
 
     private Mono<RegleDIpResponse> enregistrer(PoseDeRegleIpRequest requete,
                                                String adresse,
-                                               String auteur,
+                                               Acteur auteur,
                                                Instant maintenant) {
         RegleDIp regle = RegleDIp.builder()
                 .id(UUID.randomUUID().toString())
@@ -105,7 +106,8 @@ public class RegleDIpServiceImpl implements IRegleDIpService {
                 .commentaire(requete.getCommentaire() != null
                         ? requete.getCommentaire().trim() : null)
                 .expireLe(requete.getExpireLe())
-                .posePar(auteur)
+                .posePar(auteur.id())
+                .poseParLibelle(auteur.libelle())
                 .creeLe(maintenant)
                 .build();
 
@@ -121,13 +123,13 @@ public class RegleDIpServiceImpl implements IRegleDIpService {
                 // reconstituer la decision ; l'adresse se lit en base, sous
                 // controle d'acces.
                 .doOnSuccess(enregistree -> log.warn(SecurityConstants.LOG_IP_BLOQUEE,
-                        enregistree.getMotif(), auteur, enregistree.getExpireLe()))
+                        enregistree.getMotif(), auteur.id(), enregistree.getExpireLe()))
                 .map(enregistree -> RegleDIpResponse.de(enregistree, maintenant));
     }
 
     @Override
     @Transactional
-    public Mono<RegleDIpResponse> lever(String id, String auteur) {
+    public Mono<RegleDIpResponse> lever(String id, Acteur auteur) {
         Instant maintenant = Instant.now();
 
         return regles.findById(id)
@@ -145,10 +147,11 @@ public class RegleDIpServiceImpl implements IRegleDIpService {
                                 SecurityConstants.REGLE_IP_DEJA_LEVEE));
                     }
                     regle.setLeveeLe(maintenant);
-                    regle.setLeveePar(auteur);
+                    regle.setLeveePar(auteur.id());
+                    regle.setLeveeParLibelle(auteur.libelle());
                     return regles.save(regle);
                 })
-                .doOnSuccess(levee -> log.warn(SecurityConstants.LOG_IP_DEBLOQUEE, auteur))
+                .doOnSuccess(levee -> log.warn(SecurityConstants.LOG_IP_DEBLOQUEE, auteur.id()))
                 .map(levee -> RegleDIpResponse.de(levee, maintenant));
     }
 

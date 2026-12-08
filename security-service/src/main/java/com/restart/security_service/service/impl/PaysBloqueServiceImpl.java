@@ -7,6 +7,7 @@ import com.restart.security_service.entities.PaysBloque;
 import com.restart.security_service.exception.SecurityPolicyException;
 import com.restart.security_service.repositories.PaysBloqueRepository;
 import com.restart.security_service.service.IPaysBloqueService;
+import com.restart.security_service.utils.Acteur;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -48,7 +49,7 @@ public class PaysBloqueServiceImpl implements IPaysBloqueService {
 
     @Override
     @Transactional
-    public Flux<PaysBloqueResponse> refuser(BlocageDePaysRequest requete, String auteur) {
+    public Flux<PaysBloqueResponse> refuser(BlocageDePaysRequest requete, Acteur auteur) {
         // Flux.defer : la normalisation leve sur un iso invalide, et une levee
         // a l'assemblage sortirait de la chaine. Meme piege que dans les autres
         // services de ce module.
@@ -56,7 +57,7 @@ public class PaysBloqueServiceImpl implements IPaysBloqueService {
     }
 
     private Flux<PaysBloqueResponse> refuserMaintenant(BlocageDePaysRequest requete,
-                                                       String auteur) {
+                                                       Acteur auteur) {
         Set<String> codes = normaliser(requete.getCodesIso());
         Instant maintenant = Instant.now();
 
@@ -68,16 +69,19 @@ public class PaysBloqueServiceImpl implements IPaysBloqueService {
                             // refuse de nouveau garde ainsi une seule ligne, et
                             // son historique reste lisible.
                             existant.setMotif(requete.getMotif().trim());
-                            existant.setBloquePar(auteur);
+                            existant.setBloquePar(auteur.id());
+                            existant.setBloqueParLibelle(auteur.libelle());
                             existant.setCreeLe(maintenant);
                             existant.setLeveeLe(null);
                             existant.setLeveePar(null);
+                            existant.setLeveeParLibelle(null);
                             return existant.dejaEnBase();
                         })
                         .defaultIfEmpty(PaysBloque.builder()
                                 .codeIso(iso)
                                 .motif(requete.getMotif().trim())
-                                .bloquePar(auteur)
+                                .bloquePar(auteur.id())
+                                .bloqueParLibelle(auteur.libelle())
                                 .creeLe(maintenant)
                                 .build())
                         .flatMap(paysBloques::save)
@@ -86,17 +90,17 @@ public class PaysBloqueServiceImpl implements IPaysBloqueService {
                         // la premiere occurrence, pas sur un taux.
                         .doOnSuccess(enregistre -> log.warn(
                                 SecurityConstants.LOG_PAYS_BLOQUE,
-                                iso, auteur, requete.getMotif()))
+                                iso, auteur.id(), requete.getMotif()))
                         .map(PaysBloqueResponse::de));
     }
 
     @Override
     @Transactional
-    public Mono<PaysBloqueResponse> accepter(String codeIso, String auteur) {
+    public Mono<PaysBloqueResponse> accepter(String codeIso, Acteur auteur) {
         return Mono.defer(() -> accepterMaintenant(codeIso, auteur));
     }
 
-    private Mono<PaysBloqueResponse> accepterMaintenant(String codeIso, String auteur) {
+    private Mono<PaysBloqueResponse> accepterMaintenant(String codeIso, Acteur auteur) {
         String iso = normaliserUnCode(codeIso);
         Instant maintenant = Instant.now();
 
@@ -114,11 +118,12 @@ public class PaysBloqueServiceImpl implements IPaysBloqueService {
                                 SecurityConstants.PAYS_NON_REFUSE, iso));
                     }
                     pays.setLeveeLe(maintenant);
-                    pays.setLeveePar(auteur);
+                    pays.setLeveePar(auteur.id());
+                    pays.setLeveeParLibelle(auteur.libelle());
                     return paysBloques.save(pays);
                 })
                 .doOnSuccess(accepte -> log.warn(
-                        SecurityConstants.LOG_PAYS_DEBLOQUE, iso, auteur))
+                        SecurityConstants.LOG_PAYS_DEBLOQUE, iso, auteur.id()))
                 .map(PaysBloqueResponse::de);
     }
 

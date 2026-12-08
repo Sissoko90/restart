@@ -4,6 +4,7 @@ import com.restart.security_service.dto.request.BlocageDePaysRequest;
 import com.restart.security_service.entities.PaysBloque;
 import com.restart.security_service.exception.SecurityPolicyException;
 import com.restart.security_service.repositories.PaysBloqueRepository;
+import com.restart.security_service.utils.Acteur;
 import com.restart.security_service.service.impl.PaysBloqueServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +49,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Pays refuses : les deux defauts du gateway sont fermes")
 class PaysBloqueServiceImplTest {
 
-    private static final String AUTEUR = "admin-1";
+    private static final Acteur AUTEUR = new Acteur("admin-1", "admin-1");
 
     private Map<String, PaysBloque> magasin;
     private PaysBloqueServiceImpl service;
@@ -197,7 +198,7 @@ class PaysBloqueServiceImplTest {
             // d'audit doit montrer.
             service.refuser(demande("Trafic automatise", "ml"), AUTEUR).blockLast();
 
-            StepVerifier.create(service.accepter("ml", "admin-2"))
+            StepVerifier.create(service.accepter("ml", new Acteur("admin-2", "admin-2")))
                     .assertNext(vue -> {
                         assertThat(vue.getActif()).isFalse();
                         assertThat(vue.getLeveePar()).isEqualTo("admin-2");
@@ -233,9 +234,9 @@ class PaysBloqueServiceImplTest {
         @Test
         @DisplayName("un pays deja refuse voit son motif mis a jour, sans erreur")
         void motifMisAJour() {
-            service.refuser(demande("Premier motif", "ML"), "admin-1").blockLast();
+            service.refuser(demande("Premier motif", "ML"), new Acteur("admin-1", "admin-1")).blockLast();
 
-            StepVerifier.create(service.refuser(demande("Motif revise", "ML"), "admin-2"))
+            StepVerifier.create(service.refuser(demande("Motif revise", "ML"), new Acteur("admin-2", "admin-2")))
                     .assertNext(vue -> {
                         assertThat(vue.getMotif()).isEqualTo("Motif revise");
                         assertThat(vue.getBloquePar()).isEqualTo("admin-2");

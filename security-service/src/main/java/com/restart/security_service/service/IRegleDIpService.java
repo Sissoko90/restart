@@ -2,6 +2,7 @@ package com.restart.security_service.service;
 
 import com.restart.security_service.dto.request.PoseDeRegleIpRequest;
 import com.restart.security_service.dto.response.RegleDIpResponse;
+import com.restart.security_service.utils.Acteur;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -68,7 +69,7 @@ public interface IRegleDIpService {
      *         CIDR — que l'applicateur ne sait pas evaluer —, si l'echeance est
      *         deja passee, ou si une regle active couvre deja cette adresse
      */
-    Mono<RegleDIpResponse> poser(PoseDeRegleIpRequest requete, String auteur);
+    Mono<RegleDIpResponse> poser(PoseDeRegleIpRequest requete, Acteur auteur);
 
     /**
      * Leve une regle avant son terme.
@@ -82,5 +83,5 @@ public interface IRegleDIpService {
      *         identifiant existant permettrait d'enumerer les regles en lisant
      *         le seul code de statut
      */
-    Mono<RegleDIpResponse> lever(String id, String auteur);
+    Mono<RegleDIpResponse> lever(String id, Acteur auteur);
 }

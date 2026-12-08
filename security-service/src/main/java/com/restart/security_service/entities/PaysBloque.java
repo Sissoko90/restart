@@ -66,6 +66,18 @@ public class PaysBloque implements Persistable<String> {
     @Column("levee_par")
     private String leveePar;
 
+    /**
+     * Libelle lisible de l'auteur du blocage (email/nom au moment de l'acte).
+     * Instantane d'AFFICHAGE : l'auteur qui fait foi reste {@link #bloquePar}
+     * (l'UUID). Nul pour les lignes anterieures a l'ajout de la colonne.
+     */
+    @Column("bloque_par_libelle")
+    private String bloqueParLibelle;
+
+    /** Libelle lisible de l'auteur de la levee. Voir {@link #bloqueParLibelle}. */
+    @Column("levee_par_libelle")
+    private String leveeParLibelle;
+
     @Transient
     @Builder.Default
     private boolean nouvelle = true;

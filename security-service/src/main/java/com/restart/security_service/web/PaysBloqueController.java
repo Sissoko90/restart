@@ -98,7 +98,7 @@ public class PaysBloqueController {
                             + "est absent")
     })
     public Flux<PaysBloqueResponse> refuser(@Valid @RequestBody BlocageDePaysRequest requete) {
-        return AppelantAdministrateur.identifiant()
+        return AppelantAdministrateur.acteur()
                 .flatMapMany(auteur -> paysBloques.refuser(requete, auteur))
                 .collectList()
                 // La publication suit l'ecriture et son echec n'annule pas la
@@ -127,7 +127,7 @@ public class PaysBloqueController {
             @Parameter(description = "Code ISO 3166-1 alpha-2, casse libre", example = "KP")
             @PathVariable String codeIso) {
 
-        return AppelantAdministrateur.identifiant()
+        return AppelantAdministrateur.acteur()
                 .flatMap(auteur -> paysBloques.accepter(codeIso, auteur))
                 .flatMap(accepte -> publication.publierLesPaysBloques().thenReturn(accepte))
                 .map(ResponseEntity::ok);

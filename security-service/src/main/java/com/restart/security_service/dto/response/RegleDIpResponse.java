@@ -43,8 +43,11 @@ public class RegleDIpResponse {
     @Schema(description = "Fin du blocage. Absente pour une regle permanente")
     private Instant expireLe;
 
-    @Schema(description = "Qui a pose la regle, ou le nom du filtre pour une detection")
+    @Schema(description = "Qui a pose la regle (UUID stable, fait foi), ou le nom du filtre pour une detection")
     private String posePar;
+
+    @Schema(description = "Nom lisible de l'auteur de la pose (email/nom), pour affichage")
+    private String poseParLibelle;
 
     private Instant creeLe;
 
@@ -62,8 +65,11 @@ public class RegleDIpResponse {
     @Schema(description = "Levee de la regle. Absente si elle court toujours")
     private Instant leveeLe;
 
-    @Schema(description = "Qui a leve la regle")
+    @Schema(description = "Qui a leve la regle (UUID stable, fait foi)")
     private String leveePar;
+
+    @Schema(description = "Nom lisible de l'auteur de la levee (email/nom), pour affichage")
+    private String leveeParLibelle;
 
     public static RegleDIpResponse de(RegleDIp regle, Instant maintenant) {
         return RegleDIpResponse.builder()
@@ -73,10 +79,12 @@ public class RegleDIpResponse {
                 .commentaire(regle.getCommentaire())
                 .expireLe(regle.getExpireLe())
                 .posePar(regle.getPosePar())
+                .poseParLibelle(regle.getPoseParLibelle())
                 .creeLe(regle.getCreeLe())
                 .active(regle.estActive(maintenant))
                 .leveeLe(regle.getLeveeLe())
                 .leveePar(regle.getLeveePar())
+                .leveeParLibelle(regle.getLeveeParLibelle())
                 .build();
     }
 }

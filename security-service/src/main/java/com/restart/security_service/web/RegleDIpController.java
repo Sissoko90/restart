@@ -104,7 +104,7 @@ public class RegleDIpController {
     public Mono<ResponseEntity<RegleDIpResponse>> bloquer(
             @Valid @RequestBody PoseDeRegleIpRequest requete) {
 
-        return AppelantAdministrateur.identifiant()
+        return AppelantAdministrateur.acteur()
                 .flatMap(auteur -> reglesDIp.poser(requete, auteur))
                 // La publication suit l'ecriture et son echec n'annule pas la
                 // decision : la base est la source, et la republication
@@ -139,7 +139,7 @@ public class RegleDIpController {
     public Mono<ResponseEntity<RegleDIpResponse>> lever(
             @Parameter(description = "Identifiant de la regle") @PathVariable String id) {
 
-        return AppelantAdministrateur.identifiant()
+        return AppelantAdministrateur.acteur()
                 .flatMap(auteur -> reglesDIp.lever(id, auteur))
                 // La republication RETIRE la cle : publierLesReglesDIp supprime
                 // les cles des regles qui ne sont plus actives. Sans cet appel,

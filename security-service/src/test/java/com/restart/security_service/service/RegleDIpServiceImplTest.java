@@ -4,6 +4,7 @@ import com.restart.security_service.constant.SecurityConstants;
 import com.restart.security_service.dto.request.PoseDeRegleIpRequest;
 import com.restart.security_service.entities.RegleDIp;
 import com.restart.security_service.enums.MotifDeRegleIp;
+import com.restart.security_service.utils.Acteur;
 import com.restart.security_service.exception.RessourceIntrouvableException;
 import com.restart.security_service.exception.SecurityPolicyException;
 import com.restart.security_service.repositories.RegleDIpRepository;
@@ -51,7 +52,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Regles d'adresses : un blocage confirme doit bloquer")
 class RegleDIpServiceImplTest {
 
-    private static final String AUTEUR = "admin-1";
+    private static final Acteur AUTEUR = new Acteur("admin-1", "admin-1");
 
     private Map<String, RegleDIp> magasin;
     private RegleDIpServiceImpl service;
@@ -100,7 +101,7 @@ class RegleDIpServiceImplTest {
                 .adresse(adresse)
                 .motif(MotifDeRegleIp.DECISION_ADMINISTRATIVE)
                 .expireLe(expireLe)
-                .posePar(AUTEUR)
+                .posePar(AUTEUR.id())
                 .creeLe(creeLe)
                 .build()
                 .dejaEnBase();
@@ -343,14 +344,14 @@ class RegleDIpServiceImplTest {
         void leveeGardeLaLigne() {
             RegleDIp posee = deja("203.0.113.7", null, Instant.now());
 
-            StepVerifier.create(service.lever(posee.getId(), "admin-2"))
+            StepVerifier.create(service.lever(posee.getId(), new Acteur("admin-2", "admin-2")))
                     .assertNext(levee -> {
                         assertThat(levee.getLeveePar()).isEqualTo("admin-2");
                         assertThat(levee.getLeveeLe()).isNotNull();
                         assertThat(levee.getActive()).isFalse();
                         // L'auteur d'origine survit a la levee : « qui a bloque »
                         // et « qui a debloque » sont deux questions distinctes.
-                        assertThat(levee.getPosePar()).isEqualTo(AUTEUR);
+                        assertThat(levee.getPosePar()).isEqualTo(AUTEUR.id());
                     })
                     .verifyComplete();
 
