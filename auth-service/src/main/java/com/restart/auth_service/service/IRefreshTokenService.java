@@ -53,6 +53,13 @@ public interface IRefreshTokenService {
 
     Mono<Void> revokeAllUserTokens(User user);
 
+    /**
+     * Révoque TOUTES les sessions actives de la plateforme (réponse à une fuite
+     * de base). Opération d'administration de masse, réservée au SUPER_ADMIN.
+     * Rend le nombre de sessions coupées.
+     */
+    Mono<Long> revoquerToutesLesSessions();
+
     Mono<Void> cleanupExpiredTokens();
 
     /**

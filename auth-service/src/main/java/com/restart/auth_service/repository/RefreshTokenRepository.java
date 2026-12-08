@@ -1,6 +1,8 @@
 package com.restart.auth_service.repository;
 
 import com.restart.auth_service.entities.RefreshToken;
+import org.springframework.data.r2dbc.repository.Modifying;
+import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
@@ -34,4 +36,14 @@ public interface RefreshTokenRepository extends ReactiveCrudRepository<RefreshTo
     Mono<Void> deleteByExpiresAtBefore(LocalDateTime dateTime);
 
     Mono<Void> deleteByUserId(String userId);
+
+    /**
+     * Révoque TOUTES les sessions actives (réponse à une fuite de base) : un seul
+     * UPDATE, plutôt que de charger puis sauver chaque jeton. Rend le nombre de
+     * sessions coupées.
+     */
+    @Modifying
+    @Query("UPDATE refresh_tokens SET is_revoked = true, revoked_at = :maintenant "
+            + "WHERE is_revoked = false")
+    Mono<Long> revoquerToutesLesSessionsActives(LocalDateTime maintenant);
 }

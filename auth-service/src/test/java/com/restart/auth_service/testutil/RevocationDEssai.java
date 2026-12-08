@@ -55,6 +55,11 @@ public final class RevocationDEssai {
             }
 
             @Override
+            public Mono<Long> revoquerToutesLesSessions() {
+                return Mono.just(0L);
+            }
+
+            @Override
             public Mono<Void> revokeAllUserTokens(User user) {
                 return Mono.empty();
             }

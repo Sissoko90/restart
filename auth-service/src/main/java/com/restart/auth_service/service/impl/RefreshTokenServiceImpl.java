@@ -258,6 +258,12 @@ public class RefreshTokenServiceImpl implements IRefreshTokenService {
     }
 
     @Override
+    public Mono<Long> revoquerToutesLesSessions() {
+        log.warn("Révocation de TOUTES les sessions actives (réponse à une fuite de base)");
+        return refreshTokenRepository.revoquerToutesLesSessionsActives(LocalDateTime.now());
+    }
+
+    @Override
     @Transactional
     public Mono<Void> cleanupExpiredTokens() {
         log.info(ServiceConstants.LOG_INFO_RESENDING_CODE, "system");

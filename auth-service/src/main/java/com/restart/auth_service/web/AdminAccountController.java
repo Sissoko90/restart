@@ -49,6 +49,7 @@ public class AdminAccountController {
     
     private final IAccountLockoutService accountLockoutService;
     private final IAdminAuthService adminAuthService;
+    private final com.restart.auth_service.service.IUserRoleManagementService userRoleManagementService;
     
     /**
      * Etat de verrouillage d'un compte.
@@ -69,6 +70,29 @@ public class AdminAccountController {
         log.info(AppConstants.LOG_INFO_ADMIN_LOCKOUT_STATUS, identifier);
 
         return accountLockoutService.etatDuCompte(identifier).map(ResponseEntity::ok);
+    }
+
+    /**
+     * RÉPONSE À UNE FUITE DE BASE : impose le changement de mot de passe à TOUS
+     * les comptes (sauf SUPER_ADMIN) et révoque toutes les sessions actives.
+     *
+     * <p>Opération de masse, destructrice et réservée au <b>SUPER_ADMIN</b> : la
+     * garde est posée par chemin dans {@code SecurityConfig}
+     * ({@code POST /admin/accounts/force-password-change-all} → {@code hasRole("SUPER_ADMIN")}),
+     * les {@code @PreAuthorize} étant inertes ici. Le SUPER_ADMIN est épargné :
+     * l'autorité de secours doit rester utilisable pour gérer l'incident.
+     *
+     * <p>{@code POST /admin/accounts/force-password-change-all}
+     */
+    @PostMapping("/force-password-change-all")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public Mono<ResponseEntity<java.util.Map<String, Object>>> forcerChangementPourTous() {
+        log.warn("RÉPONSE FUITE demandée : forçage du changement de mot de passe pour tous les comptes");
+        return userRoleManagementService.forcerChangementMotDePassePourTous()
+                .map(comptes -> ResponseEntity.ok(java.util.Map.of(
+                        "comptesForces", comptes,
+                        "message", "Changement de mot de passe imposé à tous les comptes "
+                                + "(hors SUPER_ADMIN) et toutes les sessions révoquées.")));
     }
 
     /**

@@ -82,4 +82,12 @@ public interface IUserRoleManagementService {
      * @return le nombre d'événements republiés
      */
     Mono<Long> reprovisionnerProfils();
+
+    /**
+     * Force le changement de mot de passe pour TOUS les comptes et révoque
+     * toutes les sessions actives — la réponse à une fuite de base. Réservé au
+     * SUPER_ADMIN (gardé par chemin), qui en est lui-même exempté. Rend le
+     * nombre de comptes forcés.
+     */
+    Mono<Long> forcerChangementMotDePassePourTous();
 }

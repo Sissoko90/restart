@@ -310,6 +310,14 @@ public class SecurityConfig {
                 
                 // Endpoints admin
                 .pathMatchers("/actuator/**").hasRole("ADMIN")
+                // Réponse à une fuite de base : forcer le changement de mot de
+                // passe de TOUS les comptes + révoquer les sessions. Opération de
+                // masse destructrice, réservée au SUPER_ADMIN et déclarée AVANT la
+                // règle ADMIN ci-dessous (plus spécifique d'abord) : sinon
+                // /admin/accounts/** la couvrirait et un simple ADMIN pourrait la
+                // déclencher. hasRole("SUPER_ADMIN") exclut l'ADMIN ordinaire.
+                .pathMatchers(HttpMethod.POST, "/admin/accounts/force-password-change-all")
+                        .hasRole("SUPER_ADMIN")
                 .pathMatchers("/admin/accounts/**").hasRole("ADMIN")
                 .pathMatchers("/admin/audit/**").hasRole("ADMIN")
                 .pathMatchers("/admin/**").hasRole("ADMIN")

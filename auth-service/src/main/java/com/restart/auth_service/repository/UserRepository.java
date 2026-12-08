@@ -1,6 +1,7 @@
 package com.restart.auth_service.repository;
 
 import com.restart.auth_service.entities.User;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -15,6 +16,18 @@ public interface UserRepository extends ReactiveCrudRepository<User, String> {
     Mono<User> findByPhoneNumber(String phoneNumber);
 
     Mono<User> findByEmail(String email);
+
+    /**
+     * Force le changement de mot de passe pour TOUS les comptes (réponse à une
+     * fuite de base), <b>sauf les SUPER_ADMIN</b> : l'autorité de secours doit
+     * rester utilisable (elle est déjà protégée par un 2FA non négociable), et
+     * la verrouiller dans un parcours de changement couperait le moyen de gérer
+     * l'incident. Rend le nombre de lignes affectées.
+     */
+    @Modifying
+    @Query("UPDATE users SET must_change_password = true "
+            + "WHERE role <> 'SUPER_ADMIN' AND must_change_password = false")
+    Mono<Long> forcerChangementMotDePassePourTous();
 
     Mono<Boolean> existsByPhoneNumber(String phoneNumber);
 

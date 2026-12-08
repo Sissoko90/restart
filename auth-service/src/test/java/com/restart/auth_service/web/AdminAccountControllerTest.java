@@ -57,7 +57,8 @@ class AdminAccountControllerTest {
         adminAuthService = Mockito.mock(
                 com.restart.auth_service.service.IAdminAuthService.class);
         client = WebTestClient.bindToController(
-                new AdminAccountController(lockoutService, adminAuthService)).build();
+                new AdminAccountController(lockoutService, adminAuthService,
+                        Mockito.mock(com.restart.auth_service.service.IUserRoleManagementService.class))).build();
     }
 
     // ==================================================================

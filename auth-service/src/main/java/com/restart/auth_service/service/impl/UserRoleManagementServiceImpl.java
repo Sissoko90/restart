@@ -490,6 +490,18 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                 });
     }
 
+    @Override
+    public Mono<Long> forcerChangementMotDePassePourTous() {
+        log.warn("RÉPONSE FUITE : forçage du changement de mot de passe pour TOUS "
+                + "les comptes (sauf SUPER_ADMIN) + révocation de toutes les sessions");
+        return userRepository.forcerChangementMotDePassePourTous()
+                .flatMap(comptes -> refreshTokenService.revoquerToutesLesSessions()
+                        .doOnNext(sessions -> log.warn(
+                                "Réponse fuite appliquée : {} comptes forcés, {} sessions révoquées",
+                                comptes, sessions))
+                        .thenReturn(comptes));
+    }
+
     /** Applique le nouveau mot de passe et déverrouille le compte (comme un reset). */
     private Mono<Void> appliquer(com.restart.auth_service.entities.User user, String motDePasseEnClair) {
         return motDePasseService.chiffrer(motDePasseEnClair).flatMap(empreinte -> {
