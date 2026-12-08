@@ -132,6 +132,51 @@ public final class ClesRedisSecurite {
     /** Champ du {@link #HACHAGE_POLITIQUE} : duree du verrou, en minutes. */
     public static final String CLE_POLITIQUE_DUREE_VERROUILLAGE = "security.lockout-duration-minutes";
 
+    // Autres champs du HACHAGE_POLITIQUE, lus par les services qui APPLIQUENT.
+    // Les valeurs (chaines) doivent correspondre aux cles de
+    // ParametreDeSecurite de security-service (ecrivain). Elles vivent ici pour
+    // la meme raison que le reste : un contrat de cle recopie divergerait en
+    // silence.
+
+    /** Debit autorise par minute et par adresse (applique par le gateway). */
+    public static final String CLE_POLITIQUE_DEBIT_PAR_MINUTE = "security.requetes-par-minute-par-ip";
+
+    /** Duree de validite d'une session CLIENT, en minutes. */
+    public static final String CLE_POLITIQUE_SESSION_UTILISATEUR = "security.duree-session-utilisateur-minutes";
+
+    /** Duree de validite d'une session d'ADMINISTRATION, en minutes. */
+    public static final String CLE_POLITIQUE_SESSION_ADMIN = "security.duree-session-admin-minutes";
+
+    /** Impose le motif de complexite du mot de passe (booleen). */
+    public static final String CLE_POLITIQUE_COMPLEXITE_MDP = "security.complexite-mot-de-passe";
+
+    /** Impose la confirmation de l'adresse avant connexion (booleen). */
+    public static final String CLE_POLITIQUE_EMAIL_OBLIGATOIRE = "security.email-confirme-obligatoire";
+
+    /** Impose la confirmation du numero avant connexion (booleen). */
+    public static final String CLE_POLITIQUE_TELEPHONE_OBLIGATOIRE = "security.telephone-confirme-obligatoire";
+
+    /** Rend le second facteur obligatoire pour les comptes CLIENTS (booleen). */
+    public static final String CLE_POLITIQUE_2FA_OBLIGATOIRE_UTILISATEUR = "security.second-facteur-obligatoire-utilisateur";
+
+    /** Rend le second facteur obligatoire pour l'ADMINISTRATION (booleen). */
+    public static final String CLE_POLITIQUE_2FA_OBLIGATOIRE_ADMIN = "security.second-facteur-obligatoire-admin";
+
+    /** Bloque longuement une adresse reconnue en force brute (booleen). */
+    public static final String CLE_POLITIQUE_BLOCAGE_LONG = "security.blocage-long-force-brute";
+
+    /** Duree du blocage long, en minutes. */
+    public static final String CLE_POLITIQUE_DUREE_BLOCAGE_LONG = "security.duree-blocage-long-minutes";
+
+    /** Expiration du mot de passe, en jours (0 = jamais). */
+    public static final String CLE_POLITIQUE_EXPIRATION_MDP_JOURS = "security.password-expiry-days";
+
+    /** Impose un changement de mot de passe a la prochaine connexion (booleen). */
+    public static final String CLE_POLITIQUE_CHANGEMENT_MDP_FORCE = "security.force-password-change";
+
+    /** Autorise l'export RGPD en libre-service (booleen). */
+    public static final String CLE_POLITIQUE_EXPORT_LIBRE_SERVICE = "security.export-libre-service";
+
     /**
      * Fenetres de maintenance actives, par service.
      *

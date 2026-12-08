@@ -147,6 +147,15 @@ public class RedisRateLimitWebFilter implements WebFilter {
      */
     private ParametresDeDebit parametres;
 
+    /**
+     * Débit dicté par la politique de sécurité publiée (cache rafraîchi en DB0).
+     * Peut être {@code null} : les constructeurs des tests ne le posent pas, et
+     * on retombe alors sur {@link #parametres} / les constantes. Quand il est
+     * présent, il a la priorité sur le plafond « protégé » de la configuration
+     * — c'est la console de sécurité qui pilote alors ce plafond.
+     */
+    private CachePolitiqueDebit cachePolitique;
+
     public RedisRateLimitWebFilter(ReactiveRedisTemplate<String, String> redisTemplate,
                                    ClientIpResolver clientIpResolver) {
         this(redisTemplate, clientIpResolver, new LocalRateLimiter(WINDOW));
@@ -178,6 +187,12 @@ public class RedisRateLimitWebFilter implements WebFilter {
         return this;
     }
 
+    /** Branche le débit piloté par la politique de sécurité (console d'admin). */
+    public RedisRateLimitWebFilter avecCachePolitique(CachePolitiqueDebit cachePolitique) {
+        this.cachePolitique = cachePolitique;
+        return this;
+    }
+
     private int limitePublique() {
         return parametres != null ? parametres.publicAuth() : PUBLIC_AUTH_LIMIT;
     }
@@ -187,7 +202,13 @@ public class RedisRateLimitWebFilter implements WebFilter {
     }
 
     private int limiteProtegee() {
-        return parametres != null ? parametres.protege() : PROTECTED_LIMIT;
+        int base = parametres != null ? parametres.protege() : PROTECTED_LIMIT;
+        // La politique de securite, si elle definit un debit/min, pilote CE
+        // plafond (trafic protege). Les plafonds plus stricts (anonyme 5/min,
+        // admin) restent de la configuration : la politique ne porte qu'UNE
+        // valeur, et l'imposer a la surface anonyme affaiblirait la protection
+        // contre la force brute sur la connexion.
+        return cachePolitique != null ? cachePolitique.debitParMinute(base) : base;
     }
 
     private Duration fenetre() {

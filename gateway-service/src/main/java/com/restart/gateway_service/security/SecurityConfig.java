@@ -75,7 +75,8 @@ public class SecurityConfig {
             @Value("${jwt.issuer:interface-service}") String jwtIssuer,
             @Value("${jwt.audience:}") String jwtAudience,
             io.micrometer.core.instrument.MeterRegistry meterRegistry,
-            ParametresDeDebit parametresDeDebit) {
+            ParametresDeDebit parametresDeDebit,
+            CachePolitiqueDebit cachePolitiqueDebit) {
 
         JwtWebFilter jwtWebFilter =
                 new JwtWebFilter(jwksKeyProvider, revocationChecker, jwtIssuer, jwtAudience);
@@ -366,7 +367,8 @@ public class SecurityConfig {
                 .addFilterAfter(new RedisRateLimitWebFilter(gatewayRedis, clientIpResolver)
                         .avecEnregistreur(violationRecorder)
                         .avecCors(corsConfigurationSource())
-                        .avecParametres(parametresDeDebit), SecurityWebFiltersOrder.FIRST)
+                        .avecParametres(parametresDeDebit)
+                        .avecCachePolitique(cachePolitiqueDebit), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new XssProtectionWebFilter(clientIpResolver)
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new BodyXssScannerWebFilter(clientIpResolver)
