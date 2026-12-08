@@ -29,7 +29,13 @@ public record NotificationResponse(
         String corps,
         String urgence,
         boolean lue,
-        LocalDateTime creeeLe
+        LocalDateTime creeeLe,
+        /**
+         * Ou mene un clic, ou {@code null} si aucune destination n'a de sens.
+         * Calcule au serveur depuis le modele (voir {@code CalculateurDeLien}) :
+         * une seule regle notification -> ecran, partagee par tous les clients.
+         */
+        String lien
 ) {
 
     /**
@@ -39,7 +45,8 @@ public record NotificationResponse(
      * conserve le gabarit et ses variables, pas le texte, pour que la langue et
      * la mise en page ne soient pas figees au jour de l'envoi.
      */
-    public static NotificationResponse de(Notification notification, String sujet, String corps) {
+    public static NotificationResponse de(Notification notification, String sujet, String corps,
+                                          String lien) {
         return new NotificationResponse(
                 notification.getId(),
                 notification.getModele(),
@@ -47,6 +54,7 @@ public record NotificationResponse(
                 corps,
                 notification.getUrgence(),
                 notification.getLueLe() != null,
-                notification.getCreeeLe());
+                notification.getCreeeLe(),
+                lien);
     }
 }

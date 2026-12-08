@@ -4,6 +4,7 @@ import com.restart.commons.notification.CanalDeNotification;
 import com.restart.notification_service.dto.response.NotificationResponse;
 import com.restart.notification_service.entities.Notification;
 import com.restart.notification_service.repositories.NotificationRepository;
+import com.restart.notification_service.service.CalculateurDeLien;
 import com.restart.notification_service.service.impl.MoteurDeModeles;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -168,9 +169,11 @@ public class NotificationController {
         // avec un corps vide. La faire disparaitre de la boite de reception
         // serait pire — l'utilisateur perdrait une information dont il a
         // peut-etre besoin, et sans aucune trace visible.
+        String lien = CalculateurDeLien.lienPour(notification.getModele(), variables);
         return NotificationResponse.de(notification,
                 contenu.map(MoteurDeModeles.Contenu::sujet).orElse(""),
-                contenu.map(MoteurDeModeles.Contenu::corps).orElse(""));
+                contenu.map(MoteurDeModeles.Contenu::corps).orElse(""),
+                lien);
     }
 
     private Map<String, String> variablesDe(Notification notification) {
