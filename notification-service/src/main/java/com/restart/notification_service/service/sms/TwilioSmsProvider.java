@@ -1,5 +1,6 @@
 package com.restart.notification_service.service.sms;
 
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import com.restart.notification_service.constants.ErrorCode;
 import com.restart.notification_service.constants.ServiceConstants;
 import com.restart.notification_service.exception.NotificationException;
@@ -12,6 +13,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+
+import java.time.Duration;
 
 /**
  * Envoi de SMS par Twilio.
@@ -57,17 +60,27 @@ public class TwilioSmsProvider implements ISmsProvider {
     /** Nom attendu dans {@code sms.provider}. */
     public static final String NOM = "twilio";
 
+    /** Instance de disjoncteur pour Twilio, comme {@code AfrikSmsProvider}. */
+    static final String DISJONCTEUR = "twilio";
+
     private final String accountSid;
     private final String authToken;
     private final String expediteur;
+    private final IDisjoncteurSortant disjoncteur;
+    private final Duration delaiMaximal;
 
     public TwilioSmsProvider(
             @Value("${sms.twilio.account-sid:}") String accountSid,
             @Value("${sms.twilio.auth-token:}") String authToken,
-            @Value("${sms.twilio.sender-id:}") String expediteur) {
+            @Value("${sms.twilio.sender-id:}") String expediteur,
+            IDisjoncteurSortant disjoncteur,
+            @Value("${sms.twilio.timeout-seconds:10}") long delaiEnSecondes) {
         this.accountSid = accountSid == null ? "" : accountSid.trim();
         this.authToken = authToken == null ? "" : authToken.trim();
         this.expediteur = expediteur == null ? "" : expediteur.trim();
+        this.disjoncteur = disjoncteur;
+        this.delaiMaximal = Duration.ofSeconds(delaiEnSecondes);
+        disjoncteur.declarer(DISJONCTEUR);
     }
 
     /**
@@ -104,9 +117,16 @@ public class TwilioSmsProvider implements ISmsProvider {
             return Mono.error(new NotificationException(ErrorCode.SMS_SERVICE_ERROR));
         }
 
-        return Mono.fromRunnable(() -> appelerTwilio(numeroDeTelephone, contenu))
-                .subscribeOn(Schedulers.boundedElastic())
-                .then();
+        // Disjoncteur + délai, comme AfrikSmsProvider. Le SDK Twilio est
+        // synchrone (isolé sur boundedElastic) : sans borne, un appel lent
+        // immobiliserait le fil et aucun échec répété n'ouvrirait le circuit.
+        // Le délai libère l'appelant ; le disjoncteur coupe après des échecs
+        // répétés vers api.twilio.com et épargne ainsi le pool.
+        return disjoncteur.proteger(DISJONCTEUR,
+                Mono.fromRunnable(() -> appelerTwilio(numeroDeTelephone, contenu))
+                        .subscribeOn(Schedulers.boundedElastic())
+                        .then()
+                        .timeout(delaiMaximal));
     }
 
     /**

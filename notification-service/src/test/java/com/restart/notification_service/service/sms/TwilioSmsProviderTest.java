@@ -3,7 +3,9 @@ package com.restart.notification_service.service.sms;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import com.restart.notification_service.exception.NotificationException;
+import reactor.core.publisher.Mono;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,8 +70,25 @@ class TwilioSmsProviderTest {
         private final List<String> appels = new ArrayList<>();
 
         TwilioDEssai(String sid, String jeton, String expediteur, RuntimeException panne) {
-            super(sid, jeton, expediteur);
+            super(sid, jeton, expediteur, disjoncteurPassant(), 5);
             this.panne = panne;
+        }
+
+        /**
+         * Disjoncteur passant : laisse l'appel tel quel. Ce test vise le
+         * masquage de l'exception du SDK, pas le comportement du circuit.
+         */
+        private static IDisjoncteurSortant disjoncteurPassant() {
+            return new IDisjoncteurSortant() {
+                @Override
+                public <T> Mono<T> proteger(String nom, Mono<T> appel) {
+                    return appel;
+                }
+
+                @Override
+                public void declarer(String nom) {
+                }
+            };
         }
 
         @Override
