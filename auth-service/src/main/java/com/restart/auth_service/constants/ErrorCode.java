@@ -20,6 +20,7 @@ public enum ErrorCode implements CodeErreur {
     // connexion au lieu de la laisser aboutir au mot de passe seul. C'est le
     // trou observé (super-admin qui entrait avec un code ignoré).
     ADMIN_2FA_REQUIS("AUTH_1011", "Ce compte d'administration exige un second facteur. Enrôlez-le avant de vous connecter."),
+    UTILISATEUR_2FA_REQUIS("AUTH_1012", "Le second facteur est obligatoire. Enrôlez-le avant de vous connecter."),
     // Compte le plus privilégié de la plateforme : le verrouiller couperait
     // l'autorité qui déverrouille, et l'effacer détruirait le dernier recours.
     // On REFUSE donc verrouillage et effacement d'un SUPER_ADMIN, et l'effacement

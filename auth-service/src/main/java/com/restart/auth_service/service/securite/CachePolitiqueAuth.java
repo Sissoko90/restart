@@ -69,4 +69,23 @@ public class CachePolitiqueAuth {
     public boolean complexiteMotDePasseImposee() {
         return snapshot.booleen(ClesRedisSecurite.CLE_POLITIQUE_COMPLEXITE_MDP, true);
     }
+
+    /**
+     * Le second facteur est-il obligatoire pour l'ADMINISTRATION ? Repli
+     * <b>true</b> : un compte d'administration doit porter un second facteur
+     * (comportement historique codé en dur) ; sur politique illisible, on le
+     * garde.
+     */
+    public boolean deuxiemeFacteurObligatoireAdmin() {
+        return snapshot.booleen(ClesRedisSecurite.CLE_POLITIQUE_2FA_OBLIGATOIRE_ADMIN, true);
+    }
+
+    /**
+     * Le second facteur est-il obligatoire pour les comptes CLIENTS ? Repli
+     * <b>false</b> : par défaut le 2FA client est opt-in (comportement
+     * historique) ; on ne verrouille pas les clients sur une panne de cache.
+     */
+    public boolean deuxiemeFacteurObligatoireUtilisateur() {
+        return snapshot.booleen(ClesRedisSecurite.CLE_POLITIQUE_2FA_OBLIGATOIRE_UTILISATEUR, false);
+    }
 }

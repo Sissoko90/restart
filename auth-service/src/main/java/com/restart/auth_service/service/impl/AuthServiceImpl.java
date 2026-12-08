@@ -166,17 +166,26 @@ public class AuthServiceImpl implements IAuthService {
         }
         java.util.List<String> methodes = methodes2faActivees(user);
         if (methodes.isEmpty()) {
-            // Un compte d'ADMINISTRATION doit porter un second facteur. Sans lui,
-            // le mot de passe suffirait, et le code fourni serait ignoré — c'est
-            // exactement le trou observé (super-admin qui entrait avec « 000000 »).
-            // On REFUSE et on force l'enrôlement via /auth/admin/totp/enroll.
+            // Le second facteur est-il OBLIGATOIRE pour ce compte ? La politique
+            // publiée décide, par public : admin (repli true — un compte
+            // d'administration doit porter un second facteur, c'est le trou
+            // observé du super-admin entrant avec « 000000 ») et client (repli
+            // false — 2FA opt-in par défaut). Quand il est obligatoire mais non
+            // enrôlé, on REFUSE et on force l'enrôlement.
             //
-            // La règle est conditionnée au rôle, mais un rôle ne se change pas
-            // soi-même : SUPER_ADMIN vient du seeder, ADMIN d'une attribution par
-            // un administrateur. L'« on contourne en changeant de rôle » ne tient
-            // donc pas ici.
-            if (user.getRole() != null && user.getRole().estRoleDAdministration()) {
-                return Mono.error(new AuthException(ErrorCode.ADMIN_2FA_REQUIS));
+            // La règle n'est plus codée en dur au rôle : l'administration peut,
+            // via la console, exiger le 2FA des clients aussi. Un rôle ne se
+            // change pas soi-même (SUPER_ADMIN vient du seeder, ADMIN d'une
+            // attribution), donc le contournement par changement de rôle ne tient
+            // pas pour la part admin.
+            boolean estAdmin = user.getRole() != null && user.getRole().estRoleDAdministration();
+            boolean obligatoire = estAdmin
+                    ? politiqueAuth.deuxiemeFacteurObligatoireAdmin()
+                    : politiqueAuth.deuxiemeFacteurObligatoireUtilisateur();
+            if (obligatoire) {
+                return Mono.error(new AuthException(estAdmin
+                        ? ErrorCode.ADMIN_2FA_REQUIS
+                        : ErrorCode.UTILISATEUR_2FA_REQUIS));
             }
             return finaliserConnexion(user, ipAddress, userAgent);
         }
