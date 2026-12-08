@@ -43,6 +43,15 @@ public enum CodeErreurInterface implements CodeErreur {
     ADMIN_ACTION_INVALIDE("ADMIN_2007", "Action invalide", HttpStatus.BAD_REQUEST),
     ADMIN_INTERNE("ADMIN_2008", "Erreur lors de la confirmation", HttpStatus.INTERNAL_SERVER_ERROR),
     ADMIN_COMPTE_INTROUVABLE("ADMIN_2009", "Aucun compte administrateur pour cette adresse", HttpStatus.NOT_FOUND),
+    // Guidage du flux « c'est moi » : messages rendus à l'utilisateur, mais sous
+    // le code unique ADMIN_AUTH_REFUSEE (forcé par /admin/login) — le message
+    // guide, le code ne distingue pas (voir AdminController.adminLogin).
+    ADMIN_CONFIRMATION_EN_ATTENTE("ADMIN_2010",
+            "Compte en attente de confirmation. Veuillez vérifier votre email pour confirmer si c'est vous.",
+            HttpStatus.UNAUTHORIZED),
+    ADMIN_CONFIRMATION_ENVOYEE("ADMIN_2011",
+            "Tentative de connexion détectée. Un email de confirmation a été envoyé. Veuillez confirmer si c'est vous.",
+            HttpStatus.UNAUTHORIZED),
 
     // ---- Clés de signature JWT — DevKeyManagementController -------------------
     KEY_ROTATION_REFUSEE("KEY_3001", "Rotation des clés refusée", HttpStatus.CONFLICT),

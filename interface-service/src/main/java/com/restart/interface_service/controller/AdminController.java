@@ -165,7 +165,7 @@ public class AdminController {
         return userRepository.findByEmail(request.getEmail())
             .switchIfEmpty(Mono.defer(() -> {
                 log.warn("Tentative de connexion admin avec email inexistant: {}", request.getEmail());
-                return Mono.error(new RuntimeException("Identifiants invalides"));
+                return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
             }))
             .flatMap(user -> validateAdminCredentials(user, request, ipAddress, userAgentStr))
             .flatMap(user -> validateTotpCode(user, request.getTotpCode()))
@@ -349,12 +349,14 @@ public class AdminController {
         return Mono.fromCallable(() -> {
             // Vérifier que c'est bien un admin (basé sur le rôle)
             if (!"ADMIN".equals(user.getRole())) {
-                throw new RuntimeException("Accès administrateur requis");
+                // Message générique (pas « accès admin requis ») : ne pas révéler
+                // qu'un compte existe mais n'est pas administrateur.
+                throw new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE);
             }
 
             // Vérifier si le compte est en attente de confirmation
             if (user.isAdminConfirmationPending()) {
-                throw new RuntimeException("Compte en attente de confirmation. Veuillez vérifier votre email pour confirmer si c'est vous.");
+                throw new BusinessException(CodeErreurInterface.ADMIN_CONFIRMATION_EN_ATTENTE);
             }
 
             // Vérifier le mot de passe
@@ -381,7 +383,7 @@ public class AdminController {
                     // Envoyer l'email de confirmation avec toutes les infos détaillées
                     sendAdminConfirmationEmail(user, confirmationToken, ipAddress, userAgent);
 
-                    throw new RuntimeException("Tentative de connexion détectée. Un email de confirmation a été envoyé. Veuillez confirmer si c'est vous.");
+                    throw new BusinessException(CodeErreurInterface.ADMIN_CONFIRMATION_ENVOYEE);
                 }
 
                 // Logique de couche critique après confirmation
@@ -419,7 +421,7 @@ public class AdminController {
                 }
 
                 userRepository.save(user).subscribe();
-                throw new RuntimeException("Identifiants invalides");
+                throw new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE);
             }
 
             // Réinitialiser les tentatives après succès
@@ -496,13 +498,15 @@ public class AdminController {
      */
     private Mono<User> validateTotpCode(User user, String totpCode) {
         if (user.getTotpSecret() == null || !Boolean.TRUE.equals(user.getTotpEnabled())) {
-            return Mono.error(new RuntimeException("TOTP non configuré pour cet administrateur"));
+            // Générique : à ce stade le mot de passe est correct ; ne pas le
+            // confirmer en distinguant « TOTP non configuré ».
+            return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
         }
 
         return totpService.validateTotpCode(user.getTotpSecret(), totpCode)
             .flatMap(isValid -> {
                 if (!isValid) {
-                    return Mono.error(new RuntimeException("Code TOTP invalide"));
+                    return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
                 }
 
                 // Mettre à jour la dernière connexion
