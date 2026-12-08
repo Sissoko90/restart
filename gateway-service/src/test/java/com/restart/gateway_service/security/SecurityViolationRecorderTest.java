@@ -64,7 +64,9 @@ class SecurityViolationRecorderTest {
         // lisent les compteurs reellement produits. Avec un mock, elles ne
         // verifieraient que l'appel, pas la valeur ni les etiquettes.
         registre = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        enregistreur = new SecurityViolationRecorder(redis, registre);
+        enregistreur = new SecurityViolationRecorder(redis, registre,
+                new CachePolitiqueGateway(
+                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
     }
 
     private void violations(long compteur) {

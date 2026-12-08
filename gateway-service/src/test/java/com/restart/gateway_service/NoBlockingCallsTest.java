@@ -159,7 +159,9 @@ class NoBlockingCallsTest {
         @Test
         @DisplayName("liste noire d'IP et limitation de debit ne bloquent pas")
         void filtresRedisNeBloquentPas() throws Exception {
-            var enregistreur = new SecurityViolationRecorder(redis, new SimpleMeterRegistry());
+            var enregistreur = new SecurityViolationRecorder(redis, new SimpleMeterRegistry(),
+                    new com.restart.gateway_service.security.CachePolitiqueGateway(
+                            org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
             List<WebFilter> chaine = List.of(
                     new IpBlacklistWebFilter(redis, resolveurDIp),
                     new RedisRateLimitWebFilter(redis, resolveurDIp)
@@ -197,7 +199,9 @@ class NoBlockingCallsTest {
             // Le chemin d'erreur est celui qu'on oublie de mesurer, et c'est
             // celui qui s'execute en masse pendant une attaque — donc le pire
             // moment pour immobiliser un EventLoop.
-            var enregistreur = new SecurityViolationRecorder(redis, new SimpleMeterRegistry());
+            var enregistreur = new SecurityViolationRecorder(redis, new SimpleMeterRegistry(),
+                    new com.restart.gateway_service.security.CachePolitiqueGateway(
+                            org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
             List<WebFilter> chaine = List.of(
                     new com.restart.gateway_service.security.BodyXssScannerWebFilter(
                             resolveurDIp).avecEnregistreur(enregistreur));

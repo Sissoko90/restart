@@ -76,7 +76,7 @@ public class SecurityConfig {
             @Value("${jwt.audience:}") String jwtAudience,
             io.micrometer.core.instrument.MeterRegistry meterRegistry,
             ParametresDeDebit parametresDeDebit,
-            CachePolitiqueDebit cachePolitiqueDebit) {
+            CachePolitiqueGateway cachePolitiqueGateway) {
 
         JwtWebFilter jwtWebFilter =
                 new JwtWebFilter(jwksKeyProvider, revocationChecker, jwtIssuer, jwtAudience);
@@ -86,7 +86,7 @@ public class SecurityConfig {
         // les unes aux autres : dix traversees et dix tentatives XSS depuis la
         // meme adresse doivent s'additionner.
         SecurityViolationRecorder violationRecorder =
-                new SecurityViolationRecorder(sharedSecurityRedis, meterRegistry);
+                new SecurityViolationRecorder(sharedSecurityRedis, meterRegistry, cachePolitiqueGateway);
 
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)  // API sans cookie de session : le jeton porte l'authentification
@@ -368,7 +368,7 @@ public class SecurityConfig {
                         .avecEnregistreur(violationRecorder)
                         .avecCors(corsConfigurationSource())
                         .avecParametres(parametresDeDebit)
-                        .avecCachePolitique(cachePolitiqueDebit), SecurityWebFiltersOrder.FIRST)
+                        .avecCachePolitique(cachePolitiqueGateway), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new XssProtectionWebFilter(clientIpResolver)
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new BodyXssScannerWebFilter(clientIpResolver)

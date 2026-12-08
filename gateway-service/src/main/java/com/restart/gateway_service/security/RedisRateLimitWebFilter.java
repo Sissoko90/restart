@@ -154,7 +154,7 @@ public class RedisRateLimitWebFilter implements WebFilter {
      * présent, il a la priorité sur le plafond « protégé » de la configuration
      * — c'est la console de sécurité qui pilote alors ce plafond.
      */
-    private CachePolitiqueDebit cachePolitique;
+    private CachePolitiqueGateway cachePolitique;
 
     public RedisRateLimitWebFilter(ReactiveRedisTemplate<String, String> redisTemplate,
                                    ClientIpResolver clientIpResolver) {
@@ -188,7 +188,7 @@ public class RedisRateLimitWebFilter implements WebFilter {
     }
 
     /** Branche le débit piloté par la politique de sécurité (console d'admin). */
-    public RedisRateLimitWebFilter avecCachePolitique(CachePolitiqueDebit cachePolitique) {
+    public RedisRateLimitWebFilter avecCachePolitique(CachePolitiqueGateway cachePolitique) {
         this.cachePolitique = cachePolitique;
         return this;
     }

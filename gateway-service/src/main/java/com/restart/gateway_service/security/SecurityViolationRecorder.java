@@ -68,11 +68,31 @@ public class SecurityViolationRecorder {
 
     private final ReactiveRedisTemplate<String, String> redis;
     private final MeterRegistry registry;
+    private final CachePolitiqueGateway cachePolitique;
 
     public SecurityViolationRecorder(ReactiveRedisTemplate<String, String> redis,
-                                     MeterRegistry registry) {
+                                     MeterRegistry registry,
+                                     CachePolitiqueGateway cachePolitique) {
         this.redis = redis;
         this.registry = registry;
+        this.cachePolitique = cachePolitique;
+    }
+
+    /**
+     * Durée de mise en liste noire, dictée par la politique.
+     *
+     * <p>Quand {@code security.blocage-long-force-brute} est actif, une adresse
+     * reconnue en force brute est bannie pour {@code security.duree-blocage-long-minutes}
+     * (sept jours par défaut) ; sinon on garde le blocage court historique
+     * ({@link #BLACKLIST_TTL}, un jour). Un défaut long sans intervention toucherait
+     * aussi les adresses partagées (NAT d'opérateur), d'où l'opt-in explicite.
+     */
+    private Duration dureeListeNoire() {
+        if (cachePolitique != null && cachePolitique.blocageLongActif()) {
+            int minutes = cachePolitique.dureeBlocageLongMinutes((int) BLACKLIST_TTL.toMinutes());
+            return minutes > 0 ? Duration.ofMinutes(minutes) : BLACKLIST_TTL;
+        }
+        return BLACKLIST_TTL;
     }
 
     /**
@@ -113,8 +133,9 @@ public class SecurityViolationRecorder {
                     if (nombre < VIOLATIONS_BEFORE_BLACKLIST) {
                         return Mono.<Void>empty();
                     }
+                    Duration ttl = dureeListeNoire();
                     log.error("Adresse {} mise en liste noire pour {} apres {} violations",
-                            clientIp, BLACKLIST_TTL, nombre);
+                            clientIp, ttl, nombre);
                     // Sans etiquette d'adresse : une IP est une donnee
                     // personnelle au sens du RGPD — AccountErasureService
                     // l'efface a ce titre — et une etiquette de cardinalite
@@ -127,7 +148,7 @@ public class SecurityViolationRecorder {
                             .register(registry)
                             .increment();
                     return redis.opsForValue()
-                            .set(BLACKLIST_KEY_PREFIX + clientIp, motif, BLACKLIST_TTL)
+                            .set(BLACKLIST_KEY_PREFIX + clientIp, motif, ttl)
                             .then();
                 })
                 .onErrorResume(e -> {

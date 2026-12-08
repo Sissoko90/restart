@@ -12,28 +12,27 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * Cache du débit autorisé par la politique de sécurité, pour le plafond de
- * rate-limiting du gateway.
+ * Cache des paramètres de politique de sécurité lus par le gateway : le débit
+ * autorisé (rate-limiting) et le blocage long des adresses en force brute.
  *
  * <h2>Pourquoi un cache, et pas une lecture par requête</h2>
  *
- * {@link RedisRateLimitWebFilter} s'exécute sur CHAQUE requête. Lire
- * {@code security:politique} dans Redis à chaque requête ajouterait un
- * aller-retour réseau au chemin critique (le filtre fait déjà un INCR). On
- * rafraîchit donc la valeur périodiquement, hors du chemin requête, et le
- * filtre lit la copie mémoire.
+ * Le débit est lu sur le chemin de CHAQUE requête ; un {@code HGET} par requête
+ * ajouterait un aller-retour Redis au chemin critique. On rafraîchit donc
+ * l'instantané périodiquement, hors du chemin requête, et les points
+ * d'application lisent la copie mémoire.
  *
  * <p>Lecture en <b>DB0</b> via {@code securityPublishedRedisTemplate}, là où
  * security-service publie — jamais via le template par défaut du gateway (DB3),
- * qui est vide pour ces clés (voir le correctif maintenance/géoloc).
+ * vide pour ces clés (voir le correctif maintenance/géoloc).
  */
 @Component
-public class CachePolitiqueDebit {
+public class CachePolitiqueGateway {
 
     private final SnapshotPolitique snapshot = new SnapshotPolitique();
     private final ReactiveRedisTemplate<String, String> securityPublishedRedis;
 
-    public CachePolitiqueDebit(
+    public CachePolitiqueGateway(
             @Qualifier("securityPublishedRedisTemplate")
             ReactiveRedisTemplate<String, String> securityPublishedRedis) {
         this.securityPublishedRedis = securityPublishedRedis;
@@ -50,8 +49,6 @@ public class CachePolitiqueDebit {
                 .entries(ClesRedisSecurite.HACHAGE_POLITIQUE)
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue)
                 .doOnNext(snapshot::mettreAJour)
-                // Une panne de Redis garde l'instantané précédent : le plafond
-                // ne doit pas s'effondrer parce que le cache est injoignable.
                 .onErrorResume(erreur -> Mono.empty())
                 .subscribe();
     }
@@ -62,5 +59,21 @@ public class CachePolitiqueDebit {
      */
     public int debitParMinute(int defaut) {
         return snapshot.entier(ClesRedisSecurite.CLE_POLITIQUE_DEBIT_PAR_MINUTE, defaut);
+    }
+
+    /**
+     * Le blocage LONG d'une adresse reconnue en force brute est-il actif ?
+     * Repli <b>false</b> : par défaut, on garde le blocage court (la valeur
+     * historique du recorder), jamais un bannissement long par surprise.
+     */
+    public boolean blocageLongActif() {
+        return snapshot.booleen(ClesRedisSecurite.CLE_POLITIQUE_BLOCAGE_LONG, false);
+    }
+
+    /**
+     * Durée du blocage long, en minutes, ou {@code defaut} si non définie.
+     */
+    public int dureeBlocageLongMinutes(int defaut) {
+        return snapshot.entier(ClesRedisSecurite.CLE_POLITIQUE_DUREE_BLOCAGE_LONG, defaut);
     }
 }
