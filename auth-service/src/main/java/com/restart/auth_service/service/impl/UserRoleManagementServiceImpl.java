@@ -486,6 +486,10 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
     private Mono<Void> appliquer(com.restart.auth_service.entities.User user, String motDePasseEnClair) {
         return motDePasseService.chiffrer(motDePasseEnClair).flatMap(empreinte -> {
             user.setPasswordHash(empreinte);
+            // Mot de passe posé par un administrateur : temporaire par nature.
+            // On impose son changement à la prochaine connexion — ce que les
+            // messages de réponse promettent déjà (« devra le changer »).
+            user.setMustChangePassword(true);
             user.setFailedLoginAttempts(0);
             user.setIsLocked(false);
             user.setLockedUntil(null);

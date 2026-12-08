@@ -228,6 +228,17 @@ public class AuthServiceImpl implements IAuthService {
 
     /** Finalise une connexion réussie : remet le compteur, journalise, géo, alerte, jetons. */
     private Mono<AuthResponse> finaliserConnexion(User user, String ipAddress, String userAgent) {
+        // Changement de mot de passe obligatoire : point de convergence de TOUTES
+        // les fins de connexion (mot de passe, 2FA, vérification SMS/e-mail), donc
+        // le seul endroit où bloquer couvre tous les chemins. Le mot de passe reste
+        // valide, mais aucun jeton n'est émis tant que l'utilisateur n'a pas posé
+        // un nouveau mot de passe via « mot de passe oublié » (qui efface le
+        // drapeau). C'est la réponse à une fuite de base, et à la réinitialisation
+        // par un administrateur.
+        if (Boolean.TRUE.equals(user.getMustChangePassword())) {
+            authMetrics.recordTentativeBloquee("mot_de_passe_a_changer");
+            return Mono.error(new AuthException(ErrorCode.MOT_DE_PASSE_A_CHANGER));
+        }
         user.setFailedLoginAttempts(0);
         user.setLastLogin(LocalDateTime.now());
         return userRepository.save(user)
@@ -663,6 +674,9 @@ public class AuthServiceImpl implements IAuthService {
                         })
                         .flatMap(empreinte -> {
                             user.setPasswordHash(empreinte);
+                            // Un nouveau mot de passe est posé : le changement
+                            // obligatoire éventuel est satisfait.
+                            user.setMustChangePassword(false);
                             // Le compteur d'echecs est remis a zero : la preuve
                             // de l'ancien mot de passe vient d'etre apportee.
                             user.setFailedLoginAttempts(0);
@@ -716,6 +730,11 @@ public class AuthServiceImpl implements IAuthService {
                 .flatMap(user -> motDePasseService.chiffrer(request.getNewPassword())
                         .flatMap(empreinte -> {
                             user.setPasswordHash(empreinte);
+                            // L'utilisateur vient de poser un nouveau mot de passe :
+                            // le changement obligatoire est satisfait. C'est LE
+                            // chemin de déblocage (sans session) d'un compte marqué
+                            // « doit changer » (fuite, réinitialisation admin).
+                            user.setMustChangePassword(false);
                             user.setFailedLoginAttempts(0);
                             user.setIsLocked(false);
                             user.setLockedUntil(null);

@@ -36,6 +36,15 @@ public class User extends BaseEntity {
     
     @Column("password_hash")
     private String passwordHash;
+
+    /**
+     * Changement de mot de passe obligatoire avant la prochaine connexion
+     * (réponse à une fuite, réinitialisation par un administrateur…). Quand il
+     * est vrai, {@code finaliserConnexion} refuse la connexion ; il est effacé
+     * dès qu'un nouveau mot de passe est posé par l'utilisateur.
+     */
+    @Column("must_change_password")
+    private Boolean mustChangePassword;
     
     @Column("is_phone_verified")
     @Builder.Default
