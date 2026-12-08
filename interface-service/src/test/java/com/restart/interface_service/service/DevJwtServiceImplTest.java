@@ -76,7 +76,9 @@ class DevJwtServiceImplTest {
                 anyString(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(Mono.just(false));
 
-        jwtService = new DevJwtServiceImpl(keyRotationService, tokenBlacklistService);
+        jwtService = new DevJwtServiceImpl(keyRotationService, tokenBlacklistService,
+                new com.restart.interface_service.service.securite.CachePolitiqueSession(
+                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
         ReflectionTestUtils.setField(jwtService, "jwtExpirationMs", 3_600_000L);
         ReflectionTestUtils.setField(jwtService, "refreshExpirationMs", 604_800_000L);
         ReflectionTestUtils.setField(jwtService, "jwtIssuer", ISSUER);

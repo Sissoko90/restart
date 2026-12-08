@@ -72,6 +72,13 @@ public class DevJwtServiceImpl implements IDevJwtService {
     private final IDevTokenBlacklistService tokenBlacklistService;
 
     /**
+     * Durées de session de la politique publiée. Pilote le TTL du jeton d'accès
+     * selon le rôle (client vs administration). Repli sur {@code jwt.dev.expiration}
+     * quand la politique est absente/illisible.
+     */
+    private final com.restart.interface_service.service.securite.CachePolitiqueSession cachePolitiqueSession;
+
+    /**
      * Résout la clé publique de vérification à partir du `kid` porté par l'EN-TÊTE JWS.
      * Indispensable pendant une rotation : plusieurs clés sont valides simultanément
      * (clé courante + anciennes en période de grâce).
@@ -177,9 +184,26 @@ public class DevJwtServiceImpl implements IDevJwtService {
     }
 
     public DevJwtServiceImpl(IDevKeyRotationService keyRotationService,
-                             IDevTokenBlacklistService tokenBlacklistService) {
+                             IDevTokenBlacklistService tokenBlacklistService,
+                             com.restart.interface_service.service.securite.CachePolitiqueSession cachePolitiqueSession) {
         this.keyRotationService = keyRotationService;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.cachePolitiqueSession = cachePolitiqueSession;
+    }
+
+    /**
+     * TTL du jeton d'ACCÈS, en millisecondes, dicté par la politique selon le
+     * rôle : session d'administration si un rôle d'administration est présent,
+     * sinon session client. Repli sur {@code jwt.dev.expiration} quand la
+     * politique ne définit rien (illisible ou absente) — jamais 0.
+     */
+    private long dureeAccesMs(java.util.List<String> roles) {
+        boolean administration = roles != null && roles.stream()
+                .anyMatch(r -> r != null && r.toUpperCase().contains("ADMIN"));
+        int minutes = administration
+                ? cachePolitiqueSession.dureeSessionAdminMinutes()
+                : cachePolitiqueSession.dureeSessionUtilisateurMinutes();
+        return minutes > 0 ? minutes * 60_000L : jwtExpirationMs;
     }
 
     @Override
@@ -371,7 +395,10 @@ public class DevJwtServiceImpl implements IDevJwtService {
 
     @Override
     public long getExpirationMs() {
-        return jwtExpirationMs;
+        // Durée de session CLIENT de la politique (cas courant), repli config.
+        // Le TTL réel du jeton reste calculé par rôle à l'émission ; cette valeur
+        // sert à renseigner `expiresIn` dans les réponses de connexion.
+        return dureeAccesMs(null);
     }
 
     @Override
@@ -397,7 +424,8 @@ public class DevJwtServiceImpl implements IDevJwtService {
 
         String tokenId = UUID.randomUUID().toString();
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
+        // TTL piloté par la politique (durée de session), selon le rôle.
+        Date expiryDate = new Date(now.getTime() + dureeAccesMs(roles));
 
         Map<String, Object> claims = new HashMap<>();
 
@@ -452,7 +480,8 @@ public class DevJwtServiceImpl implements IDevJwtService {
 
         String tokenId = UUID.randomUUID().toString();
         Date now = new Date();
-        Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
+        // Jeton d'administration : TTL de session d'administration de la politique.
+        Date expiryDate = new Date(now.getTime() + dureeAccesMs(java.util.List.of("ADMIN")));
 
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
@@ -500,6 +529,6 @@ public class DevJwtServiceImpl implements IDevJwtService {
 
     @Override
     public long getAccessTokenExpiration() {
-        return jwtExpirationMs / 1000; // Retourne en secondes
+        return dureeAccesMs(null) / 1000; // secondes ; durée de session client (politique), repli config
     }
 }

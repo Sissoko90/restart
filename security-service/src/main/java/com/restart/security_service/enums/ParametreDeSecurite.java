@@ -83,7 +83,12 @@ public enum ParametreDeSecurite {
 
     /** Duree de validite d'une session client. */
     DUREE_SESSION_UTILISATEUR("security.duree-session-utilisateur-minutes",
-            TypeDeParametre.DUREE_MINUTES, "1440", Portee.UTILISATEUR, 5, 43_200),
+            // Defaut aligne sur le durcissement du jeton d'acces (15 min) : la
+            // duree de session pilote desormais le TTL du jeton d'acces cote
+            // interface-service. Un defaut long (ex. 24 h) y ferait regresser une
+            // decision de securite deja prise. L'administration peut l'allonger
+            // depuis la console si elle l'assume.
+            TypeDeParametre.DUREE_MINUTES, "15", Portee.UTILISATEUR, 5, 43_200),
 
     /**
      * Duree de validite d'une session d'administration.
@@ -93,7 +98,10 @@ public enum ParametreDeSecurite {
      * acces a la surface la plus sensible de la plateforme.
      */
     DUREE_SESSION_ADMIN("security.duree-session-admin-minutes",
-            TypeDeParametre.DUREE_MINUTES, "60", Portee.ADMINISTRATION, 5, 720),
+            // Meme defaut sur que la session client (15 min). L'administration
+            // etant la surface la plus sensible, son defaut ne doit pas etre plus
+            // long que celui du client.
+            TypeDeParametre.DUREE_MINUTES, "15", Portee.ADMINISTRATION, 5, 720),
 
     // ==================================================================
     // Verrouillage et force brute
