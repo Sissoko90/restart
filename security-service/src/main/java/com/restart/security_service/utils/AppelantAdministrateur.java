@@ -21,6 +21,14 @@ import reactor.core.publisher.Mono;
  * <p>Il vient donc du jeton, pose par {@code JwtAuthenticationWebFilter}. Meme
  * forme que {@code AppelantAuthentifie} dans auth-service, et pour la meme
  * raison : une seule source pour une seule identite.
+ *
+ * <h2>Un libelle que l'on reconnait, pas un UUID</h2>
+ *
+ * Le journal doit nommer une PERSONNE. Le sujet du jeton est un UUID opaque que
+ * personne ne reconnait dans « bloque par … ». {@code JwtAuthenticationWebFilter}
+ * depose donc, en {@code details} de l'authentification, un libelle lisible tire
+ * des claims (email, a defaut nom ou username). On le prefere ici au sujet ; a
+ * son absence, on retombe sur le nom (le sujet) — jamais une erreur.
  */
 public final class AppelantAdministrateur {
 
@@ -35,9 +43,22 @@ public final class AppelantAdministrateur {
     public static Mono<String> identifiant() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
-                .map(Authentication::getName)
+                .map(AppelantAdministrateur::libelleLisible)
                 .filter(nom -> nom != null && !nom.isBlank())
                 .switchIfEmpty(Mono.error(new SecurityPolicyException(
                         SecurityConstants.APPELANT_NON_IDENTIFIE)));
+    }
+
+    /**
+     * Le libelle lisible pose par le filtre ({@code details}), sinon le nom du
+     * principal (le sujet du jeton). Le filtre est la seule source : l'auteur ne
+     * vient jamais du corps de la requete.
+     */
+    private static String libelleLisible(Authentication authentication) {
+        Object details = authentication.getDetails();
+        if (details instanceof String libelle && !libelle.isBlank()) {
+            return libelle;
+        }
+        return authentication.getName();
     }
 }

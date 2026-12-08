@@ -111,6 +111,10 @@ public class JwtAuthenticationWebFilter implements WebFilter {
                             claims.getSubject(),
                             null,
                             List.of(new SimpleGrantedAuthority(normalizeRole(role))));
+                    // Un libellé reconnaissable pour le journal d'audit (« bloqué
+                    // par … »), déposé en details. Le principal reste le sujet
+                    // (UUID), stable ; AppelantAdministrateur préfère ce libellé.
+                    authentication.setDetails(libelleLisible(claims));
 
                     log.debug("JWT valide pour {} (rôle {})", claims.getSubject(), role);
 
@@ -160,5 +164,20 @@ public class JwtAuthenticationWebFilter implements WebFilter {
 
     private String normalizeRole(String role) {
         return role.startsWith("ROLE_") ? role : "ROLE_" + role;
+    }
+
+    /**
+     * Libellé lisible de l'acteur pour le journal d'audit : le premier claim
+     * humain présent (email, puis nom, puis username), à défaut le sujet. Le
+     * journal doit nommer une personne, pas afficher un UUID opaque.
+     */
+    private String libelleLisible(Claims claims) {
+        for (String cle : List.of("email", "name", "preferred_username", "username")) {
+            Object valeur = claims.get(cle);
+            if (valeur instanceof String texte && !texte.isBlank()) {
+                return texte;
+            }
+        }
+        return claims.getSubject();
     }
 }
