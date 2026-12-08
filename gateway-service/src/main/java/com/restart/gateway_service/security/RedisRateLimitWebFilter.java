@@ -216,25 +216,15 @@ public class RedisRateLimitWebFilter implements WebFilter {
     }
 
     /**
-     * Vrai pour une adresse qu'on ne plafonne jamais : loopback, « n'importe
-     * laquelle », privée ou lien-local. Pré-contrôle des caractères avant
-     * {@code getByName} → aucune résolution DNS ({@code ClientIpResolver} rend
-     * une IP numérique). Une valeur inattendue est traitée comme NON interne,
-     * donc soumise au plafond.
+     * Vrai quand le PAIR de la socket est une adresse loopback.
+     *
+     * <p>C'est l'adresse réelle de la connexion TCP, pas un en-tête : rien que
+     * l'appelant envoie ne peut la falsifier. Loopback uniquement — jamais le
+     * privé (RFC 1918) ni le lien-local, où se trouvent les proxys/ingress.
      */
-    private static boolean estAdresseInterne(String ip) {
-        if (ip == null || !ip.matches("[0-9a-fA-F:.]+")) {
-            return false;
-        }
-        try {
-            java.net.InetAddress adresse = java.net.InetAddress.getByName(ip);
-            return adresse.isLoopbackAddress()
-                    || adresse.isAnyLocalAddress()
-                    || adresse.isSiteLocalAddress()
-                    || adresse.isLinkLocalAddress();
-        } catch (java.net.UnknownHostException illisible) {
-            return false;
-        }
+    private static boolean estPairLoopback(ServerWebExchange exchange) {
+        java.net.InetSocketAddress pair = exchange.getRequest().getRemoteAddress();
+        return pair != null && pair.getAddress() != null && pair.getAddress().isLoopbackAddress();
     }
 
     /** Un jeton d'accès est présent : l'appel se réclame d'une session ouverte. */
@@ -257,16 +247,20 @@ public class RedisRateLimitWebFilter implements WebFilter {
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String clientIp = clientIpResolver.resolve(exchange);
 
-        // Le trafic INTERNE n'est jamais plafonné.
+        // Le trafic dont le PAIR TCP est loopback n'est pas plafonné.
         //
-        // Loopback (`::1`, `127.0.0.1`), privé ou lien-local : c'est la machine
-        // de développement, un conteneur voisin ou l'hôte. Le tableau de bord
-        // d'administration tire une rafale d'appels au chargement (plusieurs
-        // stats + les files, chacun précédé d'un préambule CORS en OPTIONS) :
-        // depuis `localhost`, cette rafale légitime dépassait le plafond et
-        // renvoyait 429 sur TOUT, préflight compris — la console se bloquait
-        // elle-même. Même garde que la liste noire : on ne se limite pas soi.
-        if (estAdresseInterne(clientIp)) {
+        // C'est la machine locale : en développement, le navigateur et la
+        // passerelle sont sur le même hôte (`::1`). Le tableau de bord admin y
+        // tire une rafale d'appels au chargement (plusieurs /stats + les files,
+        // chacun précédé d'un préambule CORS en OPTIONS) qui dépassait le
+        // plafond → 429 sur TOUT, préflight compris.
+        //
+        // On lit l'adresse de la SOCKET (`getRemoteAddress`), jamais un en-tête :
+        // un `X-Forwarded-For: 127.0.0.1` forgé ne peut donc PAS contourner le
+        // plafond. Et LOOPBACK seulement — jamais tout le privé (RFC 1918), où
+        // vivent reverse-proxys et ingress. En production, le pair n'est jamais
+        // loopback (les clients arrivent par le réseau), donc aucune exemption.
+        if (estPairLoopback(exchange)) {
             return chain.filter(exchange);
         }
 

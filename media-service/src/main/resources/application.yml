@@ -88,7 +88,12 @@ spring:
 server:
   port: 8087
   compression:
-    enabled: true
+    # Défaut FALSE, et lié à l'env : media est DERRIÈRE la passerelle. Compressée
+    # ici (ancien `enabled: true` codé en dur), la réponse JSON traversait la
+    # passerelle et arrivait indécodable au navigateur (« impossible de décoder
+    # les données brutes » sur /admin/documents/pending et /stats). La
+    # compression côté client, si besoin, se fait à la passerelle — pas ici.
+    enabled: ${NETTY_COMPRESSION:false}
     mime-types: application/json,application/xml,text/plain,text/html
 
 management:

@@ -108,16 +108,15 @@ public class SecurityViolationRecorder {
             return Mono.empty();
         }
 
-        // Une adresse INTERNE n'est jamais mise en liste noire.
+        // Une adresse LOOPBACK n'est jamais mise en liste noire.
         //
-        // Loopback (`::1`, `127.0.0.1`), privee (RFC 1918 / ULA) ou lien-local :
-        // c'est la machine de developpement, un conteneur voisin ou l'hote
-        // lui-meme. La bannir couperait toute la plateforme pour se proteger de
-        // soi — exactement le symptome observe : le navigateur, qui atteint
-        // `localhost` par `::1`, se faisait bannir au bout de quelques 401 de
-        // chargement, puis recevait 403 sur CHAQUE requete, preflight CORS
-        // compris. On ne compte meme pas la violation : son seul effet possible
-        // etait ce bannissement.
+        // C'est la machine locale (dev : navigateur et passerelle sur le meme
+        // hote, `::1`). La bannir couperait toute la plateforme pour se proteger
+        // de soi — symptome observe : apres quelques 401 de chargement, `::1`
+        // etait banni puis recevait 403 sur CHAQUE requete, preflight CORS
+        // compris. On ne compte meme pas la violation.
+        //
+        // Loopback SEULEMENT, pas tout le prive : voir estAdresseInterne.
         if (estAdresseInterne(clientIp)) {
             log.debug("Violation ignoree pour une adresse interne : {} ({})", clientIp, motif);
             return Mono.empty();
@@ -198,11 +197,12 @@ public class SecurityViolationRecorder {
             return false;
         }
         try {
-            java.net.InetAddress adresse = java.net.InetAddress.getByName(ip);
-            return adresse.isLoopbackAddress()
-                    || adresse.isAnyLocalAddress()
-                    || adresse.isSiteLocalAddress()
-                    || adresse.isLinkLocalAddress();
+            // LOOPBACK uniquement — jamais tout le privé (RFC 1918) ni le
+            // lien-local : une IP privée peut provenir d'un X-Forwarded-For
+            // forgé passé par un proxy de confiance, et l'exempter en masse
+            // ouvrirait une évasion de bannissement. Loopback désigne la seule
+            // machine locale.
+            return java.net.InetAddress.getByName(ip).isLoopbackAddress();
         } catch (java.net.UnknownHostException illisible) {
             return false;
         }
