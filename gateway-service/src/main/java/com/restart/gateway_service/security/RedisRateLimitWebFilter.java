@@ -215,6 +215,28 @@ public class RedisRateLimitWebFilter implements WebFilter {
         return parametres != null ? parametres.fenetre() : WINDOW;
     }
 
+    /**
+     * Vrai pour une adresse qu'on ne plafonne jamais : loopback, « n'importe
+     * laquelle », privée ou lien-local. Pré-contrôle des caractères avant
+     * {@code getByName} → aucune résolution DNS ({@code ClientIpResolver} rend
+     * une IP numérique). Une valeur inattendue est traitée comme NON interne,
+     * donc soumise au plafond.
+     */
+    private static boolean estAdresseInterne(String ip) {
+        if (ip == null || !ip.matches("[0-9a-fA-F:.]+")) {
+            return false;
+        }
+        try {
+            java.net.InetAddress adresse = java.net.InetAddress.getByName(ip);
+            return adresse.isLoopbackAddress()
+                    || adresse.isAnyLocalAddress()
+                    || adresse.isSiteLocalAddress()
+                    || adresse.isLinkLocalAddress();
+        } catch (java.net.UnknownHostException illisible) {
+            return false;
+        }
+    }
+
     /** Un jeton d'accès est présent : l'appel se réclame d'une session ouverte. */
     private static boolean porteJeton(ServerWebExchange exchange) {
         String entete = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -234,6 +256,20 @@ public class RedisRateLimitWebFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String clientIp = clientIpResolver.resolve(exchange);
+
+        // Le trafic INTERNE n'est jamais plafonné.
+        //
+        // Loopback (`::1`, `127.0.0.1`), privé ou lien-local : c'est la machine
+        // de développement, un conteneur voisin ou l'hôte. Le tableau de bord
+        // d'administration tire une rafale d'appels au chargement (plusieurs
+        // stats + les files, chacun précédé d'un préambule CORS en OPTIONS) :
+        // depuis `localhost`, cette rafale légitime dépassait le plafond et
+        // renvoyait 429 sur TOUT, préflight compris — la console se bloquait
+        // elle-même. Même garde que la liste noire : on ne se limite pas soi.
+        if (estAdresseInterne(clientIp)) {
+            return chain.filter(exchange);
+        }
+
         String path = exchange.getRequest().getPath().value();
         int limit = determineLimit(exchange, path);
 
