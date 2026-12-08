@@ -1,13 +1,13 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.response.LotDeCodesResponse;
-import com.abdatytch.auth_service.entities.CodeDeSecours;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.CodeDeSecoursRepository;
-import com.abdatytch.auth_service.service.impl.CodeDeSecoursServiceImpl;
-import com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.response.LotDeCodesResponse;
+import com.restart.auth_service.entities.CodeDeSecours;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.CodeDeSecoursRepository;
+import com.restart.auth_service.service.impl.CodeDeSecoursServiceImpl;
+import com.restart.auth_service.service.impl.MotDePasseServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

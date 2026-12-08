@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.exception;
+package com.restart.auth_service.exception;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.commons.erreur.ReponseErreur;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.commons.erreur.ReponseErreur;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;

@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.dto.request;
+package com.restart.setting_service.dto.request;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;

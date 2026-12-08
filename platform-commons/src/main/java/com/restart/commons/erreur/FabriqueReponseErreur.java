@@ -1,4 +1,4 @@
-package com.abdatytch.commons.erreur;
+package com.restart.commons.erreur;
 
 import java.util.Map;
 

@@ -1,8 +1,8 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
-import com.abdatytch.user_service.constants.FileStorageConstants;
-import com.abdatytch.user_service.exception.FileStorageException;
-import com.abdatytch.user_service.service.impl.LocalFileStorageService;
+import com.restart.user_service.constants.FileStorageConstants;
+import com.restart.user_service.exception.FileStorageException;
+import com.restart.user_service.service.impl.LocalFileStorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

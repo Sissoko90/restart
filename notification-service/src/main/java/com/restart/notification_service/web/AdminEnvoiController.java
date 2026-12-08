@@ -1,13 +1,13 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.dto.request.EnvoiAdministrateurRequest;
-import com.abdatytch.notification_service.dto.request.EnvoiGroupeRequest;
-import com.abdatytch.notification_service.dto.response.EnvoiAdministrateurResponse;
-import com.abdatytch.notification_service.dto.response.EnvoiGroupeResponse;
-import com.abdatytch.notification_service.service.IServiceDeNotification;
-import com.abdatytch.notification_service.service.impl.MoteurDeModeles;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.dto.request.EnvoiAdministrateurRequest;
+import com.restart.notification_service.dto.request.EnvoiGroupeRequest;
+import com.restart.notification_service.dto.response.EnvoiAdministrateurResponse;
+import com.restart.notification_service.dto.response.EnvoiGroupeResponse;
+import com.restart.notification_service.service.IServiceDeNotification;
+import com.restart.notification_service.service.impl.MoteurDeModeles;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import com.abdatytch.notification_service.exception.RefusExplique;
+import com.restart.notification_service.exception.RefusExplique;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

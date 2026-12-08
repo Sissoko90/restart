@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.security;
+package com.restart.media_service.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Couverture des chemins d'administration")
 class CouvertureDesCheminsAdminTest {
 
-    private static final String PAQUET = "com.abdatytch.media_service.web";
+    private static final String PAQUET = "com.restart.media_service.web";
 
     /** Les chemins de base de tous les contrôleurs du module. */
     private static List<Controleur> controleurs() {

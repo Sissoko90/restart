@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.utils;
+package com.restart.security_service.utils;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.exception.SecurityPolicyException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;

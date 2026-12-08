@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -113,7 +113,7 @@ class DisjoncteurSortantConfigTest {
         CircuitBreakerRegistry registre = CircuitBreakerRegistry.ofDefaults();
         DisjoncteurSortantConfig.pour(registre, 50f, 10, 5, 30L);
 
-        assertThat(registre.getConfiguration(com.abdatytch.commons.resilience.DisjoncteurSortant.CONFIGURATION))
+        assertThat(registre.getConfiguration(com.restart.commons.resilience.DisjoncteurSortant.CONFIGURATION))
                 .withFailMessage("la configuration n'est pas dans le registre : les "
                         + "instances creees avec elle echapperaient aux metriques")
                 .isPresent();

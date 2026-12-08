@@ -1,4 +1,4 @@
-package com.abdatytch.commons.erreur;
+package com.restart.commons.erreur;
 
 /**
  * Exception métier portant un {@link CodeErreur}.

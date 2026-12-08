@@ -1,12 +1,12 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.exception.GlobalExceptionHandler;
-import com.abdatytch.notification_service.repositories.SurchargeDeModeleRepository;
-import com.abdatytch.notification_service.service.IServiceDeNotification;
-import com.abdatytch.notification_service.service.impl.MoteurDeModeles;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.exception.GlobalExceptionHandler;
+import com.restart.notification_service.repositories.SurchargeDeModeleRepository;
+import com.restart.notification_service.service.IServiceDeNotification;
+import com.restart.notification_service.service.impl.MoteurDeModeles;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

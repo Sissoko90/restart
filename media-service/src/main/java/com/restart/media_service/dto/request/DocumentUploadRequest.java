@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.dto.request;
+package com.restart.media_service.dto.request;
 
-import com.abdatytch.media_service.enums.UserRole;
+import com.restart.media_service.enums.UserRole;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.scheduler;
+package com.restart.user_service.scheduler;
 
-import com.abdatytch.user_service.repository.AuditLogRepository;
+import com.restart.user_service.repository.AuditLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

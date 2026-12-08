@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.security;
+package com.restart.auth_service.security;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.commons.security.JwtClaimsReader;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.commons.security.JwtClaimsReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;

@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service.securite;
+package com.restart.auth_service.service.securite;
 
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.commons.notification.SujetsNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.SujetsNotification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;

@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.dto.request;
+package com.restart.notification_service.dto.request;
 
-import com.abdatytch.notification_service.constants.PlateformeDAppareil;
+import com.restart.notification_service.constants.PlateformeDAppareil;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

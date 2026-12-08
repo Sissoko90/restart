@@ -1,10 +1,10 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.entities.SurchargeDeParametre;
-import com.abdatytch.security_service.enums.ParametreDeSecurite;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.SurchargeDeParametreRepository;
-import com.abdatytch.security_service.service.impl.PolitiqueDeSecuriteServiceImpl;
+import com.restart.security_service.entities.SurchargeDeParametre;
+import com.restart.security_service.enums.ParametreDeSecurite;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.SurchargeDeParametreRepository;
+import com.restart.security_service.service.impl.PolitiqueDeSecuriteServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

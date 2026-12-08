@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 import io.jsonwebtoken.JwsHeader;
 import io.jsonwebtoken.Locator;

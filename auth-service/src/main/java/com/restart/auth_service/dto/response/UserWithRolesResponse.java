@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto.response;
+package com.restart.auth_service.dto.response;
 
-import com.abdatytch.auth_service.enums.UserRole;
+import com.restart.auth_service.enums.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

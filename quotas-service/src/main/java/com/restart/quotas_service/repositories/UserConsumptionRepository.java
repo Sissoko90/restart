@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.repositories;
+package com.restart.quotas_service.repositories;
 
-import com.abdatytch.quotas_service.entities.UserConsumption;
+import com.restart.quotas_service.entities.UserConsumption;
 import org.springframework.data.cassandra.repository.ReactiveCassandraRepository;
 import org.springframework.stereotype.Repository;
 

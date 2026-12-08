@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.repository;
+package com.restart.media_service.repository;
 
-import com.abdatytch.media_service.entity.DocumentRoleRequirement;
-import com.abdatytch.media_service.enums.UserRole;
+import com.restart.media_service.entity.DocumentRoleRequirement;
+import com.restart.media_service.enums.UserRole;
 import org.springframework.data.mongodb.repository.ReactiveMongoRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;

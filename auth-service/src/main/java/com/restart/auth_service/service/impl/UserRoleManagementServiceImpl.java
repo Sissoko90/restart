@@ -1,27 +1,27 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.request.ReinitialiserMotDePasseRequest;
-import com.abdatytch.auth_service.dto.response.ReinitialisationMotDePasseResponse;
-import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
-import com.abdatytch.auth_service.dto.request.UserCreationDTO;
-import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.entities.UserRoleAssignment;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.exception.ResourceAlreadyExistsException;
-import com.abdatytch.auth_service.exception.ResourceNotFoundException;
-import com.abdatytch.auth_service.mappers.UserRoleMapper;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
-import com.abdatytch.auth_service.service.IUserRoleManagementService;
-import com.abdatytch.auth_service.service.securite.JetonDefinitionMotDePasseRedis;
-import com.abdatytch.auth_service.service.IEventPublisher;
-import com.abdatytch.auth_service.event.UserCreatedEvent;
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.request.ReinitialiserMotDePasseRequest;
+import com.restart.auth_service.dto.response.ReinitialisationMotDePasseResponse;
+import com.restart.auth_service.dto.request.CreateUserWithRolesRequest;
+import com.restart.auth_service.dto.request.UserCreationDTO;
+import com.restart.auth_service.dto.response.UserWithRolesResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.entities.UserRoleAssignment;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.exception.ResourceAlreadyExistsException;
+import com.restart.auth_service.exception.ResourceNotFoundException;
+import com.restart.auth_service.mappers.UserRoleMapper;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.service.IUserRoleManagementService;
+import com.restart.auth_service.service.securite.JetonDefinitionMotDePasseRedis;
+import com.restart.auth_service.service.IEventPublisher;
+import com.restart.auth_service.event.UserCreatedEvent;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.IMessagerieSortante;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,7 +55,7 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
 
     private final UserRepository userRepository;
     private final UserRoleAssignmentRepository roleAssignmentRepository;
-    private final com.abdatytch.auth_service.service.IMotDePasseService motDePasseService;
+    private final com.restart.auth_service.service.IMotDePasseService motDePasseService;
     private final UserRoleMapper userRoleMapper;
 
     /**
@@ -483,7 +483,7 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
     }
 
     /** Applique le nouveau mot de passe et déverrouille le compte (comme un reset). */
-    private Mono<Void> appliquer(com.abdatytch.auth_service.entities.User user, String motDePasseEnClair) {
+    private Mono<Void> appliquer(com.restart.auth_service.entities.User user, String motDePasseEnClair) {
         return motDePasseService.chiffrer(motDePasseEnClair).flatMap(empreinte -> {
             user.setPasswordHash(empreinte);
             user.setFailedLoginAttempts(0);
@@ -498,7 +498,7 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
      * contact du canal est absent ou si la remise échoue — sans lever, pour que
      * l'appelant décide alors de NE PAS changer le mot de passe.
      */
-    private Mono<Boolean> livrer(com.abdatytch.auth_service.entities.User user, String canal,
+    private Mono<Boolean> livrer(com.restart.auth_service.entities.User user, String canal,
                                  String motDePasseEnClair) {
         boolean sms = AppConstants.CANAL_SMS.equals(canal);
         String destinataire = sms ? user.getPhoneNumber() : user.getEmail();

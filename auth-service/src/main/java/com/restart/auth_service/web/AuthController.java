@@ -1,24 +1,24 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.WebConstants;
-import com.abdatytch.auth_service.dto.ContexteDeSecurite;
-import com.abdatytch.commons.security.SecretMasking;
-import com.abdatytch.auth_service.dto.request.*;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.dto.response.OAuth2AuthResponse;
-import com.abdatytch.auth_service.dto.request.OAuth2DeuxFacteursRequest;
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
-import com.abdatytch.auth_service.service.IAuthService;
-import com.abdatytch.auth_service.dto.response.MessageResponse;
-import com.abdatytch.auth_service.service.IOAuth2Service;
-import com.abdatytch.auth_service.service.IVerificationCodeService;
-import com.abdatytch.auth_service.enums.VerificationCodeType;
-import com.abdatytch.auth_service.util.AppelantAuthentifie;
-import com.abdatytch.auth_service.util.PhoneNumbers;
-import com.abdatytch.auth_service.util.ReactiveRequestUtil;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.WebConstants;
+import com.restart.auth_service.dto.ContexteDeSecurite;
+import com.restart.commons.security.SecretMasking;
+import com.restart.auth_service.dto.request.*;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.dto.response.OAuth2AuthResponse;
+import com.restart.auth_service.dto.request.OAuth2DeuxFacteursRequest;
+import com.restart.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.service.IAuthService;
+import com.restart.auth_service.dto.response.MessageResponse;
+import com.restart.auth_service.service.IOAuth2Service;
+import com.restart.auth_service.service.IVerificationCodeService;
+import com.restart.auth_service.enums.VerificationCodeType;
+import com.restart.auth_service.util.AppelantAuthentifie;
+import com.restart.auth_service.util.PhoneNumbers;
+import com.restart.auth_service.util.ReactiveRequestUtil;
 import jakarta.validation.Valid;
-import com.abdatytch.auth_service.service.oauth2.ProfilInitialApple;
+import com.restart.auth_service.service.oauth2.ProfilInitialApple;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -586,7 +586,7 @@ public class AuthController {
      * complet, {@code 206} s'il reste des champs a fournir. Le frontal n'a donc
      * pas a connaitre deux conventions selon le chemin par lequel il est arrive.
      *
-     * @see com.abdatytch.auth_service.service.oauth2.CodeDeRemiseOAuth2Redis
+     * @see com.restart.auth_service.service.oauth2.CodeDeRemiseOAuth2Redis
      */
     @PostMapping(AppConstants.OAUTH2_EXCHANGE_ENDPOINT)
     public Mono<ResponseEntity<OAuth2AuthResponse>> echangerLeCodeDeRemise(

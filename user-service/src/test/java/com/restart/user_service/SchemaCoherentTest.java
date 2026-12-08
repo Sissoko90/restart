@@ -1,4 +1,4 @@
-package com.abdatytch.user_service;
+package com.restart.user_service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Ce garde-fou verifie desormais que V1__init_user_schema.sql couvre
  * exactement ce que les entites declarent, colonnes heritees de
- * {@link com.abdatytch.user_service.entities.BaseEntity} comprises : Spring Data
+ * {@link com.restart.user_service.entities.BaseEntity} comprises : Spring Data
  * R2DBC les inclut dans l'{@code INSERT}, et c'est la variante du defaut qui a
  * coute deux migrations a auth-service.
  *
@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SchemaCoherentTest {
 
     private static final Path PAQUET_ENTITES =
-            Path.of("src/main/java/com/abdatytch/user_service/entities");
+            Path.of("src/main/java/com/restart/user_service/entities");
 
     private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
 

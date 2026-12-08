@@ -28,11 +28,11 @@ INTRO = RACINE / "docs" / "API-FRONTEND-INTRO.md"
 
 # Préfixe public -> (service, réécriture appliquée par la passerelle).
 # Lu depuis CheminCible pour que l'écart soit impossible.
-CHEMIN_CIBLE = (RACINE / "gateway-service/src/main/java/com/abdatytch/"
+CHEMIN_CIBLE = (RACINE / "gateway-service/src/main/java/com/restart/"
                 "gateway_service/routing/CheminCible.java")
 
 SECURITY_CONFIGS = {
-    "auth-service": RACINE / "auth-service/src/main/java/com/abdatytch/"
+    "auth-service": RACINE / "auth-service/src/main/java/com/restart/"
                              "auth_service/config/SecurityConfig.java",
 }
 
@@ -41,7 +41,7 @@ SECURITY_CONFIGS = {
 # C'est elle que le frontend atteint : un endpoint que le service déclare
 # `permitAll` reste inaccessible si la passerelle exige un jeton. L'inverse est
 # vrai aussi, d'où la lecture des deux.
-SECURITY_GATEWAY = (RACINE / "gateway-service/src/main/java/com/abdatytch/"
+SECURITY_GATEWAY = (RACINE / "gateway-service/src/main/java/com/restart/"
                              "gateway_service/security/SecurityConfig.java")
 
 ORDRE_DES_SERVICES = [
@@ -61,7 +61,7 @@ ORDRE_DES_SERVICES = [
 # `gateway-service/pom.xml` ne declare PAS `spring-cloud-starter-gateway` : il
 # n'existe aucun `RoutePredicateHandlerMapping`, donc les routes YAML n'ont
 # jamais rien route. Elles ont ete retirees du fichier de configuration.
-ROUTES_GATEWAY = (RACINE / "gateway-service/src/main/java/com/abdatytch/"
+ROUTES_GATEWAY = (RACINE / "gateway-service/src/main/java/com/restart/"
                   "gateway_service/config/GatewayRoutesConfig.java")
 
 

@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.enums;
+package com.restart.auth_service.enums;
 
 import java.util.Set;
 

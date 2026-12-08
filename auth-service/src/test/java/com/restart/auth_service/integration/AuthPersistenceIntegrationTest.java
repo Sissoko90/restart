@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.integration;
+package com.restart.auth_service.integration;
 
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.entities.UserRoleAssignment;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.entities.UserRoleAssignment;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // la tranche @DataR2dbcTest ne les charge pas d'elle-même, or c'est précisément
 // ce comportement que ces tests vérifient.
 @Import({AuthPersistenceIntegrationTest.CacheStub.class,
-         com.abdatytch.auth_service.config.R2dbcAuditingConfig.class})
+         com.restart.auth_service.config.R2dbcAuditingConfig.class})
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("Persistance auth-service — schéma, mapping et SQL natif réels")
 class AuthPersistenceIntegrationTest {

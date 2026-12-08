@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.enums;
+package com.restart.security_service.enums;
 
 /**
  * Pourquoi une adresse est bloquee.

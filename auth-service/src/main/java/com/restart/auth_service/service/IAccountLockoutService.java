@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
 import reactor.core.publisher.Mono;
 
@@ -28,7 +28,7 @@ public interface IAccountLockoutService {
      *
      * @return {@code true} si le compte vient d'être verrouillé
      */
-    Mono<Boolean> enregistrerEchec(com.abdatytch.auth_service.entities.User user);
+    Mono<Boolean> enregistrerEchec(com.restart.auth_service.entities.User user);
 
     /**
      * Laisse passer, ou refuse si le verrou court encore.
@@ -41,8 +41,8 @@ public interface IAccountLockoutService {
      * connexion administrateur était la seconde moitié du défaut : cette
      * surface n'avait ni compteur d'échecs, ni vérification de verrou.
      */
-    Mono<com.abdatytch.auth_service.entities.User> assurerNonVerrouille(
-            com.abdatytch.auth_service.entities.User user);
+    Mono<com.restart.auth_service.entities.User> assurerNonVerrouille(
+            com.restart.auth_service.entities.User user);
     
     /**
      * Vérifie si un compte est verrouillé
@@ -107,6 +107,6 @@ public interface IAccountLockoutService {
      * et non une erreur : l'endpoint ne doit pas reveler l'inexistence d'un
      * compte.
      */
-    Mono<com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse> etatDuCompte(
+    Mono<com.restart.auth_service.dto.response.EtatVerrouillageResponse> etatDuCompte(
             String identifier);
 }

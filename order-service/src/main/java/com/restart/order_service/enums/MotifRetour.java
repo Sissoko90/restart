@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.enums;
+package com.restart.order_service.enums;
 
 /**
  * Les motifs qu'un acheteur peut invoquer.

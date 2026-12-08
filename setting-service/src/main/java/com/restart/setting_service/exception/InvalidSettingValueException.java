@@ -1,7 +1,7 @@
-package com.abdatytch.setting_service.exception;
+package com.restart.setting_service.exception;
 
-import com.abdatytch.setting_service.constant.SettingsConstants;
-import com.abdatytch.setting_service.enums.SettingType;
+import com.restart.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.enums.SettingType;
 
 /**
  * Levée quand la valeur fournie est incompatible avec le type du paramètre.

@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;

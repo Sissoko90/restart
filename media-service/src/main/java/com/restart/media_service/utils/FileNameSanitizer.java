@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.utils;
+package com.restart.media_service.utils;
 
 import lombok.extern.slf4j.Slf4j;
 

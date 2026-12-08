@@ -1,10 +1,10 @@
-package com.abdatytch.market_service.web;
+package com.restart.market_service.web;
 
-import com.abdatytch.market_service.dto.request.ReservationStockRequest;
-import com.abdatytch.market_service.dto.request.RestitutionStockRequest;
-import com.abdatytch.market_service.dto.response.LigneDecriteResponse;
-import com.abdatytch.market_service.dto.response.LigneReserveeResponse;
-import com.abdatytch.market_service.service.IStockInterne;
+import com.restart.market_service.dto.request.ReservationStockRequest;
+import com.restart.market_service.dto.request.RestitutionStockRequest;
+import com.restart.market_service.dto.response.LigneDecriteResponse;
+import com.restart.market_service.dto.response.LigneReserveeResponse;
+import com.restart.market_service.service.IStockInterne;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

@@ -1,8 +1,8 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.dto.request.CreateProjectRequest;
-import com.abdatytch.interface_service.dto.response.ProjectResponse;
-import com.abdatytch.interface_service.service.ProjectService;
+import com.restart.interface_service.dto.request.CreateProjectRequest;
+import com.restart.interface_service.dto.response.ProjectResponse;
+import com.restart.interface_service.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

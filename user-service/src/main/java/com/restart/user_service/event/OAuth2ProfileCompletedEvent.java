@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.event;
+package com.restart.user_service.event;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

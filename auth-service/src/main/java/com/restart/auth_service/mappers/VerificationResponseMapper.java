@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.mappers;
+package com.restart.auth_service.mappers;
 
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.dto.response.VerificationResponse;
 import org.springframework.stereotype.Component;
 
 /**

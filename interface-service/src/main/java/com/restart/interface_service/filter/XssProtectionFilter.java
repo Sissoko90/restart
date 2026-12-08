@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
-import com.abdatytch.commons.security.GatewayClientIp;
+import com.restart.commons.security.GatewayClientIp;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

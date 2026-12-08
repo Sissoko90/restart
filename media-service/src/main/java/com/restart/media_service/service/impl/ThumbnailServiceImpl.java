@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.service.ThumbnailService;
+import com.restart.media_service.service.ThumbnailService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

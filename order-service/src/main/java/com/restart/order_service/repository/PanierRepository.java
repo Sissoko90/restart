@@ -1,6 +1,6 @@
-package com.abdatytch.order_service.repository;
+package com.restart.order_service.repository;
 
-import com.abdatytch.order_service.entities.Panier;
+import com.restart.order_service.entities.Panier;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;

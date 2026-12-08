@@ -1,10 +1,10 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.dto.request.BlocageDePaysRequest;
-import com.abdatytch.security_service.entities.PaysBloque;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.PaysBloqueRepository;
-import com.abdatytch.security_service.service.impl.PaysBloqueServiceImpl;
+import com.restart.security_service.dto.request.BlocageDePaysRequest;
+import com.restart.security_service.entities.PaysBloque;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.PaysBloqueRepository;
+import com.restart.security_service.service.impl.PaysBloqueServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

@@ -1,7 +1,7 @@
-package com.abdatytch.order_service.entities;
+package com.restart.order_service.entities;
 
-import com.abdatytch.order_service.enums.MotifRetour;
-import com.abdatytch.order_service.enums.StatutRetour;
+import com.restart.order_service.enums.MotifRetour;
+import com.restart.order_service.enums.StatutRetour;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 

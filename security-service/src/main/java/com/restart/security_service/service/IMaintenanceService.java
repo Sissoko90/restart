@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.dto.request.OuvertureDeMaintenanceRequest;
-import com.abdatytch.security_service.dto.response.MaintenanceResponse;
+import com.restart.security_service.dto.request.OuvertureDeMaintenanceRequest;
+import com.restart.security_service.dto.response.MaintenanceResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -39,7 +39,7 @@ public interface IMaintenanceService {
      * <p>Une fenetre dont le debut est dans le futur <b>annonce</b> sans couper :
      * c'est ce qui permet de prevenir avant d'interrompre.
      *
-     * @throws com.abdatytch.security_service.exception.SecurityPolicyException si
+     * @throws com.restart.security_service.exception.SecurityPolicyException si
      *         le message est absent — un refus sans message n'est pas
      *         interpretable — ou s'il contient le separateur du cache
      */

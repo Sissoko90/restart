@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.notification_service.dto.response.SoldeSmsResponse;
-import com.abdatytch.notification_service.dto.response.UrlDeRappelResponse;
-import com.abdatytch.notification_service.service.sms.IAdministrationSms;
+import com.restart.notification_service.dto.response.SoldeSmsResponse;
+import com.restart.notification_service.dto.response.UrlDeRappelResponse;
+import com.restart.notification_service.service.sms.IAdministrationSms;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;

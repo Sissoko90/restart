@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.dto.request;
+package com.restart.auth_service.dto.request;
 
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.Data;

@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.constants;
+package com.restart.user_service.constants;
 
 /**
 

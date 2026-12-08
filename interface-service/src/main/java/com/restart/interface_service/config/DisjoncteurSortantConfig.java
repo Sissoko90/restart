@@ -1,8 +1,8 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
-import com.abdatytch.commons.resilience.DisjoncteurSortant;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.interface_service.exception.BusinessException;
+import com.restart.commons.resilience.DisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.interface_service.exception.BusinessException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

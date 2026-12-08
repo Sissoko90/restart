@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

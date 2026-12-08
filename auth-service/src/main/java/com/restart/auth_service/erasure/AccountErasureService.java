@@ -1,16 +1,16 @@
-package com.abdatytch.auth_service.erasure;
+package com.restart.auth_service.erasure;
 
-import com.abdatytch.auth_service.entities.ErasureRequest;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.repository.*;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent;
-import com.abdatytch.auth_service.dto.response.EtatEffacementResponse;
-import com.abdatytch.auth_service.repository.ErasureAcknowledgementRepository;
-import com.abdatytch.auth_service.service.IAccountErasureService;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.exception.AuthException;
+import com.restart.auth_service.entities.ErasureRequest;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.repository.*;
+import com.restart.commons.erasure.UserErasureRequestedEvent;
+import com.restart.auth_service.dto.response.EtatEffacementResponse;
+import com.restart.auth_service.repository.ErasureAcknowledgementRepository;
+import com.restart.auth_service.service.IAccountErasureService;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.exception.AuthException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -76,7 +76,7 @@ public class AccountErasureService implements IAccountErasureService {
      * <p>Ce qu'elles portent de personnel : adresse IP, navigateur, système,
      * pays. De quoi reconstituer les habitudes de connexion d'une personne.
      */
-    private final com.abdatytch.auth_service.repository.AppareilDeConfianceRepository
+    private final com.restart.auth_service.repository.AppareilDeConfianceRepository
             appareilDeConfianceRepository;
 
     /**
@@ -90,7 +90,7 @@ public class AccountErasureService implements IAccountErasureService {
      * nature — et ils restent surtout des clefs valides, ce qui suffit à exiger
      * leur suppression.
      */
-    private final com.abdatytch.auth_service.repository.CodeDeSecoursRepository
+    private final com.restart.auth_service.repository.CodeDeSecoursRepository
             codeDeSecoursRepository;
     private final AuthenticationLogRepository authenticationLogRepository;
     private final UserRoleAssignmentRepository roleAssignmentRepository;
@@ -108,7 +108,7 @@ public class AccountErasureService implements IAccountErasureService {
      * demande la disparition de ses donnees — et la liste « Se connecter avec
      * Apple » de son appareil continue d'afficher notre application.
      */
-    private final com.abdatytch.auth_service.service.oauth2.RegistreDesFournisseursOAuth2
+    private final com.restart.auth_service.service.oauth2.RegistreDesFournisseursOAuth2
             registreDesFournisseurs;
 
     public AccountErasureService(UserRepository userRepository,
@@ -116,10 +116,10 @@ public class AccountErasureService implements IAccountErasureService {
                                  VerificationCodeRepository verificationCodeRepository,
                                  BiometricCredentialRepository biometricCredentialRepository,
                                  OAuthAccountRepository oAuthAccountRepository,
-                                 com.abdatytch.auth_service.repository
+                                 com.restart.auth_service.repository
                                          .AppareilDeConfianceRepository
                                          appareilDeConfianceRepository,
-                                 com.abdatytch.auth_service.repository
+                                 com.restart.auth_service.repository
                                          .CodeDeSecoursRepository
                                          codeDeSecoursRepository,
                                  AuthenticationLogRepository authenticationLogRepository,
@@ -127,7 +127,7 @@ public class AccountErasureService implements IAccountErasureService {
                                  ErasureRequestRepository erasureRequestRepository,
                                  ErasureAcknowledgementRepository erasureAcknowledgementRepository,
                                  ErasurePublisher erasurePublisher,
-                                 com.abdatytch.auth_service.service.oauth2
+                                 com.restart.auth_service.service.oauth2
                                          .RegistreDesFournisseursOAuth2 registreDesFournisseurs) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
@@ -297,7 +297,7 @@ public class AccountErasureService implements IAccountErasureService {
     }
 
     private Mono<Void> prevenirLeFournisseur(
-            com.abdatytch.auth_service.entities.OAuthAccount compte) {
+            com.restart.auth_service.entities.OAuthAccount compte) {
         // sansVerifierLaConfiguration et non pour(...) : un compte lié du temps
         // où le fournisseur était configuré doit pouvoir être effacé après sa
         // désactivation. `pour(...)` lèverait, et l'effacement échouerait pour

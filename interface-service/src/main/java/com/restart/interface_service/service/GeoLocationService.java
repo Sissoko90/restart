@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.service;
+package com.restart.interface_service.service;
 
-import com.abdatytch.interface_service.dto.GeoLocationInfo;
+import com.restart.interface_service.dto.GeoLocationInfo;
 import com.maxmind.geoip2.DatabaseReader;
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 import com.maxmind.geoip2.model.AsnResponse;

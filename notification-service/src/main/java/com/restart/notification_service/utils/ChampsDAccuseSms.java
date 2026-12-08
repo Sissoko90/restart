@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.utils;
+package com.restart.notification_service.utils;
 
-import com.abdatytch.notification_service.constants.ServiceConstants;
+import com.restart.notification_service.constants.ServiceConstants;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;

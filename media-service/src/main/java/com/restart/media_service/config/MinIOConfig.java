@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
 import io.minio.MinioClient;
 import lombok.extern.slf4j.Slf4j;

@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.repositories;
+package com.restart.security_service.repositories;
 
-import com.abdatytch.security_service.entities.SurchargeDeParametre;
+import com.restart.security_service.entities.SurchargeDeParametre;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 

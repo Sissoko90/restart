@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.mappers;
+package com.restart.auth_service.mappers;
 
-import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.UserRole;
+import com.restart.auth_service.dto.response.UserWithRolesResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.UserRole;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;

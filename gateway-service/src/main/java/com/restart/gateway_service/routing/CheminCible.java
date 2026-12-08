@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.routing;
+package com.restart.gateway_service.routing;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.security;
+package com.restart.notification_service.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -50,10 +50,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Couverture des chemins d'administration")
 class CouvertureDesCheminsAdminTest {
 
-    private static final String PAQUET = "com.abdatytch.notification_service.web";
+    private static final String PAQUET = "com.restart.notification_service.web";
 
     private static final Path SECURITY_CONFIG = Path.of(
-            "src/main/java/com/abdatytch/notification_service/config/SecurityConfig.java");
+            "src/main/java/com/restart/notification_service/config/SecurityConfig.java");
 
     /**
      * La source de {@code SecurityConfig}, COMMENTAIRES RETIRES.

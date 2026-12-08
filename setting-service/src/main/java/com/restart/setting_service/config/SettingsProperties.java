@@ -1,7 +1,7 @@
-package com.abdatytch.setting_service.config;
+package com.restart.setting_service.config;
 
-import com.abdatytch.setting_service.enums.SettingCategory;
-import com.abdatytch.setting_service.enums.SettingType;
+import com.restart.setting_service.enums.SettingCategory;
+import com.restart.setting_service.enums.SettingType;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;

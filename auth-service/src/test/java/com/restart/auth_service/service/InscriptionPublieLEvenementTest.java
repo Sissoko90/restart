@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InscriptionPublieLEvenementTest {
 
     private static final Path SOURCE = Path.of(
-            "src/main/java/com/abdatytch/auth_service/service/impl/AuthServiceImpl.java");
+            "src/main/java/com/restart/auth_service/service/impl/AuthServiceImpl.java");
 
     /** Les methodes qui creent un compte, et qui doivent donc publier. */
     private static final Pattern VERIFICATION_D_INSCRIPTION = Pattern.compile(

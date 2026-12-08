@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service;
+package com.restart.gateway_service;
 
 import io.github.cdimascio.dotenv.Dotenv;
 import org.apache.commons.logging.Log;

@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.dto.request;
+package com.restart.auth_service.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -9,7 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import com.abdatytch.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.AppConstants;
 
 /**
  * DTO pour la complétion du profil utilisateur après authentification OAuth2

@@ -1,7 +1,7 @@
-package com.abdatytch.interface_service.exception;
+package com.restart.interface_service.exception;
 
-import com.abdatytch.commons.erreur.ReponseErreur;
-import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.restart.commons.erreur.ReponseErreur;
+import com.restart.interface_service.constants.CodeErreurInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;

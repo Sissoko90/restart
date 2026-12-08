@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.health;
+package com.restart.media_service.health;
 
 import io.minio.MinioClient;
 import lombok.RequiredArgsConstructor;

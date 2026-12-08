@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.service.push;
+package com.restart.notification_service.service.push;
 
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;

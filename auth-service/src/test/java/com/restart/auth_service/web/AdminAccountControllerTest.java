@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.service.IAccountLockoutService;
+import com.restart.auth_service.service.IAccountLockoutService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -48,14 +48,14 @@ class AdminAccountControllerTest {
     private static final String IDENTIFIANT = "+22374427759";
 
     private IAccountLockoutService lockoutService;
-    private com.abdatytch.auth_service.service.IAdminAuthService adminAuthService;
+    private com.restart.auth_service.service.IAdminAuthService adminAuthService;
     private WebTestClient client;
 
     @BeforeEach
     void setUp() {
         lockoutService = Mockito.mock(IAccountLockoutService.class);
         adminAuthService = Mockito.mock(
-                com.abdatytch.auth_service.service.IAdminAuthService.class);
+                com.restart.auth_service.service.IAdminAuthService.class);
         client = WebTestClient.bindToController(
                 new AdminAccountController(lockoutService, adminAuthService)).build();
     }
@@ -149,10 +149,10 @@ class AdminAccountControllerTest {
         @Test
         @DisplayName("GET /lockout-status rend l'etat du compte")
         void etatDuCompte() {
-            var user = new com.abdatytch.auth_service.entities.User();
+            var user = new com.restart.auth_service.entities.User();
             user.setLockedUntil(java.time.LocalDateTime.now().plusMinutes(30));
             when(lockoutService.etatDuCompte(IDENTIFIANT)).thenReturn(Mono.just(
-                    com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse.de(
+                    com.restart.auth_service.dto.response.EtatVerrouillageResponse.de(
                             IDENTIFIANT, user, true, 0)));
 
             client.get().uri("/admin/accounts/" + IDENTIFIANT + "/lockout-status")
@@ -176,7 +176,7 @@ class AdminAccountControllerTest {
             // getRemainingAttempts — deux allers-retours vers la base pour une
             // question dont l'entite porte les deux reponses.
             when(lockoutService.etatDuCompte(IDENTIFIANT)).thenReturn(Mono.just(
-                    com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse.de(
+                    com.restart.auth_service.dto.response.EtatVerrouillageResponse.de(
                             IDENTIFIANT, null, false, 5)));
 
             client.get().uri("/admin/accounts/" + IDENTIFIANT + "/lockout-status")
@@ -192,7 +192,7 @@ class AdminAccountControllerTest {
         @DisplayName("GET /remaining-attempts rend le nombre de tentatives restantes")
         void tentativesRestantes() {
             when(lockoutService.etatDuCompte(IDENTIFIANT)).thenReturn(Mono.just(
-                    com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse.de(
+                    com.restart.auth_service.dto.response.EtatVerrouillageResponse.de(
                             IDENTIFIANT, null, false, 3)));
 
             client.get().uri("/admin/accounts/" + IDENTIFIANT + "/remaining-attempts")

@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
 import ch.qos.logback.classic.PatternLayout;
 import ch.qos.logback.classic.spi.ILoggingEvent;

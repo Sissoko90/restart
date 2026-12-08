@@ -1,4 +1,4 @@
-package com.abdatytch.quotas_service.enums;
+package com.restart.quotas_service.enums;
 
 /**
  * Palier commercial d'un utilisateur.

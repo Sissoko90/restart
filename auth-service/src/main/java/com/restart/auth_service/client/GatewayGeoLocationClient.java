@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.client;
+package com.restart.auth_service.client;
 
-import com.abdatytch.auth_service.dto.request.GeoLocationData;
+import com.restart.auth_service.dto.request.GeoLocationData;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;

@@ -1,12 +1,12 @@
-package com.abdatytch.interface_service.service.impl;
+package com.restart.interface_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.commons.notification.IMessagerieSortante;
-import com.abdatytch.interface_service.constants.ApplicationConstants;
-import com.abdatytch.interface_service.dto.GeoLocationInfo;
-import com.abdatytch.interface_service.service.EmailService;
-import com.abdatytch.interface_service.service.FaitsDeTentativeAdmin;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.IMessagerieSortante;
+import com.restart.interface_service.constants.ApplicationConstants;
+import com.restart.interface_service.dto.GeoLocationInfo;
+import com.restart.interface_service.service.EmailService;
+import com.restart.interface_service.service.FaitsDeTentativeAdmin;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -75,7 +75,7 @@ import java.util.Map;
  * <h2>C'est ICI que les faits deviennent des variables de gabarit</h2>
  *
  * {@code AdminController} ne connait plus aucun nom de variable de modele : il
- * produit un {@link com.abdatytch.interface_service.service.FaitsDeTentativeAdmin}.
+ * produit un {@link com.restart.interface_service.service.FaitsDeTentativeAdmin}.
  * Le vocabulaire des gabarits vit dans {@code faitsCommuns} et nulle part
  * ailleurs, et {@code VariablesDesAlertesTest} en tient la moitie emetteur du
  * contrat — l'autre moitie etant {@code AlertesDExploitationTest}, dans

@@ -1,9 +1,9 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.entity.MediaAccessLog;
-import com.abdatytch.media_service.repository.MediaAccessLogRepository;
-import com.abdatytch.media_service.service.GeoLocationService;
-import com.abdatytch.media_service.service.UserActivityLogService;
+import com.restart.media_service.entity.MediaAccessLog;
+import com.restart.media_service.repository.MediaAccessLogRepository;
+import com.restart.media_service.service.GeoLocationService;
+import com.restart.media_service.service.UserActivityLogService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;

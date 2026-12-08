@@ -1,12 +1,12 @@
-package com.abdatytch.security_service.service.impl;
+package com.restart.security_service.service.impl;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.dto.request.BlocageDePaysRequest;
-import com.abdatytch.security_service.dto.response.PaysBloqueResponse;
-import com.abdatytch.security_service.entities.PaysBloque;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.PaysBloqueRepository;
-import com.abdatytch.security_service.service.IPaysBloqueService;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.dto.request.BlocageDePaysRequest;
+import com.restart.security_service.dto.response.PaysBloqueResponse;
+import com.restart.security_service.entities.PaysBloque;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.PaysBloqueRepository;
+import com.restart.security_service.service.IPaysBloqueService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

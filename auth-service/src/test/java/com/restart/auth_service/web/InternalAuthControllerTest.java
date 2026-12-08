@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,8 +47,8 @@ class InternalAuthControllerTest {
     private static final String SECRET = "secret-interne-de-test-suffisamment-long";
     private static final String USER_ID = "ea310099-ee14-489c-9efb-76706aa79593";
 
-    @Mock private com.abdatytch.auth_service.service.IInternalAccountService internalAccountService;
-    @Mock private com.abdatytch.auth_service.service.IUserRoleManagementService userRoleManagementService;
+    @Mock private com.restart.auth_service.service.IInternalAccountService internalAccountService;
+    @Mock private com.restart.auth_service.service.IUserRoleManagementService userRoleManagementService;
 
     private WebTestClient client;
 
@@ -71,7 +71,7 @@ class InternalAuthControllerTest {
         ReflectionTestUtils.setField(controleur, "internalSecret", SECRET);
 
         when(internalAccountService.lireCompte(anyString()))
-                .thenReturn(Mono.just(new com.abdatytch.auth_service.dto.response.UserResponse()));
+                .thenReturn(Mono.just(new com.restart.auth_service.dto.response.UserResponse()));
         when(internalAccountService.effacerCompte(anyString(), anyString()))
                 .thenReturn(Mono.just(java.util.UUID.randomUUID()));
     }
@@ -153,7 +153,7 @@ class InternalAuthControllerTest {
         // Propriete qu'aucun test de comportement ne peut observer : `equals`
         // et `MessageDigest.isEqual` rendent le meme resultat, seul le temps
         // change. Verrouillee a la source, faute de mieux.
-        java.nio.file.Path source = java.nio.file.Path.of("src/main/java/com/abdatytch/"
+        java.nio.file.Path source = java.nio.file.Path.of("src/main/java/com/restart/"
                 + "auth_service/web/InternalAuthController.java");
         org.assertj.core.api.Assertions.assertThat(source)
                 .withFailMessage("source introuvable : ce garde-fou serait vert sans "

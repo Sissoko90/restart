@@ -1,20 +1,20 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.AdminLoginRequest;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.entities.RefreshToken;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.AuthResponseMapper;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.AdminAuthServiceImpl;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.auth_service.dto.request.AdminLoginRequest;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.AuthResponseMapper;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.AdminAuthServiceImpl;
+import com.restart.commons.totp.TotpService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
-import com.abdatytch.auth_service.constants.ErrorCode;
+import com.restart.auth_service.constants.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,9 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
-import static com.abdatytch.auth_service.testutil.ConfianceDEssai.aucunAppareilDeConfiance;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.ConfianceDEssai.aucunAppareilDeConfiance;
+import com.restart.commons.notification.IMessagerieSortante;
 
 /**
  * Connexion des administrateurs de la plateforme.
@@ -68,11 +68,11 @@ class AdminAuthServiceImplTest {
     @Mock private IRefreshTokenService refreshTokenService;
     @Mock private IAuthenticationLogService authenticationLogService;
     @Mock private AuthResponseMapper authResponseMapper;
-    @Mock private com.abdatytch.auth_service.service.IVerificationCodeService verificationCodeService;
-    @Mock private com.abdatytch.auth_service.mappers.VerificationResponseMapper verificationResponseMapper;
+    @Mock private com.restart.auth_service.service.IVerificationCodeService verificationCodeService;
+    @Mock private com.restart.auth_service.mappers.VerificationResponseMapper verificationResponseMapper;
     @Mock private IEventPublisher eventPublisher;
-    @Mock private com.abdatytch.auth_service.client.GatewayGeoLocationClient geoLocationClient;
-    @Mock private com.abdatytch.auth_service.metrics.AuthMetrics authMetrics;
+    @Mock private com.restart.auth_service.client.GatewayGeoLocationClient geoLocationClient;
+    @Mock private com.restart.auth_service.metrics.AuthMetrics authMetrics;
     @Mock private IMessagerieSortante messagerie;
 
     private AdminAuthServiceImpl service;
@@ -90,21 +90,21 @@ class AdminAuthServiceImplTest {
         // Or c'est exactement la propriete en jeu : la delegation doit appliquer
         // ces regles, et le defaut corrige etait deux implementations dont une
         // en oubliait.
-        com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl secondFacteur =
-                new com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl(
+        com.restart.auth_service.service.impl.SecondFacteurServiceImpl secondFacteur =
+                new com.restart.auth_service.service.impl.SecondFacteurServiceImpl(
                         userRepository, totpService, serviceDeVerrouillage(),
-                        com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
+                        com.restart.auth_service.testutil.CodesDeSecoursDEssai
                                 .aucunCodeDeSecours(),
-                        metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
+                        metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
 
-        com.abdatytch.auth_service.service.impl.AuthServiceImpl serviceDeConnexion =
-                new com.abdatytch.auth_service.service.impl.AuthServiceImpl(
+        com.restart.auth_service.service.impl.AuthServiceImpl serviceDeConnexion =
+                new com.restart.auth_service.service.impl.AuthServiceImpl(
                         userRepository, verificationCodeService, jwtService, refreshTokenService,
                         authenticationLogService, authResponseMapper, verificationResponseMapper,
                         motDePasseReel(), eventPublisher, geoLocationClient, authMetrics,
                         serviceDeVerrouillage(), messagerie, secondFacteur,
                         aucunAppareilDeConfiance(),
-                com.abdatytch.auth_service.testutil.AlertesDEssai.aucuneAlerte());
+                com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte());
 
         service = new AdminAuthServiceImpl(userRepository, motDePasseReel(),
                 serviceDeConnexion, secondFacteur, authenticationLogService,
@@ -413,9 +413,9 @@ class AdminAuthServiceImplTest {
     @DisplayName("Reinitialisation du second facteur")
     class Reinitialisation {
 
-        private com.abdatytch.auth_service.dto.request.TotpResetRequest demande(
+        private com.restart.auth_service.dto.request.TotpResetRequest demande(
                 String motDePasse, String code) {
-            var d = new com.abdatytch.auth_service.dto.request.TotpResetRequest();
+            var d = new com.restart.auth_service.dto.request.TotpResetRequest();
             d.setIdentifier(EMAIL);
             d.setPassword(motDePasse);
             d.setTotpCode(code);
@@ -555,7 +555,7 @@ class AdminAuthServiceImplTest {
      */
     private AccountLockoutServiceImpl serviceDeVerrouillage() {
         AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(), revocationQuiNeFaitRien(),
-                () -> Mono.just(new com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
+                () -> Mono.just(new com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
         return verrouillage;
     }
 
@@ -563,9 +563,9 @@ class AdminAuthServiceImplTest {
     @DisplayName("Verrouillage de compte : la surface qui n'en avait aucun")
     class VerrouillageDeCompte {
 
-        private com.abdatytch.auth_service.dto.request.AdminLoginRequest demande(
+        private com.restart.auth_service.dto.request.AdminLoginRequest demande(
                 String motDePasse, String codeTotp) {
-            var d = new com.abdatytch.auth_service.dto.request.AdminLoginRequest();
+            var d = new com.restart.auth_service.dto.request.AdminLoginRequest();
             d.setIdentifier(TELEPHONE);
             d.setPassword(motDePasse);
             d.setTotpCode(codeTotp);
@@ -705,8 +705,8 @@ class AdminAuthServiceImplTest {
      * pour instrumentes des chemins qui ne le sont pas. Avec un registre reel,
      * un test peut en outre LIRE la valeur produite.
      */
-    private static com.abdatytch.auth_service.metrics.AuthMetrics metriques() {
-        return new com.abdatytch.auth_service.metrics.AuthMetrics(
+    private static com.restart.auth_service.metrics.AuthMetrics metriques() {
+        return new com.restart.auth_service.metrics.AuthMetrics(
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
@@ -720,7 +720,7 @@ class AdminAuthServiceImplTest {
      * Un bouchon rendrait le resultat sur le thread appelant et masquerait
      * tout defaut de changement de contexte.
      */
-    private com.abdatytch.auth_service.service.IMotDePasseService motDePasseReel() {
-        return new com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl(passwordEncoder);
+    private com.restart.auth_service.service.IMotDePasseService motDePasseReel() {
+        return new com.restart.auth_service.service.impl.MotDePasseServiceImpl(passwordEncoder);
     }
 }

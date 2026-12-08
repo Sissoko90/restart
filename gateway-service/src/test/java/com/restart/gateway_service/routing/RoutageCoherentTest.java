@@ -1,9 +1,9 @@
-package com.abdatytch.gateway_service.routing;
+package com.restart.gateway_service.routing;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.abdatytch.gateway_service.websocket.RelaisWebSocket;
+import com.restart.gateway_service.websocket.RelaisWebSocket;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RoutageCoherentTest {
 
     private static final Path CONFIG_DES_ROUTES = Path.of(
-            "src/main/java/com/abdatytch/gateway_service/config/GatewayRoutesConfig.java");
+            "src/main/java/com/restart/gateway_service/config/GatewayRoutesConfig.java");
 
     /**
      * Les routes YAML, LUES AUSSI depuis la correction de l'angle mort de ce

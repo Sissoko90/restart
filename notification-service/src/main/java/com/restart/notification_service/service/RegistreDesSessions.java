@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.service;
+package com.restart.notification_service.service;
 
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.metrics.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

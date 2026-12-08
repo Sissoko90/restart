@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.media_service.entity.DocumentTypeConfig;
+import com.restart.media_service.entity.DocumentTypeConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

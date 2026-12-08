@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 /**
  * Ce qu'est un chemin d'appel inter-services, en un seul detenteur.

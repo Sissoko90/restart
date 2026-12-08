@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.constants;
+package com.restart.auth_service.constants;
 
 public final class AppConstants {
 

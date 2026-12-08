@@ -1,14 +1,14 @@
-package com.abdatytch.quotas_service.service;
+package com.restart.quotas_service.service;
 
-import com.abdatytch.quotas_service.config.QuotaProperties;
-import com.abdatytch.quotas_service.entities.UserConsumption;
-import com.abdatytch.quotas_service.entities.UserQuota;
-import com.abdatytch.quotas_service.enums.QuotaResource;
-import com.abdatytch.quotas_service.enums.QuotaTier;
-import com.abdatytch.quotas_service.exception.QuotaExceededException;
-import com.abdatytch.quotas_service.repositories.UserConsumptionRepository;
-import com.abdatytch.quotas_service.repositories.UserQuotaRepository;
-import com.abdatytch.quotas_service.service.impl.QuotaServiceImpl;
+import com.restart.quotas_service.config.QuotaProperties;
+import com.restart.quotas_service.entities.UserConsumption;
+import com.restart.quotas_service.entities.UserQuota;
+import com.restart.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.enums.QuotaTier;
+import com.restart.quotas_service.exception.QuotaExceededException;
+import com.restart.quotas_service.repositories.UserConsumptionRepository;
+import com.restart.quotas_service.repositories.UserQuotaRepository;
+import com.restart.quotas_service.service.impl.QuotaServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

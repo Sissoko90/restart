@@ -1,9 +1,9 @@
-package com.abdatytch.market_service.service.impl;
+package com.restart.market_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.commons.notification.IMessagerieSortante;
-import com.abdatytch.market_service.client.ClientProfilUtilisateur;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.IMessagerieSortante;
+import com.restart.market_service.client.ClientProfilUtilisateur;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

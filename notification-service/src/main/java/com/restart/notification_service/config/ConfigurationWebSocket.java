@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
-import com.abdatytch.notification_service.web.GestionnaireWebSocket;
+import com.restart.notification_service.web.GestionnaireWebSocket;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;

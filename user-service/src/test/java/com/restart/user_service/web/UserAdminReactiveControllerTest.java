@@ -1,15 +1,15 @@
-package com.abdatytch.user_service.web;
+package com.restart.user_service.web;
 
-import com.abdatytch.user_service.dto.request.AdminActionDTO;
-import com.abdatytch.user_service.dto.request.AdminUserUpdateDTO;
-import com.abdatytch.user_service.dto.response.AuditLogDTO;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.enums.ActionType;
-import com.abdatytch.user_service.enums.UserRole;
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.service.AuditLogService;
-import com.abdatytch.user_service.service.UserAdminService;
-import com.abdatytch.user_service.service.UserService;
+import com.restart.user_service.dto.request.AdminActionDTO;
+import com.restart.user_service.dto.request.AdminUserUpdateDTO;
+import com.restart.user_service.dto.response.AuditLogDTO;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.enums.ActionType;
+import com.restart.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.service.AuditLogService;
+import com.restart.user_service.service.UserAdminService;
+import com.restart.user_service.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

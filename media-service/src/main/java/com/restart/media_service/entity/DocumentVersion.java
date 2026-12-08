@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.entity;
+package com.restart.media_service.entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.event;
+package com.restart.user_service.event;
 
-import com.abdatytch.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserRole;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;

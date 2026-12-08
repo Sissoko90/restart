@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.BiometricVerificationRequest;
-import com.abdatytch.auth_service.entities.BiometricCredential;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.BiometricCredentialRepository;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.security.webauthn.WebAuthnVerifier;
-import com.abdatytch.auth_service.service.impl.BiometricAuthServiceImpl;
+import com.restart.auth_service.dto.request.BiometricVerificationRequest;
+import com.restart.auth_service.entities.BiometricCredential;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.BiometricCredentialRepository;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.security.webauthn.WebAuthnVerifier;
+import com.restart.auth_service.service.impl.BiometricAuthServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,8 +64,8 @@ class BiometricAuthVerificationTest {
         service = new BiometricAuthServiceImpl(
                 credentialRepository, userRepository, jwtService, null,
                 webAuthnVerifier, refreshTokenService,
-                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class),
-                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAccountLockoutService.class));
+                org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class),
+                org.mockito.Mockito.mock(com.restart.auth_service.service.IAccountLockoutService.class));
     }
 
     private void activer(boolean actif) {

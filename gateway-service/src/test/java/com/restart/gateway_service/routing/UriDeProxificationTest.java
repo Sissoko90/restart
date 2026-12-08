@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.routing;
+package com.restart.gateway_service.routing;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,7 +76,7 @@ class UriDeProxificationTest {
     @DisplayName("le routeur passe un URI, pas une chaîne")
     void leRouteurPasseUnUri() throws java.io.IOException {
         java.nio.file.Path source = java.nio.file.Path.of(
-                "src/main/java/com/abdatytch/gateway_service/config/GatewayRoutesConfig.java");
+                "src/main/java/com/restart/gateway_service/config/GatewayRoutesConfig.java");
         assertThat(source)
                 .withFailMessage("source introuvable : ce garde-fou serait vert "
                         + "sans rien verifier")

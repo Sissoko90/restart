@@ -1,12 +1,12 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.interface_service.filter.AdminSecretFilter;
-import com.abdatytch.interface_service.filter.GatewayAccessFilter;
-import com.abdatytch.interface_service.filter.IpBlacklistFilter;
-import com.abdatytch.interface_service.filter.MaintenanceJwtFilter;
-import com.abdatytch.interface_service.filter.RateLimitFilter;
-import com.abdatytch.interface_service.service.IDevJwtService;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.interface_service.filter.AdminSecretFilter;
+import com.restart.interface_service.filter.GatewayAccessFilter;
+import com.restart.interface_service.filter.IpBlacklistFilter;
+import com.restart.interface_service.filter.MaintenanceJwtFilter;
+import com.restart.interface_service.filter.RateLimitFilter;
+import com.restart.interface_service.service.IDevJwtService;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;

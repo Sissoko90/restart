@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Jwks;

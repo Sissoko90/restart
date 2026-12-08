@@ -1,7 +1,7 @@
-package com.abdatytch.market_service.web;
+package com.restart.market_service.web;
 
-import com.abdatytch.market_service.dto.response.PorteeDuCompteResponse;
-import com.abdatytch.market_service.service.IStockInterne;
+import com.restart.market_service.dto.response.PorteeDuCompteResponse;
+import com.restart.market_service.service.IStockInterne;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

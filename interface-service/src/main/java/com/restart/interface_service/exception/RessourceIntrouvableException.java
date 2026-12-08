@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.exception;
+package com.restart.interface_service.exception;
 
-import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.restart.interface_service.constants.CodeErreurInterface;
 
 /**
  * Refus portant sur une ressource que l'appelant designe par un identifiant

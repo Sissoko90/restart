@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.response.OAuth2UserInfo;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.response.OAuth2UserInfo;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.exception.AuthException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -121,7 +121,7 @@ class InvariantsDesFournisseursOAuth2Test {
          * {@code state} fait tomber la suite.
          */
         @ParameterizedTest(name = "{0}")
-        @MethodSource("com.abdatytch.auth_service.service.oauth2."
+        @MethodSource("com.restart.auth_service.service.oauth2."
                 + "InvariantsDesFournisseursOAuth2Test#fournisseursConfigures")
         @DisplayName("le state figure dans l'URL, et telle quelle")
         void statePresentDansLUrl(String nom, IFournisseurOAuth2 fournisseur) {
@@ -143,7 +143,7 @@ class InvariantsDesFournisseursOAuth2Test {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("com.abdatytch.auth_service.service.oauth2."
+        @MethodSource("com.restart.auth_service.service.oauth2."
                 + "InvariantsDesFournisseursOAuth2Test#fournisseursConfigures")
         @DisplayName("les valeurs sont encodees pour URL")
         void valeursEncodees(String nom, IFournisseurOAuth2 fournisseur) {
@@ -161,7 +161,7 @@ class InvariantsDesFournisseursOAuth2Test {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("com.abdatytch.auth_service.service.oauth2."
+        @MethodSource("com.restart.auth_service.service.oauth2."
                 + "InvariantsDesFournisseursOAuth2Test#fournisseursConfigures")
         @DisplayName("l'URL part sur le point d'entree du fournisseur, en HTTPS")
         void urlEnHttps(String nom, IFournisseurOAuth2 fournisseur) {

@@ -1,4 +1,4 @@
-package com.abdatytch.commons.plateforme;
+package com.restart.commons.plateforme;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Le reglage d'un bean planifie est une <b>cadence</b>, pas un interrupteur
  * d'incident : un redemarrage pour le changer est acceptable. Voir
- * {@link com.abdatytch.commons.config.RechargementAChaud}.
+ * {@link com.restart.commons.config.RechargementAChaud}.
  */
 @DisplayName("Rechargement à chaud et tâches planifiées ne se mélangent pas")
 class RefreshScopeSansPlanificationTest {

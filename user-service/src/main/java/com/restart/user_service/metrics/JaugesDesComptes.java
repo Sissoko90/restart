@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.metrics;
+package com.restart.user_service.metrics;
 
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.repository.UserRepository;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;

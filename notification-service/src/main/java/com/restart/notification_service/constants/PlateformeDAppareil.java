@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.constants;
+package com.restart.notification_service.constants;
 
 /**
  * La plateforme d'un appareil enregistre pour le push.

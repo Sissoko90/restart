@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.GeoLocationData;
-import com.abdatytch.auth_service.entities.AuthenticationLog;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
+import com.restart.auth_service.dto.request.GeoLocationData;
+import com.restart.auth_service.entities.AuthenticationLog;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.dto.request;
+package com.restart.interface_service.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;

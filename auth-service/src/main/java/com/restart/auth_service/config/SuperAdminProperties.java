@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;

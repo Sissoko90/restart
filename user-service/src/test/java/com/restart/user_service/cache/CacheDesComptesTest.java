@@ -1,9 +1,9 @@
-package com.abdatytch.user_service.cache;
+package com.restart.user_service.cache;
 
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.enums.UserRole;
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.metrics.UserMetrics;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.metrics.UserMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

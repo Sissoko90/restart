@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.enums;
+package com.restart.market_service.enums;
 
 /**
  * L'etat d'une boutique dans son cycle de validation.

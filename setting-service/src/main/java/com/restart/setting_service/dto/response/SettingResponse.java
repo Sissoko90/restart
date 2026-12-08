@@ -1,7 +1,7 @@
-package com.abdatytch.setting_service.dto.response;
+package com.restart.setting_service.dto.response;
 
-import com.abdatytch.setting_service.enums.SettingCategory;
-import com.abdatytch.setting_service.enums.SettingType;
+import com.restart.setting_service.enums.SettingCategory;
+import com.restart.setting_service.enums.SettingType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

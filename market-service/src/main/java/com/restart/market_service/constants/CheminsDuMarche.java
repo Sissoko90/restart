@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.constants;
+package com.restart.market_service.constants;
 
 /**
  * Les prefixes servis par ce module, nommes UNE fois.

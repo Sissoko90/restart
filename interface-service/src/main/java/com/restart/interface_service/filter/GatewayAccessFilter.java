@@ -1,10 +1,10 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
-import com.abdatytch.commons.security.CheminInterne;
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.commons.security.GatewayClientIp;
-import com.abdatytch.commons.security.PrivateNetworks;
-import com.abdatytch.commons.security.SecretMasking;
+import com.restart.commons.security.CheminInterne;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.commons.security.GatewayClientIp;
+import com.restart.commons.security.PrivateNetworks;
+import com.restart.commons.security.SecretMasking;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

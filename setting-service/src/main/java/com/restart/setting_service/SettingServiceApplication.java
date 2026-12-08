@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service;
+package com.restart.setting_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

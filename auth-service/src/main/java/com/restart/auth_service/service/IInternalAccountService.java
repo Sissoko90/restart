@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.UserResponse;
+import com.restart.auth_service.dto.response.UserResponse;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;

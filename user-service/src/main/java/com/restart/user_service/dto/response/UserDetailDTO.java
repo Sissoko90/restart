@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.dto.response;
+package com.restart.user_service.dto.response;
 
-import com.abdatytch.user_service.enums.UserRole;
-import com.abdatytch.user_service.enums.UserStatus;
+import com.restart.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserStatus;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;

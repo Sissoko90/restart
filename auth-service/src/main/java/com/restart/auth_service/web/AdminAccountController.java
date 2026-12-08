@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse;
-import com.abdatytch.auth_service.dto.response.MessageResponse;
-import com.abdatytch.auth_service.dto.response.OperationCompteResponse;
-import com.abdatytch.auth_service.service.IAccountLockoutService;
-import com.abdatytch.auth_service.service.IAdminAuthService;
-import com.abdatytch.auth_service.util.AppelantAuthentifie;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.dto.response.EtatVerrouillageResponse;
+import com.restart.auth_service.dto.response.MessageResponse;
+import com.restart.auth_service.dto.response.OperationCompteResponse;
+import com.restart.auth_service.service.IAccountLockoutService;
+import com.restart.auth_service.service.IAdminAuthService;
+import com.restart.auth_service.util.AppelantAuthentifie;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;

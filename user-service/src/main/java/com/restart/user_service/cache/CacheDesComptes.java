@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.cache;
+package com.restart.user_service.cache;
 
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.metrics.UserMetrics;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.metrics.UserMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;

@@ -1,15 +1,15 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.entities.Notification;
-import com.abdatytch.notification_service.entities.RemiseParCanal;
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
-import com.abdatytch.notification_service.repositories.NotificationRepository;
-import com.abdatytch.notification_service.repositories.RemiseParCanalRepository;
-import com.abdatytch.notification_service.service.CanalDeRemise;
-import com.abdatytch.notification_service.service.IServiceDeNotification;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.entities.Notification;
+import com.restart.notification_service.entities.RemiseParCanal;
+import com.restart.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.repositories.NotificationRepository;
+import com.restart.notification_service.repositories.RemiseParCanalRepository;
+import com.restart.notification_service.service.CanalDeRemise;
+import com.restart.notification_service.service.IServiceDeNotification;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;

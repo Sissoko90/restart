@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Câblage des filtres - aucun ne doit s'exécuter deux fois")
 class FilterWiringTest {
 
-    private static final String PAQUET_RACINE = "com.abdatytch.auth_service";
+    private static final String PAQUET_RACINE = "com.restart.auth_service";
 
     /**
      * Filtres légitimement publiés comme beans, donc placés dans la chaîne

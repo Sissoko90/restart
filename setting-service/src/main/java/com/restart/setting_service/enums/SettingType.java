@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.enums;
+package com.restart.setting_service.enums;
 
 /**
  * Type d'un paramètre, utilisé pour valider la valeur avant enregistrement.

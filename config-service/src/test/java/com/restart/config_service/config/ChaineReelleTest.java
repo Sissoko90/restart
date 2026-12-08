@@ -1,4 +1,4 @@
-package com.abdatytch.config_service.config;
+package com.restart.config_service.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

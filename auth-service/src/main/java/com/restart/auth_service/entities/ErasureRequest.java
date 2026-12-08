@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.entities;
+package com.restart.auth_service.entities;
 
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.relational.core.mapping.Column;

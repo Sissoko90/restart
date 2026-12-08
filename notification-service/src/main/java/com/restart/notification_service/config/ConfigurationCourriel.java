@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

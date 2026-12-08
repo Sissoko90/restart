@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.enums;
+package com.restart.order_service.enums;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

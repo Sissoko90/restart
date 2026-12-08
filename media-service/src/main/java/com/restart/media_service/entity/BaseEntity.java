@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.entity;
+package com.restart.media_service.entity;
 
 import lombok.Data;
 import org.springframework.data.annotation.CreatedBy;

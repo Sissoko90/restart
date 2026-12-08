@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterConfig;

@@ -1,15 +1,15 @@
-package com.abdatytch.user_service.listener;
+package com.restart.user_service.listener;
 
-import com.abdatytch.user_service.dto.request.UserCreationDTO;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.dto.response.UserResponseDTO;
-import com.abdatytch.user_service.enums.UserRole;
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.event.OAuth2ProfileCompletedEvent;
-import com.abdatytch.user_service.exception.ResourceNotFoundException;
-import com.abdatytch.user_service.metrics.UserMetrics;
-import com.abdatytch.user_service.service.UserProfileSyncService;
-import com.abdatytch.user_service.service.UserService;
+import com.restart.user_service.dto.request.UserCreationDTO;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.dto.response.UserResponseDTO;
+import com.restart.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.user_service.exception.ResourceNotFoundException;
+import com.restart.user_service.metrics.UserMetrics;
+import com.restart.user_service.service.UserProfileSyncService;
+import com.restart.user_service.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;

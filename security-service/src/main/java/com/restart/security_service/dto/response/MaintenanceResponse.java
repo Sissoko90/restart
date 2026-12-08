@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.dto.response;
+package com.restart.security_service.dto.response;
 
-import com.abdatytch.security_service.entities.FenetreDeMaintenance;
+import com.restart.security_service.entities.FenetreDeMaintenance;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;

@@ -1,8 +1,8 @@
-package com.abdatytch.user_service.mapper;
+package com.restart.user_service.mapper;
 
-import com.abdatytch.user_service.dto.request.AuditLogCreateDTO;
-import com.abdatytch.user_service.dto.response.AuditLogDTO;
-import com.abdatytch.user_service.entities.AuditLog;
+import com.restart.user_service.dto.request.AuditLogCreateDTO;
+import com.restart.user_service.dto.response.AuditLogDTO;
+import com.restart.user_service.entities.AuditLog;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;

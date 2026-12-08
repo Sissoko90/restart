@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.service.impl;
+package com.restart.interface_service.service.impl;
 
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.service.IDevJwtService;
-import com.abdatytch.interface_service.service.IDevKeyRotationService;
-import com.abdatytch.interface_service.service.IDevTokenBlacklistService;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.service.IDevJwtService;
+import com.restart.interface_service.service.IDevKeyRotationService;
+import com.restart.interface_service.service.IDevTokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwsHeader;

@@ -1,13 +1,13 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
-import com.abdatytch.user_service.cache.CacheDesComptes;
-import com.abdatytch.user_service.entities.User;
-import com.abdatytch.user_service.entities.UserProfile;
-import com.abdatytch.user_service.event.OAuth2ProfileCompletedEvent;
-import com.abdatytch.user_service.exception.ResourceNotFoundException;
-import com.abdatytch.user_service.repository.UserProfileRepository;
-import com.abdatytch.user_service.repository.UserRepository;
-import com.abdatytch.user_service.service.impl.UserProfileSyncServiceImpl;
+import com.restart.user_service.cache.CacheDesComptes;
+import com.restart.user_service.entities.User;
+import com.restart.user_service.entities.UserProfile;
+import com.restart.user_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.user_service.exception.ResourceNotFoundException;
+import com.restart.user_service.repository.UserProfileRepository;
+import com.restart.user_service.repository.UserRepository;
+import com.restart.user_service.service.impl.UserProfileSyncServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

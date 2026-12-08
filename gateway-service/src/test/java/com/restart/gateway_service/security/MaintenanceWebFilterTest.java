@@ -1,8 +1,8 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
-import com.abdatytch.commons.security.CacheDeMaintenance;
-import com.abdatytch.commons.security.ClesRedisSecurite;
-import com.abdatytch.commons.security.RegleDeMaintenance;
+import com.restart.commons.security.CacheDeMaintenance;
+import com.restart.commons.security.ClesRedisSecurite;
+import com.restart.commons.security.RegleDeMaintenance;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

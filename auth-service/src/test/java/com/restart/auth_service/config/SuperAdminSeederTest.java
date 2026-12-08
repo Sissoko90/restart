@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.entities.UserRoleAssignment;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.entities.UserRoleAssignment;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -16,7 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.boot.ApplicationRunner;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.commons.totp.TotpService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;

@@ -1,17 +1,17 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.client.ClientContactsUtilisateur;
-import com.abdatytch.notification_service.client.ClientPreferencesUtilisateur;
-import com.abdatytch.notification_service.entities.Notification;
-import com.abdatytch.notification_service.entities.RemiseParCanal;
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
-import com.abdatytch.notification_service.repositories.NotificationRepository;
-import com.abdatytch.notification_service.repositories.RemiseParCanalRepository;
-import com.abdatytch.notification_service.repositories.SurchargeDeModeleRepository;
-import com.abdatytch.notification_service.service.CanalDeRemise;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.client.ClientContactsUtilisateur;
+import com.restart.notification_service.client.ClientPreferencesUtilisateur;
+import com.restart.notification_service.entities.Notification;
+import com.restart.notification_service.entities.RemiseParCanal;
+import com.restart.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.repositories.NotificationRepository;
+import com.restart.notification_service.repositories.RemiseParCanalRepository;
+import com.restart.notification_service.repositories.SurchargeDeModeleRepository;
+import com.restart.notification_service.service.CanalDeRemise;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -360,7 +360,7 @@ class ServiceDeNotificationImplTest {
             when(client.pour(anyString())).thenReturn(Mono.just(
                     new ClientContactsUtilisateur.Contacts("personne@exemple.test", null)));
             when(prefs.pour(anyString())).thenReturn(Mono.just(java.util.Map.of(
-                    com.abdatytch.commons.notification.ConsentementDeNotification
+                    com.restart.commons.notification.ConsentementDeNotification
                             .cle(CanalDeNotification.COURRIEL), "false")));
 
             var courriel = new CanalEspion(CanalDeNotification.COURRIEL,
@@ -392,7 +392,7 @@ class ServiceDeNotificationImplTest {
             when(client.pour(anyString())).thenReturn(Mono.just(
                     new ClientContactsUtilisateur.Contacts(null, "+22370000000")));
             when(prefs.pour(anyString())).thenReturn(Mono.just(java.util.Map.of(
-                    com.abdatytch.commons.notification.ConsentementDeNotification
+                    com.restart.commons.notification.ConsentementDeNotification
                             .cle(CanalDeNotification.SMS), "false")));
 
             var sms = new CanalEspion(CanalDeNotification.SMS,
@@ -419,7 +419,7 @@ class ServiceDeNotificationImplTest {
             when(client.pour(anyString())).thenReturn(Mono.just(
                     new ClientContactsUtilisateur.Contacts(null, "+22370000000")));
             when(prefs.pour(anyString())).thenReturn(Mono.just(java.util.Map.of(
-                    com.abdatytch.commons.notification.ConsentementDeNotification
+                    com.restart.commons.notification.ConsentementDeNotification
                             .cle(CanalDeNotification.SMS), "false")));
 
             var sms = new CanalEspion(CanalDeNotification.SMS,

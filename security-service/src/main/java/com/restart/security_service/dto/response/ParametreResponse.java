@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.dto.response;
+package com.restart.security_service.dto.response;
 
-import com.abdatytch.security_service.enums.ParametreDeSecurite;
-import com.abdatytch.security_service.enums.TypeDeParametre;
+import com.restart.security_service.enums.ParametreDeSecurite;
+import com.restart.security_service.enums.TypeDeParametre;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;

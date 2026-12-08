@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.config;
+package com.restart.security_service.config;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;

@@ -1062,7 +1062,7 @@ management:
 
 logging:
   level:
-    com.abdatytch.gateway_service: DEBUG
+    com.restart.gateway_service: DEBUG
     org.springframework.cloud: INFO
     io.github.resilience4j: DEBUG
 ```

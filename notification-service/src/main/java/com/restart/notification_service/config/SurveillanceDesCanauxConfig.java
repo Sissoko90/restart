@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
-import com.abdatytch.notification_service.service.CanalDeRemise;
-import com.abdatytch.notification_service.service.impl.MoteurDeModeles;
+import com.restart.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.service.CanalDeRemise;
+import com.restart.notification_service.service.impl.MoteurDeModeles;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.List;

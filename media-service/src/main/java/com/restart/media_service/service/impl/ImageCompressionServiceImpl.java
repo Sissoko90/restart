@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.service.ImageCompressionService;
+import com.restart.media_service.service.ImageCompressionService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.context.config.annotation.RefreshScope;

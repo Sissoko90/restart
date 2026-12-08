@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.config;
+package com.restart.gateway_service.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -68,7 +68,7 @@ class RepartitionDeChargeTest {
      * sujet bouge — se taire aurait ete le defaut.
      */
     private static final Path SOURCE = Path.of(
-            "src/main/java/com/abdatytch/gateway_service/routing/ChoixDInstance.java");
+            "src/main/java/com/restart/gateway_service/routing/ChoixDInstance.java");
 
     /** Le motif exact du defaut : prendre la premiere instance venue. */
     private static final Pattern PREMIERE_INSTANCE = Pattern.compile(

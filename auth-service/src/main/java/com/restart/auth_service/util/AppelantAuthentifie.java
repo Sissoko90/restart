@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.util;
+package com.restart.auth_service.util;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;

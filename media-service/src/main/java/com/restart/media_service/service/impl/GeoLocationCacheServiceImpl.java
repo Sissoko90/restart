@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.service.CacheService;
-import com.abdatytch.media_service.service.GeoLocationService;
+import com.restart.media_service.service.CacheService;
+import com.restart.media_service.service.GeoLocationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,10 +1,10 @@
-package com.abdatytch.gateway_service.config;
+package com.restart.gateway_service.config;
 
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.commons.security.JwtClaimsReader;
-import com.abdatytch.gateway_service.routing.CheminCible;
-import com.abdatytch.gateway_service.security.ClientIpResolver;
-import com.abdatytch.gateway_service.security.JwtWebFilter;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.JwtClaimsReader;
+import com.restart.gateway_service.routing.CheminCible;
+import com.restart.gateway_service.security.ClientIpResolver;
+import com.restart.gateway_service.security.JwtWebFilter;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.jsonwebtoken.Claims;
 import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOperator;
@@ -148,13 +148,13 @@ public class GatewayRoutesConfig {
      * {@code WebClient} ne sait pas faire. Deux copies auraient donne deux
      * politiques d'equilibrage pour une seule passerelle.
      *
-     * <p>{@link com.abdatytch.gateway_service.routing.ChoixDInstance} porte le
+     * <p>{@link com.restart.gateway_service.routing.ChoixDInstance} porte le
      * raisonnement : l'equilibrage round-robin, le repli journalise quand aucun
      * equilibreur n'existe, et le defaut d'origine qu'il corrige — la
      * resolution par {@code getInstances(nom).next()}, qui envoyait tout le
      * trafic a une seule instance.
      */
-    private final com.abdatytch.gateway_service.routing.ChoixDInstance choixDInstance;
+    private final com.restart.gateway_service.routing.ChoixDInstance choixDInstance;
     private final CircuitBreaker authServiceCircuitBreaker;
     private final CircuitBreaker userServiceCircuitBreaker;
     private final CircuitBreaker defaultCircuitBreaker;
@@ -174,7 +174,7 @@ public class GatewayRoutesConfig {
             new com.fasterxml.jackson.databind.ObjectMapper();
 
     public GatewayRoutesConfig(
-            com.abdatytch.gateway_service.routing.ChoixDInstance choixDInstance,
+            com.restart.gateway_service.routing.ChoixDInstance choixDInstance,
             ClientIpResolver clientIpResolver,
             HMACSignatureUtil hmacSignatureUtil,
             @Qualifier("authServiceCircuitBreaker") CircuitBreaker authServiceCircuitBreaker,
@@ -1230,7 +1230,7 @@ public class GatewayRoutesConfig {
     /**
 
      * Récupère les claims JWT déjà VALIDÉS (signature RSA + issuer + audience) par
-     * {@link com.abdatytch.gateway_service.security.JwtWebFilter}, publiés dans les
+     * {@link com.restart.gateway_service.security.JwtWebFilter}, publiés dans les
      * attributs d'échange.
      *
      * Remplace l'ancien décodage Base64 manuel du payload : celui-ci n'était pas

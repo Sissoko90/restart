@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.service.DocumentQualityService;
+import com.restart.media_service.service.DocumentQualityService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;

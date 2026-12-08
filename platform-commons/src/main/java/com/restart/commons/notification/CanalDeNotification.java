@@ -1,4 +1,4 @@
-package com.abdatytch.commons.notification;
+package com.restart.commons.notification;
 
 /**
  * Les canaux par lesquels une notification peut etre remise.

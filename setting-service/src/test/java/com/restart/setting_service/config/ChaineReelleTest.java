@@ -1,9 +1,9 @@
-package com.abdatytch.setting_service.config;
+package com.restart.setting_service.config;
 
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.setting_service.security.GatewayAccessWebFilter;
-import com.abdatytch.setting_service.security.JwtAuthenticationWebFilter;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.setting_service.security.GatewayAccessWebFilter;
+import com.restart.setting_service.security.JwtAuthenticationWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

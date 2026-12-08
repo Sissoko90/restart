@@ -1,8 +1,8 @@
-package com.abdatytch.market_service.config;
+package com.restart.market_service.config;
 
-import com.abdatytch.commons.resilience.DisjoncteurSortant;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.market_service.exception.MarketException;
+import com.restart.commons.resilience.DisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.market_service.exception.MarketException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

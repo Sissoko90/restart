@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.commons.geo.LocalisationIp;
-import com.abdatytch.media_service.service.GeoLocationService;
+import com.restart.commons.geo.LocalisationIp;
+import com.restart.media_service.service.GeoLocationService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

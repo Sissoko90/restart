@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service;
+package com.restart.auth_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -15,7 +15,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
  * @EnableKafka : Active Kafka pour publication d'événements
  *
  * Note : @EnableJpaAuditing a disparu avec JPA. L'audit (id, createdAt, updatedAt)
- * est assuré par les callbacks de {@link com.abdatytch.auth_service.config.R2dbcAuditingConfig}.
+ * est assuré par les callbacks de {@link com.restart.auth_service.config.R2dbcAuditingConfig}.
  */
 @SpringBootApplication
 @EnableDiscoveryClient
@@ -25,7 +25,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 // @SpringBootApplication. C'est ce qui a fait echouer le demarrage sur une
 // double definition du bean superAdminSeeder, alors que le test de contexte
 // passait. Le balayage est limite au paquet qui contient reellement les clients.
-@EnableFeignClients(basePackages = "com.abdatytch.auth_service.client")
+@EnableFeignClients(basePackages = "com.restart.auth_service.client")
 @EnableKafka
 @EnableAsync
 public class AuthServiceApplication {

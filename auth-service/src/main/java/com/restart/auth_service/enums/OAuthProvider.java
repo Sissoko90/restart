@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.enums;
+package com.restart.auth_service.enums;
 
 /**
  * Enum représentant les providers OAuth2 supportés

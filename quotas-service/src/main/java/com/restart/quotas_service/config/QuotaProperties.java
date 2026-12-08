@@ -1,7 +1,7 @@
-package com.abdatytch.quotas_service.config;
+package com.restart.quotas_service.config;
 
-import com.abdatytch.quotas_service.enums.QuotaResource;
-import com.abdatytch.quotas_service.enums.QuotaTier;
+import com.restart.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.enums.QuotaTier;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;

@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.dto.request.BlocageDePaysRequest;
-import com.abdatytch.security_service.dto.response.PaysBloqueResponse;
+import com.restart.security_service.dto.request.BlocageDePaysRequest;
+import com.restart.security_service.dto.response.PaysBloqueResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -48,7 +48,7 @@ public interface IPaysBloqueService {
      * {@code block-multiple}, et que l'usage reel est de refuser une liste.
      * Traiter un code par appel multiplierait les republications.
      *
-     * @throws com.abdatytch.security_service.exception.SecurityPolicyException si
+     * @throws com.restart.security_service.exception.SecurityPolicyException si
      *         un code n'est pas un ISO 3166-1 alpha-2 — <b>apres</b>
      *         normalisation, pour que {@code ml} soit accepte
      */
@@ -60,7 +60,7 @@ public interface IPaysBloqueService {
      * <p>La ligne n'est pas supprimee : savoir qu'un pays a ete refuse puis
      * accepte, par qui et quand, est ce qu'un journal d'audit doit montrer.
      *
-     * @throws com.abdatytch.security_service.exception.SecurityPolicyException si
+     * @throws com.restart.security_service.exception.SecurityPolicyException si
      *         le code est invalide, ou si ce pays n'est pas refuse — les deux
      *         sont distingues, contrairement a l'implementation remplacee
      */

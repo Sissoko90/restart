@@ -1,4 +1,4 @@
-package com.abdatytch.commons.observability;
+package com.restart.commons.observability;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

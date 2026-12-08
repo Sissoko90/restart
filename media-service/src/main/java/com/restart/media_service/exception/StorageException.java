@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.exception;
+package com.restart.media_service.exception;
 
 public class StorageException extends RuntimeException {
     public StorageException(String message) {

@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.constants.ServiceConstants;
-import com.abdatytch.auth_service.dto.request.GeoLocationData;
-import com.abdatytch.auth_service.dto.response.DeviceInfo;
-import com.abdatytch.auth_service.entities.AuthenticationLog;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
-import com.abdatytch.auth_service.repository.AuthenticationLogRepository;
-import com.abdatytch.auth_service.service.IAuthenticationLogService;
-import com.abdatytch.auth_service.service.IDeviceInfoService;
+import com.restart.auth_service.constants.ServiceConstants;
+import com.restart.auth_service.dto.request.GeoLocationData;
+import com.restart.auth_service.dto.response.DeviceInfo;
+import com.restart.auth_service.entities.AuthenticationLog;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
+import com.restart.auth_service.repository.AuthenticationLogRepository;
+import com.restart.auth_service.service.IAuthenticationLogService;
+import com.restart.auth_service.service.IDeviceInfoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

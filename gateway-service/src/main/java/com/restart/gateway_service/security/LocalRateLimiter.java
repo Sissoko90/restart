@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;

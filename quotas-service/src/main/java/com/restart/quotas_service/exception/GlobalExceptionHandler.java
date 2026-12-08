@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.exception;
+package com.restart.quotas_service.exception;
 
-import com.abdatytch.quotas_service.constant.QuotasConstants;
+import com.restart.quotas_service.constant.QuotasConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

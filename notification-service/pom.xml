@@ -12,13 +12,13 @@
 	  <modules> du reacteur — personne ne le compilait.
 	-->
 	<parent>
-		<groupId>com.abdatytch</groupId>
+		<groupId>com.restart</groupId>
 		<artifactId>restart-platform</artifactId>
 		<version>0.0.1-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>notification-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>Notification Service</name>
@@ -212,7 +212,7 @@
 		  ont diverge.
 		-->
 		<dependency>
-			<groupId>com.abdatytch</groupId>
+			<groupId>com.restart</groupId>
 			<artifactId>platform-commons</artifactId>
 			<version>0.0.1-SNAPSHOT</version>
 		</dependency>

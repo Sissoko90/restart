@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
 import reactor.core.publisher.Mono;
 

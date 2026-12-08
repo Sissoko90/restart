@@ -1,4 +1,4 @@
-package com.abdatytch.commons.geo;
+package com.restart.commons.geo;
 
 import com.maxmind.db.Reader;
 import com.maxmind.geoip2.DatabaseReader;

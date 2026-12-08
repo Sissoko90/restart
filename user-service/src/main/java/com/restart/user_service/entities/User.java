@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.entities;
+package com.restart.user_service.entities;
 
-import com.abdatytch.user_service.enums.UserStatus;
+import com.restart.user_service.enums.UserStatus;
 import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.data.relational.core.mapping.Column;
 

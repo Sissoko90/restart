@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.constants.WebConstants;
-import com.abdatytch.auth_service.dto.response.UserResponse;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.UserMapper;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IAccountErasureService;
-import com.abdatytch.auth_service.service.IInternalAccountService;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.constants.WebConstants;
+import com.restart.auth_service.dto.response.UserResponse;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.UserMapper;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IAccountErasureService;
+import com.restart.auth_service.service.IInternalAccountService;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

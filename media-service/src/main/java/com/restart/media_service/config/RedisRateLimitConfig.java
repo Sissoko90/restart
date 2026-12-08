@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.commons.security.GatewayClientIp;
+import com.restart.commons.security.GatewayClientIp;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

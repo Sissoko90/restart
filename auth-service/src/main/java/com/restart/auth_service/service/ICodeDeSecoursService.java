@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.EtatDesCodesResponse;
-import com.abdatytch.auth_service.dto.response.LotDeCodesResponse;
-import com.abdatytch.auth_service.entities.User;
+import com.restart.auth_service.dto.response.EtatDesCodesResponse;
+import com.restart.auth_service.dto.response.LotDeCodesResponse;
+import com.restart.auth_service.entities.User;
 import reactor.core.publisher.Mono;
 
 /**
@@ -44,7 +44,7 @@ public interface ICodeDeSecoursService {
      * ferait soupçonner une intrusion inexistante.
      *
      * @param user compte dont le second facteur est actif
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code 2FA_9001} si le second facteur n'est pas actif — des codes
      *         de secours ne secourent de rien quand il n'y a rien a contourner
      */

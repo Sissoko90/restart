@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.config;
+package com.restart.order_service.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerConfig;

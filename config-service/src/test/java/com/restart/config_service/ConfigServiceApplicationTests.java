@@ -1,4 +1,4 @@
-package com.abdatytch.config_service;
+package com.restart.config_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

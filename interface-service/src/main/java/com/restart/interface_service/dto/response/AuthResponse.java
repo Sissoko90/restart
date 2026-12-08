@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.dto.response;
+package com.restart.interface_service.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;

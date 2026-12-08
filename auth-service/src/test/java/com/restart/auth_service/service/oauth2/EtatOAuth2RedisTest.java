@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.exception.AuthException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

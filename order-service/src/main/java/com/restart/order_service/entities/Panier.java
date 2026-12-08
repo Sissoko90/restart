@@ -1,6 +1,6 @@
-package com.abdatytch.order_service.entities;
+package com.restart.order_service.entities;
 
-import com.abdatytch.order_service.enums.StatutPanier;
+import com.restart.order_service.enums.StatutPanier;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 

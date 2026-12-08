@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Câblage des filtres — aucun ne doit s'exécuter deux fois")
 class FilterWiringTest {
 
-    private static final String BASE_PACKAGE = "com.abdatytch.gateway_service";
+    private static final String BASE_PACKAGE = "com.restart.gateway_service";
 
     /**
      * Filtres légitimement publiés comme beans, donc placés dans la chaîne
@@ -120,7 +120,7 @@ class FilterWiringTest {
                 new PathTraversalWebFilter(resolver),
                 new XssProtectionWebFilter(resolver),
                 new BodyXssScannerWebFilter(resolver),
-                new com.abdatytch.gateway_service.filter.ApiVersionWebFilter()
+                new com.restart.gateway_service.filter.ApiVersionWebFilter()
         );
 
         assertThat(filters).doesNotContainNull();

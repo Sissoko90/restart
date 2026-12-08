@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.routing;
+package com.restart.gateway_service.routing;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,9 +42,9 @@ class UneSeuleSourceDuCheminCibleTest {
      * est celui du module.
      */
     private static final String FILTRE =
-            "src/main/java/com/abdatytch/gateway_service/filter/GatewaySignatureFilter.java";
+            "src/main/java/com/restart/gateway_service/filter/GatewaySignatureFilter.java";
     private static final String ROUTEUR =
-            "src/main/java/com/abdatytch/gateway_service/config/GatewayRoutesConfig.java";
+            "src/main/java/com/restart/gateway_service/config/GatewayRoutesConfig.java";
 
     private String source(String chemin) throws IOException {
         Path fichier = Path.of(chemin);

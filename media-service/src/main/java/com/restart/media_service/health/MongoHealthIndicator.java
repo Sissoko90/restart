@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.health;
+package com.restart.media_service.health;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

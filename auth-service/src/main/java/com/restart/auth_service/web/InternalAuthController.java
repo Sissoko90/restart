@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.WebConstants;
-import com.abdatytch.auth_service.dto.response.UserResponse;
-import com.abdatytch.auth_service.service.IInternalAccountService;
-import com.abdatytch.auth_service.service.IUserRoleManagementService;
-import com.abdatytch.commons.security.SecretComparisonUtil;
+import com.restart.auth_service.constants.WebConstants;
+import com.restart.auth_service.dto.response.UserResponse;
+import com.restart.auth_service.service.IInternalAccountService;
+import com.restart.auth_service.service.IUserRoleManagementService;
+import com.restart.commons.security.SecretComparisonUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

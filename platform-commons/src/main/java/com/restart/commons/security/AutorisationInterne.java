@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +44,7 @@ import reactor.core.publisher.Mono;
  * <h2>Pourquoi une classe ordinaire et non un {@code @Component}</h2>
  *
  * platform-commons ne contient aucun composant Spring, et aucun service ne
- * scanne {@code com.abdatytch.commons}. Un {@code @Component} ici ne serait
+ * scanne {@code com.restart.commons}. Un {@code @Component} ici ne serait
  * instancie nulle part — present, et inerte. Chaque module declare donc son
  * {@code @Bean}, comme pour {@code DisjoncteurSortant}.
  *

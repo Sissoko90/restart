@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.constants;
+package com.restart.interface_service.constants;
 
 /**
  * Constantes globales de l'application

@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;

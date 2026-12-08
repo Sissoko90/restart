@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +34,7 @@ public class IpBlacklistWebFilter implements WebFilter {
 
     /**
      * Convention partagée, désormais détenue par
-     * {@link com.abdatytch.commons.security.ClesRedisSecurite}.
+     * {@link com.restart.commons.security.ClesRedisSecurite}.
      *
      * <p>Le littéral vivait ici, et security-service a besoin du même pour
      * ALIMENTER cette liste. Deux littéraux dans deux modules auraient divergé
@@ -46,9 +46,9 @@ public class IpBlacklistWebFilter implements WebFilter {
      * elles ne portent plus la valeur.
      */
     public static final String BLACKLIST_KEY_PREFIX =
-            com.abdatytch.commons.security.ClesRedisSecurite.PREFIXE_IP_BLOQUEE;
+            com.restart.commons.security.ClesRedisSecurite.PREFIXE_IP_BLOQUEE;
     public static final String VIOLATION_KEY_PREFIX =
-            com.abdatytch.commons.security.ClesRedisSecurite.PREFIXE_VIOLATIONS_IP;
+            com.restart.commons.security.ClesRedisSecurite.PREFIXE_VIOLATIONS_IP;
 
     private static final int VIOLATIONS_BEFORE_BLACKLIST = 10;
     private static final Duration VIOLATION_WINDOW = Duration.ofMinutes(5);

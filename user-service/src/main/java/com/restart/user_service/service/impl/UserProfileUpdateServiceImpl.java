@@ -1,10 +1,10 @@
-package com.abdatytch.user_service.service.impl;
+package com.restart.user_service.service.impl;
 
-import com.abdatytch.user_service.cache.CacheDesComptes;
-import com.abdatytch.user_service.exception.ResourceNotFoundException;
-import com.abdatytch.user_service.repository.UserRepository;
-import com.abdatytch.user_service.service.FileStorageService;
-import com.abdatytch.user_service.service.UserProfileUpdateService;
+import com.restart.user_service.cache.CacheDesComptes;
+import com.restart.user_service.exception.ResourceNotFoundException;
+import com.restart.user_service.repository.UserRepository;
+import com.restart.user_service.service.FileStorageService;
+import com.restart.user_service.service.UserProfileUpdateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

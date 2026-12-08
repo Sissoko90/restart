@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.exception;
+package com.restart.auth_service.exception;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
+import com.restart.auth_service.constants.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -266,7 +266,7 @@ class GlobalExceptionHandlerTest {
         @DisplayName("ResourceNotFoundException rend 404, pas 500")
         void ressourceAbsenteRend404() {
             var reponse = handler.handleResourceNotFound(
-                    new com.abdatytch.auth_service.exception.ResourceNotFoundException(
+                    new com.restart.auth_service.exception.ResourceNotFoundException(
                             "Utilisateur introuvable"));
 
             assertThat(reponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

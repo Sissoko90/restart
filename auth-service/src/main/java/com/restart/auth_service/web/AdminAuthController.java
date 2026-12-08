@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.dto.request.AdminLoginRequest;
-import com.abdatytch.auth_service.dto.request.TotpResetRequest;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.dto.response.TotpEnrolementResponse;
-import com.abdatytch.auth_service.service.IAdminAuthService;
-import com.abdatytch.auth_service.util.ReactiveRequestUtil;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.dto.request.AdminLoginRequest;
+import com.restart.auth_service.dto.request.TotpResetRequest;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.dto.response.TotpEnrolementResponse;
+import com.restart.auth_service.service.IAdminAuthService;
+import com.restart.auth_service.util.ReactiveRequestUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

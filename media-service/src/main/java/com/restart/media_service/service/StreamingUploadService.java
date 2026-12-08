@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
 import org.springframework.core.io.buffer.DataBuffer;
 import reactor.core.publisher.Flux;

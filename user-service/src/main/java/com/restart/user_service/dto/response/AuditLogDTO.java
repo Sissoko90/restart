@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.dto.response;
+package com.restart.user_service.dto.response;
 
-import com.abdatytch.user_service.enums.ActionType;
+import com.restart.user_service.enums.ActionType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

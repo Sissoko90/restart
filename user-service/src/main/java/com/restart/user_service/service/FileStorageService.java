@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
 import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Mono;

@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IAuthService;
-import com.abdatytch.auth_service.service.ISessionService;
-import com.abdatytch.auth_service.service.oauth2.IComptesSociauxService;
-import com.abdatytch.auth_service.service.IAlerteDeSecuriteService;
-import com.abdatytch.auth_service.service.IAppareilDeConfianceService;
-import com.abdatytch.auth_service.service.ICodeDeSecoursService;
-import com.abdatytch.auth_service.service.IConfirmationDeContactService;
-import com.abdatytch.auth_service.service.ISecondFacteurService;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IAuthService;
+import com.restart.auth_service.service.ISessionService;
+import com.restart.auth_service.service.oauth2.IComptesSociauxService;
+import com.restart.auth_service.service.IAlerteDeSecuriteService;
+import com.restart.auth_service.service.IAppareilDeConfianceService;
+import com.restart.auth_service.service.ICodeDeSecoursService;
+import com.restart.auth_service.service.IConfirmationDeContactService;
+import com.restart.auth_service.service.ISecondFacteurService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -60,7 +60,7 @@ class FournisseursOAuth2EnTableauTest {
         CompteUtilisateurController controleur = new CompteUtilisateurController(
                 Mockito.mock(IAuthService.class),
                 Mockito.mock(ISecondFacteurService.class),
-                Mockito.mock(com.abdatytch.auth_service.service.IMotDePasseService.class),
+                Mockito.mock(com.restart.auth_service.service.IMotDePasseService.class),
                 Mockito.mock(ISessionService.class),
                 Mockito.mock(IConfirmationDeContactService.class),
                 comptesSociaux,

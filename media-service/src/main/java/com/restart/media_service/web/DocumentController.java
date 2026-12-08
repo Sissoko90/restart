@@ -1,15 +1,15 @@
-package com.abdatytch.media_service.web;
+package com.restart.media_service.web;
 
-import com.abdatytch.media_service.dto.request.DocumentUploadRequest;
-import com.abdatytch.media_service.dto.response.DocumentDetailResponse;
-import com.abdatytch.media_service.dto.response.DocumentListResponse;
-import com.abdatytch.media_service.dto.response.DocumentUploadResponse;
-import com.abdatytch.media_service.dto.response.UserDocumentStatusResponse;
-import com.abdatytch.media_service.enums.UserRole;
-import com.abdatytch.media_service.service.DocumentRequirementService;
-import com.abdatytch.media_service.service.DocumentService;
-import com.abdatytch.media_service.service.StreamingUploadService;
-import com.abdatytch.media_service.service.DocumentTypeValidationService;
+import com.restart.media_service.dto.request.DocumentUploadRequest;
+import com.restart.media_service.dto.response.DocumentDetailResponse;
+import com.restart.media_service.dto.response.DocumentListResponse;
+import com.restart.media_service.dto.response.DocumentUploadResponse;
+import com.restart.media_service.dto.response.UserDocumentStatusResponse;
+import com.restart.media_service.enums.UserRole;
+import com.restart.media_service.service.DocumentRequirementService;
+import com.restart.media_service.service.DocumentService;
+import com.restart.media_service.service.StreamingUploadService;
+import com.restart.media_service.service.DocumentTypeValidationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;

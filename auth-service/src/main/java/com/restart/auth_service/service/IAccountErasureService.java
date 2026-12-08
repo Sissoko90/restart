@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.EtatEffacementResponse;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.dto.response.EtatEffacementResponse;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;

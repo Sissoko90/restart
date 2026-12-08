@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;

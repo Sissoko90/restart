@@ -1,7 +1,7 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.repositories.SurchargeDeModeleRepository;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.repositories.SurchargeDeModeleRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -119,9 +119,9 @@ class MoteurDeModelesHtmlTest {
         void marqueurInconnuPreserve() {
             SurchargeDeModeleRepository surcharges = mock(SurchargeDeModeleRepository.class);
             when(surcharges.findAll()).thenReturn(Flux.just(
-                    com.abdatytch.notification_service.entities.SurchargeDeModele.de(
+                    com.restart.notification_service.entities.SurchargeDeModele.de(
                             "essai.accolades.corps", "texte", "test"),
-                    com.abdatytch.notification_service.entities.SurchargeDeModele.de(
+                    com.restart.notification_service.entities.SurchargeDeModele.de(
                             "essai.accolades." + CleDeModele.CORPS_HTML,
                             "<style>p { color: red; }</style><p>{connue}</p><p>{inconnue}</p>",
                             "test")));
@@ -164,9 +164,9 @@ class MoteurDeModelesHtmlTest {
         private String rendu(String valeurDeLaVariable) {
             SurchargeDeModeleRepository surcharges = mock(SurchargeDeModeleRepository.class);
             when(surcharges.findAll()).thenReturn(Flux.just(
-                    com.abdatytch.notification_service.entities.SurchargeDeModele.de(
+                    com.restart.notification_service.entities.SurchargeDeModele.de(
                             "essai.html.corps", "texte {valeur}", "test"),
-                    com.abdatytch.notification_service.entities.SurchargeDeModele.de(
+                    com.restart.notification_service.entities.SurchargeDeModele.de(
                             "essai.html." + CleDeModele.CORPS_HTML,
                             "<p>{valeur}</p>", "test")));
 
@@ -222,7 +222,7 @@ class MoteurDeModelesHtmlTest {
         void texteBrutNonEchappe() {
             SurchargeDeModeleRepository surcharges = mock(SurchargeDeModeleRepository.class);
             when(surcharges.findAll()).thenReturn(Flux.just(
-                    com.abdatytch.notification_service.entities.SurchargeDeModele.de(
+                    com.restart.notification_service.entities.SurchargeDeModele.de(
                             "essai.texte.corps", "valeur : {valeur}", "test")));
             var moteur = new MoteurDeModeles(
                     new ClassPathResource("modeles-notification.properties"), surcharges);

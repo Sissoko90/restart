@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.entities;
+package com.restart.setting_service.entities;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

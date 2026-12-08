@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.exception;
+package com.restart.interface_service.exception;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

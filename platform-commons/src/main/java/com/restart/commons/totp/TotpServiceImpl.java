@@ -1,6 +1,6 @@
-package com.abdatytch.commons.totp;
+package com.restart.commons.totp;
 
-import com.abdatytch.commons.security.SecretComparisonUtil;
+import com.restart.commons.security.SecretComparisonUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;

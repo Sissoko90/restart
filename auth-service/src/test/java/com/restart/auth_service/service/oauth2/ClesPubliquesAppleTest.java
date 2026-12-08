@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.auth_service.config.DisjoncteurSortantConfig;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.auth_service.config.DisjoncteurSortantConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.jsonwebtoken.Jwts;

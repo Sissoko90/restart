@@ -1,10 +1,10 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.dto.response.NotificationResponse;
-import com.abdatytch.notification_service.entities.Notification;
-import com.abdatytch.notification_service.repositories.NotificationRepository;
-import com.abdatytch.notification_service.service.impl.MoteurDeModeles;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.dto.response.NotificationResponse;
+import com.restart.notification_service.entities.Notification;
+import com.restart.notification_service.repositories.NotificationRepository;
+import com.restart.notification_service.service.impl.MoteurDeModeles;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;

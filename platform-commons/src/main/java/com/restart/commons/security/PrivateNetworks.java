@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 /**
  * Les plages d'adresses depuis lesquelles un service de la plateforme peut

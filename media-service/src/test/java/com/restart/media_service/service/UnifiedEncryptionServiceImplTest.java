@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
-import com.abdatytch.media_service.service.impl.UnifiedEncryptionServiceImpl;
+import com.restart.media_service.service.impl.UnifiedEncryptionServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

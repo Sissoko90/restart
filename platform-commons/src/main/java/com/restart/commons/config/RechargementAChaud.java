@@ -1,4 +1,4 @@
-package com.abdatytch.commons.config;
+package com.restart.commons.config;
 
 /**
  * Comment la configuration des services se recharge sans redemarrage.

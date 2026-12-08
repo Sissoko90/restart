@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.event.DocumentEvent;
-import com.abdatytch.media_service.service.DocumentEventPublisher;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.event.DocumentEvent;
+import com.restart.media_service.service.DocumentEventPublisher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;

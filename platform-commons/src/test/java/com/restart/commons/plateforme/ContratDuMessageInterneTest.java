@@ -1,7 +1,7 @@
-package com.abdatytch.commons.plateforme;
+package com.restart.commons.plateforme;
 
-import com.abdatytch.commons.security.AutorisationInterne;
-import com.abdatytch.commons.security.CheminInterne;
+import com.restart.commons.security.AutorisationInterne;
+import com.restart.commons.security.CheminInterne;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -78,11 +78,11 @@ class ContratDuMessageInterneTest {
      * le refus. Ce test compare donc le client PARTAGE au controleur.
      */
     private static final Path CLIENT = Path.of(
-            "platform-commons/src/main/java/com/abdatytch/commons/"
+            "platform-commons/src/main/java/com/restart/commons/"
                     + "notification/ClientMessagerieNotification.java");
 
     private static final Path CONTROLEUR = Path.of(
-            "notification-service/src/main/java/com/abdatytch/notification_service/"
+            "notification-service/src/main/java/com/restart/notification_service/"
                     + "web/InternalMessageController.java");
 
     /** Le record envoye par le client, et celui que le controleur recoit. */

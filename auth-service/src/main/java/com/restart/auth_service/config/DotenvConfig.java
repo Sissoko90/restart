@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.constants.ConfigConstants;
+import com.restart.auth_service.constants.ConfigConstants;
 import io.github.cdimascio.dotenv.Dotenv;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

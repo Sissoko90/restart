@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.dto.request;
+package com.restart.market_service.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

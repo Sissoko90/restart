@@ -1,6 +1,6 @@
-package com.abdatytch.market_service.client;
+package com.restart.market_service.client;
 
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.entities.VerificationCode;
-import com.abdatytch.auth_service.enums.VerificationCodeType;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.entities.VerificationCode;
+import com.restart.auth_service.enums.VerificationCodeType;
 import reactor.core.publisher.Mono;
 
 /**

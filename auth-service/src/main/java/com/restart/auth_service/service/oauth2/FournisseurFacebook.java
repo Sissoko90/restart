@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ServiceConstants;
-import com.abdatytch.auth_service.dto.response.OAuth2UserInfo;
-import com.abdatytch.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ServiceConstants;
+import com.restart.auth_service.dto.response.OAuth2UserInfo;
+import com.restart.auth_service.enums.OAuthProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -14,8 +14,8 @@ import reactor.core.scheduler.Schedulers;
 
 import java.util.Map;
 
-import static com.abdatytch.auth_service.service.oauth2.FournisseurGoogle.encoder;
-import static com.abdatytch.auth_service.service.oauth2.FournisseurGoogle.estRenseigne;
+import static com.restart.auth_service.service.oauth2.FournisseurGoogle.encoder;
+import static com.restart.auth_service.service.oauth2.FournisseurGoogle.estRenseigne;
 
 /**
  * Facebook, derriere {@link IFournisseurOAuth2}.

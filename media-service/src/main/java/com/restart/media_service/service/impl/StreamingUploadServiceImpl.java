@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.exception.StorageException;
-import com.abdatytch.media_service.service.StreamingUploadService;
-import com.abdatytch.media_service.utils.FileNameSanitizer;
+import com.restart.media_service.exception.StorageException;
+import com.restart.media_service.service.StreamingUploadService;
+import com.restart.media_service.utils.FileNameSanitizer;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import lombok.RequiredArgsConstructor;

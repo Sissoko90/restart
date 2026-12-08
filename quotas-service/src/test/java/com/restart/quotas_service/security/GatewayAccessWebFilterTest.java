@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.security;
+package com.restart.quotas_service.security;
 
-import com.abdatytch.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.HMACSignatureUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

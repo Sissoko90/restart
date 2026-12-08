@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.event;
+package com.restart.media_service.event;
 
-import com.abdatytch.media_service.enums.DocumentStatus;
+import com.restart.media_service.enums.DocumentStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

@@ -1,25 +1,25 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.request.BiometricRegistrationRequest;
-import com.abdatytch.auth_service.dto.request.BiometricVerificationRequest;
-import com.abdatytch.auth_service.dto.response.BiometricCredentialResponse;
-import com.abdatytch.auth_service.dto.response.BiometricRegistrationResponse;
-import com.abdatytch.auth_service.dto.response.BiometricVerificationResponse;
-import com.abdatytch.auth_service.entities.BiometricCredential;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.BiometricType;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.util.IdentifiantDeCompte;
-import com.abdatytch.auth_service.repository.BiometricCredentialRepository;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IBiometricAuthService;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.auth_service.service.IRefreshTokenService;
-import com.abdatytch.auth_service.security.webauthn.WebAuthnVerifier;
-import com.abdatytch.auth_service.security.webauthn.WebAuthnVerificationException;
-import com.abdatytch.commons.security.SecretComparisonUtil;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.request.BiometricRegistrationRequest;
+import com.restart.auth_service.dto.request.BiometricVerificationRequest;
+import com.restart.auth_service.dto.response.BiometricCredentialResponse;
+import com.restart.auth_service.dto.response.BiometricRegistrationResponse;
+import com.restart.auth_service.dto.response.BiometricVerificationResponse;
+import com.restart.auth_service.entities.BiometricCredential;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.BiometricType;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.util.IdentifiantDeCompte;
+import com.restart.auth_service.repository.BiometricCredentialRepository;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IBiometricAuthService;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.auth_service.service.IRefreshTokenService;
+import com.restart.auth_service.security.webauthn.WebAuthnVerifier;
+import com.restart.auth_service.security.webauthn.WebAuthnVerificationException;
+import com.restart.commons.security.SecretComparisonUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
@@ -45,7 +45,7 @@ import java.util.UUID;
  * bloquante {@code RedisTemplate} retenait un thread de l'EventLoop.
  *
  * <p>La vérification est déléguée à
- * {@link com.abdatytch.auth_service.security.webauthn.WebAuthnVerifier}, qui
+ * {@link com.restart.auth_service.security.webauthn.WebAuthnVerifier}, qui
  * s'appuie sur {@code webauthn4j}. Elle remplace un placeholder qui encodait en
  * Base64 la concaténation des champs : l'appelant fournissant tous ces champs
  * sauf la clé publique — qui n'est pas un secret — il pouvait se faire émettre
@@ -71,7 +71,7 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
     private final ReactiveRedisTemplate<String, String> reactiveRedisTemplate;
     private final WebAuthnVerifier webAuthnVerifier;
     private final IRefreshTokenService refreshTokenService;
-    private final com.abdatytch.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService;
+    private final com.restart.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService;
     /**
      * Le verrou de compte, OPPOSÉ ici aussi.
      *
@@ -81,7 +81,7 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
      * réutilise le détenteur unique de la règle ({@code assurerNonVerrouille}),
      * jamais une copie locale du test « verrouillé ».
      */
-    private final com.abdatytch.auth_service.service.IAccountLockoutService accountLockoutService;
+    private final com.restart.auth_service.service.IAccountLockoutService accountLockoutService;
 
     /**
      * Interrupteur d'exploitation du parcours biometrique. Actif par defaut.
@@ -192,7 +192,7 @@ public class BiometricAuthServiceImpl implements IBiometricAuthService {
                 .flatMap(reponse -> requireUser(userId)
                         .flatMap(user -> alerteDeSecuriteService.securiteActivee(user,
                                 "la biométrie (empreinte / visage)",
-                                com.abdatytch.auth_service.dto.ContexteDeSecurite.de(null, null))
+                                com.restart.auth_service.dto.ContexteDeSecurite.de(null, null))
                                 .thenReturn(reponse))
                         .defaultIfEmpty(reponse));
     }

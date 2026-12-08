@@ -1,7 +1,7 @@
-package com.abdatytch.gateway_service.websocket;
+package com.restart.gateway_service.websocket;
 
-import com.abdatytch.gateway_service.routing.ChoixDInstance;
-import com.abdatytch.gateway_service.security.ClientIpResolver;
+import com.restart.gateway_service.routing.ChoixDInstance;
+import com.restart.gateway_service.security.ClientIpResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.constants;
+package com.restart.media_service.constants;
 
 /**
  * Constantes métier pour le service média

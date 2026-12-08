@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.dto.response;
+package com.restart.user_service.dto.response;
 
 import java.time.LocalDateTime;
 import java.util.List;

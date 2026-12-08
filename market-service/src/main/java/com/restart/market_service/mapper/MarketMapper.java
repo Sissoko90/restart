@@ -1,17 +1,17 @@
-package com.abdatytch.market_service.mapper;
+package com.restart.market_service.mapper;
 
-import com.abdatytch.market_service.dto.response.AvisResponse;
-import com.abdatytch.market_service.dto.response.BoutiqueResponse;
-import com.abdatytch.market_service.dto.response.CaracteristiqueResponse;
-import com.abdatytch.market_service.dto.response.CategorieResponse;
-import com.abdatytch.market_service.dto.response.ProduitResponse;
-import com.abdatytch.market_service.dto.response.VarianteResponse;
-import com.abdatytch.market_service.entities.Avis;
-import com.abdatytch.market_service.entities.Boutique;
-import com.abdatytch.market_service.entities.Categorie;
-import com.abdatytch.market_service.entities.Produit;
-import com.abdatytch.market_service.entities.ProduitCaracteristique;
-import com.abdatytch.market_service.entities.ProduitVariante;
+import com.restart.market_service.dto.response.AvisResponse;
+import com.restart.market_service.dto.response.BoutiqueResponse;
+import com.restart.market_service.dto.response.CaracteristiqueResponse;
+import com.restart.market_service.dto.response.CategorieResponse;
+import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.dto.response.VarianteResponse;
+import com.restart.market_service.entities.Avis;
+import com.restart.market_service.entities.Boutique;
+import com.restart.market_service.entities.Categorie;
+import com.restart.market_service.entities.Produit;
+import com.restart.market_service.entities.ProduitCaracteristique;
+import com.restart.market_service.entities.ProduitVariante;
 
 import java.util.List;
 

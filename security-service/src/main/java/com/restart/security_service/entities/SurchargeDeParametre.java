@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.entities;
+package com.restart.security_service.entities;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,7 +18,7 @@ import java.time.Instant;
  * <h2>Seules les surcharges sont en base</h2>
  *
  * Les defauts vivent dans
- * {@link com.abdatytch.security_service.enums.ParametreDeSecurite}, en code.
+ * {@link com.restart.security_service.enums.ParametreDeSecurite}, en code.
  * Remettre un parametre a son defaut consiste donc a <b>supprimer</b> la ligne,
  * pas a y reecrire la valeur d'origine — sans quoi un changement de defaut dans
  * le code ne s'appliquerait jamais aux installations qui ont « remis a zero ».

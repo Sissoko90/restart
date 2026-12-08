@@ -1,11 +1,11 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.entities.JetonDAppareil;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.notification_service.repositories.JetonDAppareilRepository;
-import com.abdatytch.notification_service.service.CanalDeRemise;
-import com.abdatytch.notification_service.service.push.IClientPush;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.entities.JetonDAppareil;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.notification_service.repositories.JetonDAppareilRepository;
+import com.restart.notification_service.service.CanalDeRemise;
+import com.restart.notification_service.service.push.IClientPush;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

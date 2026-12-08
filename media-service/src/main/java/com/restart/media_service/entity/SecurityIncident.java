@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.entity;
+package com.restart.media_service.entity;
 
-import com.abdatytch.media_service.enums.SecurityThreatType;
+import com.restart.media_service.enums.SecurityThreatType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

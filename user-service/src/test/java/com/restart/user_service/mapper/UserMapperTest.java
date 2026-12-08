@@ -1,13 +1,13 @@
-package com.abdatytch.user_service.mapper;
+package com.restart.user_service.mapper;
 
-import com.abdatytch.user_service.client.ClientIdentiteAuth;
-import com.abdatytch.user_service.dto.request.UserCreationDTO;
-import com.abdatytch.user_service.dto.response.AuthUserDTO;
-import com.abdatytch.user_service.entities.User;
-import com.abdatytch.user_service.entities.UserProfile;
-import com.abdatytch.user_service.enums.UserRole;
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.repository.UserProfileRepository;
+import com.restart.user_service.client.ClientIdentiteAuth;
+import com.restart.user_service.dto.request.UserCreationDTO;
+import com.restart.user_service.dto.response.AuthUserDTO;
+import com.restart.user_service.entities.User;
+import com.restart.user_service.entities.UserProfile;
+import com.restart.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.repository.UserProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

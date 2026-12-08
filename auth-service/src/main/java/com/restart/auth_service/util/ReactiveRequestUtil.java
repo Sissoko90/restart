@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.util;
+package com.restart.auth_service.util;
 
-import com.abdatytch.commons.security.GatewayClientIp;
+import com.restart.commons.security.GatewayClientIp;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.server.ServerWebExchange;
 

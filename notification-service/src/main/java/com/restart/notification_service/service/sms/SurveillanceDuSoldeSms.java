@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
-import com.abdatytch.notification_service.constants.ServiceConstants;
+import com.restart.notification_service.constants.ServiceConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;

@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.dto.response;
+package com.restart.auth_service.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

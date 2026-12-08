@@ -1,7 +1,7 @@
-package com.abdatytch.order_service.entities;
+package com.restart.order_service.entities;
 
-import com.abdatytch.order_service.enums.RoleDeTransition;
-import com.abdatytch.order_service.enums.StatutCommande;
+import com.restart.order_service.enums.RoleDeTransition;
+import com.restart.order_service.enums.StatutCommande;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 

@@ -1,8 +1,8 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
-import com.abdatytch.user_service.dto.request.AuditLogCreateDTO;
-import com.abdatytch.user_service.dto.response.AuditLogDTO;
-import com.abdatytch.user_service.enums.ActionType;
+import com.restart.user_service.dto.request.AuditLogCreateDTO;
+import com.restart.user_service.dto.response.AuditLogDTO;
+import com.restart.user_service.enums.ActionType;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

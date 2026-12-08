@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.repository;
+package com.restart.interface_service.repository;
 
-import com.abdatytch.interface_service.entity.User;
+import com.restart.interface_service.entity.User;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;

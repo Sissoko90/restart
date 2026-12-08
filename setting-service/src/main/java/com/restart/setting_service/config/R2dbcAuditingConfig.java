@@ -1,7 +1,7 @@
-package com.abdatytch.setting_service.config;
+package com.restart.setting_service.config;
 
-import com.abdatytch.setting_service.entities.SystemSetting;
-import com.abdatytch.setting_service.entities.UserSetting;
+import com.restart.setting_service.entities.SystemSetting;
+import com.restart.setting_service.entities.UserSetting;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.r2dbc.mapping.event.AfterConvertCallback;

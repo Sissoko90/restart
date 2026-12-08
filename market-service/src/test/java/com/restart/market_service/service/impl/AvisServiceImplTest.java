@@ -1,15 +1,15 @@
-package com.abdatytch.market_service.service.impl;
+package com.restart.market_service.service.impl;
 
-import com.abdatytch.market_service.dto.request.AvisRequest;
-import com.abdatytch.market_service.entities.Avis;
-import com.abdatytch.market_service.entities.Produit;
-import com.abdatytch.market_service.enums.StatutModeration;
-import com.abdatytch.market_service.exception.MarketException;
-import com.abdatytch.market_service.exception.RefusExplique;
-import com.abdatytch.market_service.repository.AvisRepository;
-import com.abdatytch.market_service.repository.ProduitRepository;
-import com.abdatytch.market_service.metrics.MarketMetrics;
-import com.abdatytch.market_service.security.PorteeDuCatalogue;
+import com.restart.market_service.dto.request.AvisRequest;
+import com.restart.market_service.entities.Avis;
+import com.restart.market_service.entities.Produit;
+import com.restart.market_service.enums.StatutModeration;
+import com.restart.market_service.exception.MarketException;
+import com.restart.market_service.exception.RefusExplique;
+import com.restart.market_service.repository.AvisRepository;
+import com.restart.market_service.repository.ProduitRepository;
+import com.restart.market_service.metrics.MarketMetrics;
+import com.restart.market_service.security.PorteeDuCatalogue;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

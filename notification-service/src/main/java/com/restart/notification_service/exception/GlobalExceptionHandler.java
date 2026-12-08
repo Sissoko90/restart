@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.exception;
+package com.restart.notification_service.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

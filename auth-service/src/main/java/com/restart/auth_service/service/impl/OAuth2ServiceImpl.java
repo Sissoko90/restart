@@ -1,38 +1,38 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.service.IOAuth2Service;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.auth_service.service.IRefreshTokenService;
-import com.abdatytch.auth_service.service.IEventPublisher;
-import com.abdatytch.auth_service.service.IAuthenticationLogService;
-import com.abdatytch.auth_service.service.ISecondFacteurService;
-import com.abdatytch.auth_service.service.IVerificationCodeService;
+import com.restart.auth_service.service.IOAuth2Service;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.auth_service.service.IRefreshTokenService;
+import com.restart.auth_service.service.IEventPublisher;
+import com.restart.auth_service.service.IAuthenticationLogService;
+import com.restart.auth_service.service.ISecondFacteurService;
+import com.restart.auth_service.service.IVerificationCodeService;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.constants.ServiceConstants;
-import com.abdatytch.auth_service.dto.request.OAuth2CallbackRequest;
-import com.abdatytch.auth_service.dto.request.ProfileCompletionRequest;
-import com.abdatytch.auth_service.dto.response.OAuth2AuthResponse;
-import com.abdatytch.auth_service.dto.response.OAuth2UserInfo;
-import com.abdatytch.auth_service.entities.OAuthAccount;
-import com.abdatytch.auth_service.entities.RefreshToken;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.enums.Status;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.event.OAuth2ProfileCompletedEvent;
-import com.abdatytch.auth_service.event.UserCreatedEvent;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.OAuth2ResponseMapper;
-import com.abdatytch.auth_service.mappers.UserMapper;
-import com.abdatytch.auth_service.repository.OAuthAccountRepository;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.oauth2.CodeDeRemiseOAuth2Redis;
-import com.abdatytch.auth_service.service.oauth2.EtatOAuth2Redis;
-import com.abdatytch.auth_service.service.oauth2.IFournisseurOAuth2;
-import com.abdatytch.auth_service.service.oauth2.RegistreDesFournisseursOAuth2;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.constants.ServiceConstants;
+import com.restart.auth_service.dto.request.OAuth2CallbackRequest;
+import com.restart.auth_service.dto.request.ProfileCompletionRequest;
+import com.restart.auth_service.dto.response.OAuth2AuthResponse;
+import com.restart.auth_service.dto.response.OAuth2UserInfo;
+import com.restart.auth_service.entities.OAuthAccount;
+import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.enums.Status;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.auth_service.event.UserCreatedEvent;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.OAuth2ResponseMapper;
+import com.restart.auth_service.mappers.UserMapper;
+import com.restart.auth_service.repository.OAuthAccountRepository;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.oauth2.CodeDeRemiseOAuth2Redis;
+import com.restart.auth_service.service.oauth2.EtatOAuth2Redis;
+import com.restart.auth_service.service.oauth2.IFournisseurOAuth2;
+import com.restart.auth_service.service.oauth2.RegistreDesFournisseursOAuth2;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -63,7 +63,7 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
     private final OAuth2ResponseMapper oAuth2ResponseMapper;
     private final IEventPublisher eventPublisher;
     private final IAuthenticationLogService authenticationLogService;
-    private final com.abdatytch.auth_service.metrics.AuthMetrics authMetrics;
+    private final com.restart.auth_service.metrics.AuthMetrics authMetrics;
 
     /** Verifie le second facteur (TOTP + codes de secours) sur la connexion sociale. */
     private final ISecondFacteurService secondFacteurService;
@@ -690,7 +690,7 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
             if (ServiceConstants.METHODE_2FA_SMS.equals(methode)) {
                 return verificationCodeService.generateAndSendCode(
                                 user.getPhoneNumber(), user.getEmail(),
-                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                                com.restart.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
                         .then();
             }
             if (ServiceConstants.METHODE_2FA_EMAIL.equals(methode)) {
@@ -700,7 +700,7 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
                         + Math.abs(user.getEmail().hashCode());
                 return verificationCodeService.generateAndSendCode(
                                 tempPhone, user.getEmail(),
-                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                                com.restart.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
                         .then();
             }
             return Mono.empty();
@@ -718,12 +718,12 @@ public class OAuth2ServiceImpl implements IOAuth2Service {
             } else if (Boolean.TRUE.equals(user.getTwofaSmsEnabled())) {
                 verifie = verificationCodeService.validateCode(
                                 user.getPhoneNumber(), code,
-                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                                com.restart.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
                         .thenReturn(user);
             } else if (Boolean.TRUE.equals(user.getTwofaEmailEnabled())) {
                 verifie = verificationCodeService.validateCodeByEmail(
                                 user.getEmail(), code,
-                                com.abdatytch.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
+                                com.restart.auth_service.enums.VerificationCodeType.TWO_FACTOR_AUTH)
                         .thenReturn(user);
             } else {
                 // AUCUN 2FA active : on NE delivre PAS de jetons. Atteindre ce

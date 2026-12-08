@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.service.IMessagerieDirecte;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.service.IMessagerieDirecte;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

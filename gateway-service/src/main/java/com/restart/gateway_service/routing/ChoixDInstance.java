@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.routing;
+package com.restart.gateway_service.routing;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +15,7 @@ import reactor.core.publisher.Mono;
  *
  * Elle y etait privee, et la passerelle a desormais DEUX chemins qui proxifient :
  * le {@code RouterFunction} pour l'HTTP, et {@link
- * com.abdatytch.gateway_service.websocket.RelaisWebSocket} pour la montee en
+ * com.restart.gateway_service.websocket.RelaisWebSocket} pour la montee en
  * protocole. Recopier le choix d'instance dans le second aurait produit deux
  * politiques d'equilibrage pour une seule passerelle — et ce depot vient de
  * passer une journee sur les consequences d'un routage ecrit a deux endroits.

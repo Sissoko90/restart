@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.dto.response;
+package com.restart.notification_service.dto.response;
 
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.CompteRenduDeRemise;
 
 import java.util.List;
 import java.util.Map;

@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.response.EtatVerrouillageResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.util.IdentifiantDeCompte;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IAccountLockoutService;
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.response.EtatVerrouillageResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.util.IdentifiantDeCompte;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IAccountLockoutService;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
@@ -79,7 +79,7 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
     static final String SURFACE_COMPTE_VERROUILLE = "compte_verrouille";
 
     private final UserRepository userRepository;
-    private final com.abdatytch.auth_service.metrics.AuthMetrics authMetrics;
+    private final com.restart.auth_service.metrics.AuthMetrics authMetrics;
 
     /**
      * Révocation des sessions, sans laquelle un verrouillage ne verrouille rien.
@@ -93,7 +93,7 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
      * <p>Aucun cycle de dépendances : {@code RefreshTokenServiceImpl} ne dépend
      * que de son dépôt.
      */
-    private final com.abdatytch.auth_service.service.IRefreshTokenService refreshTokenService;
+    private final com.restart.auth_service.service.IRefreshTokenService refreshTokenService;
 
     /**
      * Seuil et duree EFFECTIFS : la politique publiee par security-service
@@ -177,8 +177,8 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
         // sans nouveau verrouillage). Une seule des deux ne permet pas de
         // trancher.
         authMetrics.recordTentativeBloquee(SURFACE_COMPTE_VERROUILLE);
-        return Mono.error(new com.abdatytch.auth_service.exception.AuthException(
-                com.abdatytch.auth_service.constants.ErrorCode.ACCOUNT_LOCKED,
+        return Mono.error(new com.restart.auth_service.exception.AuthException(
+                com.restart.auth_service.constants.ErrorCode.ACCOUNT_LOCKED,
                 dureeLisible(minutesRestantes(user))));
     }
 

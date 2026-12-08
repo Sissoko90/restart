@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.config;
+package com.restart.security_service.config;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;

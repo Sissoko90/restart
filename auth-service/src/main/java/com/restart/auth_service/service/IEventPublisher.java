@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.event.UserCreatedEvent;
-import com.abdatytch.auth_service.event.UserLoggedInEvent;
-import com.abdatytch.auth_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.auth_service.event.UserCreatedEvent;
+import com.restart.auth_service.event.UserLoggedInEvent;
+import com.restart.auth_service.event.OAuth2ProfileCompletedEvent;
 
 /**
  * Interface du service de publication d'événements Kafka

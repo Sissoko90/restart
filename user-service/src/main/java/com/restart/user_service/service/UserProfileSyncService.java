@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
-import com.abdatytch.user_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.user_service.event.OAuth2ProfileCompletedEvent;
 import reactor.core.publisher.Mono;
 
 /**

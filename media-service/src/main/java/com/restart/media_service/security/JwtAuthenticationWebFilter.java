@@ -1,10 +1,10 @@
-package com.abdatytch.media_service.security;
+package com.restart.media_service.security;
 
-import com.abdatytch.commons.security.JwtClaimsReader;
+import com.restart.commons.security.JwtClaimsReader;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.media_service.constants.SecurityConstants;
-import com.abdatytch.media_service.service.TokenBlacklistService;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.media_service.constants.SecurityConstants;
+import com.restart.media_service.service.TokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;

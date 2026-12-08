@@ -1,18 +1,18 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.ContexteDeSecurite;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.entities.VerificationCode;
-import com.abdatytch.auth_service.enums.VerificationCodeType;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.VerificationResponseMapper;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.ConfirmationDeContactServiceImpl;
-import com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl;
-import com.abdatytch.auth_service.testutil.AlertesDEssai;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.ContexteDeSecurite;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.entities.VerificationCode;
+import com.restart.auth_service.enums.VerificationCodeType;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.VerificationResponseMapper;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.ConfirmationDeContactServiceImpl;
+import com.restart.auth_service.service.impl.MotDePasseServiceImpl;
+import com.restart.auth_service.testutil.AlertesDEssai;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,13 +26,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import com.restart.commons.notification.IMessagerieSortante;
 
 /**
  * Le remplacement du numéro de téléphone.
@@ -121,7 +121,7 @@ class ChangementDeNumeroTest {
         AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(
                 userRepository, new AuthMetrics(new SimpleMeterRegistry()),
                 revocationQuiNeFaitRien(),
-                () -> Mono.just(new com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
+                () -> Mono.just(new com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
 
         service = new ConfirmationDeContactServiceImpl(
                 userRepository, codes, new VerificationResponseMapper(),

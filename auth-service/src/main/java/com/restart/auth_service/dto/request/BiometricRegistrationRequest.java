@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto.request;
+package com.restart.auth_service.dto.request;
 
-import com.abdatytch.auth_service.enums.BiometricType;
+import com.restart.auth_service.enums.BiometricType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;

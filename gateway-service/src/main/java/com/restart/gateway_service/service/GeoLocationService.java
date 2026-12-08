@@ -1,7 +1,7 @@
-package com.abdatytch.gateway_service.service;
+package com.restart.gateway_service.service;
 
-import com.abdatytch.commons.geo.LocalisationIp;
-import com.abdatytch.commons.security.ClesRedisSecurite;
+import com.restart.commons.geo.LocalisationIp;
+import com.restart.commons.security.ClesRedisSecurite;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;

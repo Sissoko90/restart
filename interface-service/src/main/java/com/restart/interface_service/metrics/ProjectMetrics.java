@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.metrics;
+package com.restart.interface_service.metrics;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;

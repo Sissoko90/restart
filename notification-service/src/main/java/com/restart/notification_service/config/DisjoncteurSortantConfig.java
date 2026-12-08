@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
-import com.abdatytch.commons.resilience.DisjoncteurSortant;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.notification_service.constants.ErrorCode;
-import com.abdatytch.notification_service.exception.NotificationException;
+import com.restart.commons.resilience.DisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.notification_service.constants.ErrorCode;
+import com.restart.notification_service.exception.NotificationException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

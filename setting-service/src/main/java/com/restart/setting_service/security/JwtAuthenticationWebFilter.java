@@ -1,6 +1,6 @@
-package com.abdatytch.setting_service.security;
+package com.restart.setting_service.security;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
+import com.restart.commons.security.JwksKeyProvider;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import lombok.RequiredArgsConstructor;

@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.dto.response.OAuth2UserInfo;
-import com.abdatytch.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.dto.response.OAuth2UserInfo;
+import com.restart.auth_service.enums.OAuthProvider;
 import reactor.core.publisher.Mono;
 
 /**
@@ -25,7 +25,7 @@ import reactor.core.publisher.Mono;
  *       autorisation.</li>
  * </ul>
  *
- * <p>C'est la meme forme que {@link com.abdatytch.auth_service.service.sms.ISmsProvider},
+ * <p>C'est la meme forme que {@link com.restart.auth_service.service.sms.ISmsProvider},
  * qui fait cohabiter AfrikSMS et Twilio sans un seul {@code if} dans le service
  * appelant.
  *

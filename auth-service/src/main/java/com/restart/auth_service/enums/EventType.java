@@ -1,5 +1,5 @@
 
-package com.abdatytch.auth_service.enums;
+package com.restart.auth_service.enums;
 
 public enum EventType {
         LOGIN,

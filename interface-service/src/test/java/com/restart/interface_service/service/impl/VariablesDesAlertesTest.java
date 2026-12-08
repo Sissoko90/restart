@@ -1,10 +1,10 @@
-package com.abdatytch.interface_service.service.impl;
+package com.restart.interface_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.commons.notification.IMessagerieSortante;
-import com.abdatytch.interface_service.dto.GeoLocationInfo;
-import com.abdatytch.interface_service.service.FaitsDeTentativeAdmin;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.IMessagerieSortante;
+import com.restart.interface_service.dto.GeoLocationInfo;
+import com.restart.interface_service.service.FaitsDeTentativeAdmin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

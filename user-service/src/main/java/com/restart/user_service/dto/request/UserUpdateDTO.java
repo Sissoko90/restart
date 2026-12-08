@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.dto.request;
+package com.restart.user_service.dto.request;
 
-import com.abdatytch.user_service.constants.ValidationMessages;
+import com.restart.user_service.constants.ValidationMessages;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;

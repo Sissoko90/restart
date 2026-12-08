@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.enums;
+package com.restart.auth_service.enums;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

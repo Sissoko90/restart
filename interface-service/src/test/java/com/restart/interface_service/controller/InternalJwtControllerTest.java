@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.service.IDevJwtService;
+import com.restart.interface_service.service.IDevJwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -81,9 +81,9 @@ class InternalJwtControllerTest {
         client = WebTestClient.bindToController(
                 new InternalJwtController(
                         jwtService,
-                        Mockito.mock(com.abdatytch.interface_service.service.IDevTokenBlacklistService.class),
+                        Mockito.mock(com.restart.interface_service.service.IDevTokenBlacklistService.class),
                         SECRET))
-                .controllerAdvice(new com.abdatytch.interface_service.exception.GlobalExceptionHandler())
+                .controllerAdvice(new com.restart.interface_service.exception.GlobalExceptionHandler())
                 .build();
     }
 

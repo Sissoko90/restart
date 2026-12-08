@@ -1,10 +1,10 @@
-package com.abdatytch.order_service.config;
+package com.restart.order_service.config;
 
-import com.abdatytch.commons.security.AutorisationInterne;
-import com.abdatytch.commons.security.DecodeurJwtDeLaPlateforme;
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.order_service.constants.CheminsDesCommandes;
-import com.abdatytch.order_service.security.GatewayAccessWebFilter;
+import com.restart.commons.security.AutorisationInterne;
+import com.restart.commons.security.DecodeurJwtDeLaPlateforme;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.order_service.constants.CheminsDesCommandes;
+import com.restart.order_service.security.GatewayAccessWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

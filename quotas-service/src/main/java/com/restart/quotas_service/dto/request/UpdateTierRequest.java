@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.dto.request;
+package com.restart.quotas_service.dto.request;
 
-import com.abdatytch.quotas_service.enums.QuotaTier;
+import com.restart.quotas_service.enums.QuotaTier;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;

@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.dto.response.UserResponse;
-import com.abdatytch.interface_service.exception.BusinessException;
-import com.abdatytch.interface_service.service.IDevJwtService;
-import com.abdatytch.interface_service.service.UserService;
+import com.restart.interface_service.dto.response.UserResponse;
+import com.restart.interface_service.exception.BusinessException;
+import com.restart.interface_service.service.IDevJwtService;
+import com.restart.interface_service.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

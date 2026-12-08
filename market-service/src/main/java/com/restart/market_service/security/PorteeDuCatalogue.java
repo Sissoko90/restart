@@ -1,7 +1,7 @@
-package com.abdatytch.market_service.security;
+package com.restart.market_service.security;
 
-import com.abdatytch.market_service.entities.Produit;
-import com.abdatytch.market_service.enums.Visibilite;
+import com.restart.market_service.entities.Produit;
+import com.restart.market_service.enums.Visibilite;
 
 import java.util.UUID;
 

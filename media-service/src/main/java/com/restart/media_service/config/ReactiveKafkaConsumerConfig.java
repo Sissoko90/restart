@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;

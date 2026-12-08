@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.repository;
+package com.restart.market_service.repository;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CriteresDuCatalogueTest {
 
     private static final Path DEPOT = Path.of(
-            "src/main/java/com/abdatytch/market_service/repository/ProduitRepository.java");
+            "src/main/java/com/restart/market_service/repository/ProduitRepository.java");
 
     @Test
     @DisplayName("la clause WHERE du SELECT et celle du COUNT sont identiques")

@@ -1,10 +1,10 @@
-package com.abdatytch.market_service.dto.request;
+package com.restart.market_service.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
-import com.abdatytch.market_service.enums.Visibilite;
+import com.restart.market_service.enums.Visibilite;
 
 import java.util.UUID;
 

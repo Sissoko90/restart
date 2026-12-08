@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.ProfileCompletionRequest;
-import com.abdatytch.auth_service.dto.request.OAuth2CallbackRequest;
-import com.abdatytch.auth_service.dto.response.OAuth2AuthResponse;
+import com.restart.auth_service.dto.request.ProfileCompletionRequest;
+import com.restart.auth_service.dto.request.OAuth2CallbackRequest;
+import com.restart.auth_service.dto.response.OAuth2AuthResponse;
 import reactor.core.publisher.Mono;
 
 /**
@@ -93,7 +93,7 @@ public interface IOAuth2Service {
      * exactement le defaut que ce code corrige.
      *
      * @param code le code recu dans la redirection
-     * @throws com.abdatytch.auth_service.exception.AuthException si le code est
+     * @throws com.restart.auth_service.exception.AuthException si le code est
      *         absent, inconnu, expire ou deja utilise. Les quatre cas rendent la
      *         <b>meme</b> erreur : distinguer « inconnu » de « deja utilise »
      *         dirait a un attaquant s'il est arrive trop tard, donc si l'URL

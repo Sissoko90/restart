@@ -1,7 +1,7 @@
-package com.abdatytch.setting_service.web;
+package com.restart.setting_service.web;
 
-import com.abdatytch.setting_service.dto.response.UserSettingResponse;
-import com.abdatytch.setting_service.service.ISettingService;
+import com.restart.setting_service.dto.response.UserSettingResponse;
+import com.restart.setting_service.service.ISettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

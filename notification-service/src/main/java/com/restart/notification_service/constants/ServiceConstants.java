@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.constants;
+package com.restart.notification_service.constants;
 
 /**
  * Messages de journalisation du sous-systeme SMS.

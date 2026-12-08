@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
-import com.abdatytch.media_service.enums.UserRole;
+import com.restart.media_service.enums.UserRole;
 import reactor.core.publisher.Mono;
 
 /**

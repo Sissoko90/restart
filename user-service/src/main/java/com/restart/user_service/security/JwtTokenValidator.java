@@ -1,11 +1,11 @@
-package com.abdatytch.user_service.security;
+package com.restart.user_service.security;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.user_service.constants.AppConstants;
-import com.abdatytch.user_service.constants.SecurityConstants;
-import com.abdatytch.user_service.exception.InvalidTokenException;
-import com.abdatytch.user_service.exception.ValidationIndisponibleException;
-import com.abdatytch.user_service.service.TokenBlacklistService;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.user_service.constants.AppConstants;
+import com.restart.user_service.constants.SecurityConstants;
+import com.restart.user_service.exception.InvalidTokenException;
+import com.restart.user_service.exception.ValidationIndisponibleException;
+import com.restart.user_service.service.TokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import lombok.extern.slf4j.Slf4j;

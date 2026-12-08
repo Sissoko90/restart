@@ -1,7 +1,7 @@
-package com.abdatytch.quotas_service;
+package com.restart.quotas_service;
 
-import com.abdatytch.quotas_service.repositories.UserConsumptionRepository;
-import com.abdatytch.quotas_service.repositories.UserQuotaRepository;
+import com.restart.quotas_service.repositories.UserConsumptionRepository;
+import com.restart.quotas_service.repositories.UserQuotaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;

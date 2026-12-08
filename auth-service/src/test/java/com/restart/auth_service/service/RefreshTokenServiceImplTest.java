@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.RefreshToken;
-import com.abdatytch.auth_service.util.ReactiveRequestUtil;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.RefreshTokenRepository;
-import com.abdatytch.auth_service.service.impl.RefreshTokenServiceImpl;
-import com.abdatytch.commons.security.EmpreinteDeSecret;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.util.ReactiveRequestUtil;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.RefreshTokenRepository;
+import com.restart.auth_service.service.impl.RefreshTokenServiceImpl;
+import com.restart.commons.security.EmpreinteDeSecret;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -84,7 +84,7 @@ class RefreshTokenServiceImplTest {
         // ne voient aucun appel supplementaire. Son comportement est verifie a
         // part, dans PlafondDeSessions.
         service = new RefreshTokenServiceImpl(refreshTokenRepository,
-                new com.abdatytch.auth_service.config.ParametresDeSession(0));
+                new com.restart.auth_service.config.ParametresDeSession(0));
     }
 
     private User user() {
@@ -389,7 +389,7 @@ class RefreshTokenServiceImplTest {
             // doit en revoquer UNE — la plus ancienne.
             RefreshTokenServiceImpl avecPlafond = new RefreshTokenServiceImpl(
                     refreshTokenRepository,
-                    new com.abdatytch.auth_service.config.ParametresDeSession(2));
+                    new com.restart.auth_service.config.ParametresDeSession(2));
 
             LocalDateTime maintenant = LocalDateTime.now();
             RefreshToken ancienne = session("ancienne", maintenant.minusHours(2));
@@ -425,7 +425,7 @@ class RefreshTokenServiceImplTest {
         void plafondDesactive() {
             RefreshTokenServiceImpl sansPlafond = new RefreshTokenServiceImpl(
                     refreshTokenRepository,
-                    new com.abdatytch.auth_service.config.ParametresDeSession(0));
+                    new com.restart.auth_service.config.ParametresDeSession(0));
             when(refreshTokenRepository.save(any(RefreshToken.class)))
                     .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
 
@@ -440,7 +440,7 @@ class RefreshTokenServiceImplTest {
             // Plafond desactive : on isole la deduplication PAR APPAREIL.
             RefreshTokenServiceImpl svc = new RefreshTokenServiceImpl(
                     refreshTokenRepository,
-                    new com.abdatytch.auth_service.config.ParametresDeSession(0));
+                    new com.restart.auth_service.config.ParametresDeSession(0));
 
             RefreshToken memeAppareil = session("meme", LocalDateTime.now().minusHours(1));
             memeAppareil.setDeviceId("dev-X");

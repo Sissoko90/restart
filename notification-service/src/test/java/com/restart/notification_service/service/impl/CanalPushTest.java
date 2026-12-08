@@ -1,11 +1,11 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.entities.JetonDAppareil;
-import com.abdatytch.notification_service.repositories.JetonDAppareilRepository;
-import com.abdatytch.notification_service.service.CanalDeRemise;
-import com.abdatytch.notification_service.service.push.IClientPush;
+import com.restart.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.entities.JetonDAppareil;
+import com.restart.notification_service.repositories.JetonDAppareilRepository;
+import com.restart.notification_service.service.CanalDeRemise;
+import com.restart.notification_service.service.push.IClientPush;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -309,8 +309,8 @@ class CanalPushTest {
      * canal, pas sur le disjoncteur. Il ne s'ouvre donc jamais ici et ne masque
      * aucune assertion.
      */
-    private static com.abdatytch.commons.resilience.IDisjoncteurSortant disjoncteurReel() {
-        return com.abdatytch.notification_service.config.DisjoncteurSortantConfig.pour(
+    private static com.restart.commons.resilience.IDisjoncteurSortant disjoncteurReel() {
+        return com.restart.notification_service.config.DisjoncteurSortantConfig.pour(
                 io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry.ofDefaults(),
                 50f, 100, 100, 30L);
     }

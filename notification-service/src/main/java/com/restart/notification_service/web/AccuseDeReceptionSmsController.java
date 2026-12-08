@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.notification_service.constants.ServiceConstants;
-import com.abdatytch.notification_service.dto.response.AccuseRecuResponse;
-import com.abdatytch.notification_service.service.sms.IAccusesDeReceptionSms;
-import com.abdatytch.notification_service.utils.ChampsDAccuseSms;
+import com.restart.notification_service.constants.ServiceConstants;
+import com.restart.notification_service.dto.response.AccuseRecuResponse;
+import com.restart.notification_service.service.sms.IAccusesDeReceptionSms;
+import com.restart.notification_service.utils.ChampsDAccuseSms;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.buffer.DataBufferUtils;

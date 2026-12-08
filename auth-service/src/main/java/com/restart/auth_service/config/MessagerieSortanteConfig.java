@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.commons.notification.ClientMessagerieNotification;
+import com.restart.commons.notification.ClientMessagerieNotification;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 

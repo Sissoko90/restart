@@ -1,8 +1,8 @@
-package com.abdatytch.market_service.web;
+package com.restart.market_service.web;
 
-import com.abdatytch.market_service.constants.CheminsDuMarche;
-import com.abdatytch.market_service.dto.response.CategorieResponse;
-import com.abdatytch.market_service.service.ICategorieService;
+import com.restart.market_service.constants.CheminsDuMarche;
+import com.restart.market_service.dto.response.CategorieResponse;
+import com.restart.market_service.service.ICategorieService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;

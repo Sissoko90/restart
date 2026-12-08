@@ -1,10 +1,10 @@
-package com.abdatytch.market_service.erasure;
+package com.restart.market_service.erasure;
 
-import com.abdatytch.market_service.entities.Boutique;
-import com.abdatytch.market_service.enums.StatutBoutique;
-import com.abdatytch.market_service.repository.AvisRepository;
-import com.abdatytch.market_service.repository.BoutiqueDocumentRepository;
-import com.abdatytch.market_service.repository.BoutiqueRepository;
+import com.restart.market_service.entities.Boutique;
+import com.restart.market_service.enums.StatutBoutique;
+import com.restart.market_service.repository.AvisRepository;
+import com.restart.market_service.repository.BoutiqueDocumentRepository;
+import com.restart.market_service.repository.BoutiqueRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

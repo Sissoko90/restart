@@ -1,4 +1,4 @@
-package com.abdatytch.security_service;
+package com.restart.security_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

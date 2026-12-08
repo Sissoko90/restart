@@ -1,13 +1,13 @@
-package com.abdatytch.setting_service.web;
+package com.restart.setting_service.web;
 
-import com.abdatytch.commons.security.ResourceOwnershipGuard;
-import com.abdatytch.setting_service.exception.SettingNotFoundException;
-import com.abdatytch.setting_service.constant.SettingsConstants;
-import com.abdatytch.setting_service.dto.request.UpdateSettingRequest;
-import com.abdatytch.setting_service.dto.response.SettingResponse;
-import com.abdatytch.setting_service.dto.response.UserSettingResponse;
-import com.abdatytch.setting_service.enums.SettingCategory;
-import com.abdatytch.setting_service.service.ISettingService;
+import com.restart.commons.security.ResourceOwnershipGuard;
+import com.restart.setting_service.exception.SettingNotFoundException;
+import com.restart.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.dto.request.UpdateSettingRequest;
+import com.restart.setting_service.dto.response.SettingResponse;
+import com.restart.setting_service.dto.response.UserSettingResponse;
+import com.restart.setting_service.enums.SettingCategory;
+import com.restart.setting_service.service.ISettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

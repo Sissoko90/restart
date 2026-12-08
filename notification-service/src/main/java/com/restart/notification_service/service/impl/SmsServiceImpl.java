@@ -1,11 +1,11 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.notification_service.constants.ServiceConstants;
-import com.abdatytch.notification_service.service.ISmsService;
-import com.abdatytch.notification_service.service.sms.AfrikSmsProvider;
-import com.abdatytch.notification_service.service.sms.ISmsProvider;
-import com.abdatytch.notification_service.service.sms.NumerosAutorisesSms;
-import com.abdatytch.notification_service.service.sms.PlafondJournalierSms;
+import com.restart.notification_service.constants.ServiceConstants;
+import com.restart.notification_service.service.ISmsService;
+import com.restart.notification_service.service.sms.AfrikSmsProvider;
+import com.restart.notification_service.service.sms.ISmsProvider;
+import com.restart.notification_service.service.sms.NumerosAutorisesSms;
+import com.restart.notification_service.service.sms.PlafondJournalierSms;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

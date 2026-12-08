@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.client;
+package com.restart.auth_service.client;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.service.ServiceTokenProvider;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.service.ServiceTokenProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -62,8 +62,8 @@ class InterfaceServiceClientTest {
      * pour le suivant — ce serait un etat partage entre tests, c'est-a-dire
      * l'ordre d'execution comme condition de reussite.
      */
-    private static com.abdatytch.commons.resilience.IDisjoncteurSortant disjoncteurReel() {
-        return com.abdatytch.auth_service.config.DisjoncteurSortantConfig.pour(
+    private static com.restart.commons.resilience.IDisjoncteurSortant disjoncteurReel() {
+        return com.restart.auth_service.config.DisjoncteurSortantConfig.pour(
                 io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry.ofDefaults(),
                 50f, FENETRE, APPELS_MINIMUM, 30L);
     }
@@ -75,7 +75,7 @@ class InterfaceServiceClientTest {
 
     private static InterfaceServiceClient clientFige(
             ServiceTokenProvider fournisseur,
-            com.abdatytch.commons.resilience.IDisjoncteurSortant disjoncteur) {
+            com.restart.commons.resilience.IDisjoncteurSortant disjoncteur) {
         WebClient.Builder constructeur = WebClient.builder()
                 .exchangeFunction(requete -> Mono.never());
         InterfaceServiceClient client = new InterfaceServiceClient(
@@ -151,7 +151,7 @@ class InterfaceServiceClientTest {
         @DisplayName("borner enveloppe la generation du jeton, pas seulement l'appel HTTP")
         void bornerEnveloppeToutAppel() throws java.io.IOException {
             java.nio.file.Path source = java.nio.file.Path.of(
-                    "src/main/java/com/abdatytch/auth_service/client/InterfaceServiceClient.java");
+                    "src/main/java/com/restart/auth_service/client/InterfaceServiceClient.java");
             assertThat(source)
                     .withFailMessage("source introuvable : ce garde-fou serait vert sans "
                             + "rien verifier")

@@ -1,10 +1,10 @@
-package com.abdatytch.gateway_service.websocket;
+package com.restart.gateway_service.websocket;
 
-import com.abdatytch.commons.security.JwtClaimsReader;
-import com.abdatytch.gateway_service.routing.CheminCible;
-import com.abdatytch.gateway_service.routing.ChoixDInstance;
-import com.abdatytch.gateway_service.security.ClientIpResolver;
-import com.abdatytch.gateway_service.security.JwtWebFilter;
+import com.restart.commons.security.JwtClaimsReader;
+import com.restart.gateway_service.routing.CheminCible;
+import com.restart.gateway_service.routing.ChoixDInstance;
+import com.restart.gateway_service.security.ClientIpResolver;
+import com.restart.gateway_service.security.JwtWebFilter;
 import io.jsonwebtoken.Claims;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

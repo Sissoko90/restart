@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;

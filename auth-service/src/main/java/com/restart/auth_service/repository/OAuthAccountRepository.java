@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.repository;
+package com.restart.auth_service.repository;
 
-import com.abdatytch.auth_service.entities.OAuthAccount;
-import com.abdatytch.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.entities.OAuthAccount;
+import com.restart.auth_service.enums.OAuthProvider;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;

@@ -1,11 +1,11 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.media_service.security.GatewayAccessWebFilter;
-import com.abdatytch.media_service.security.JwtAuthenticationWebFilter;
-import com.abdatytch.media_service.security.RoleAuthorizationWebFilter;
-import com.abdatytch.media_service.service.TokenBlacklistService;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.media_service.security.GatewayAccessWebFilter;
+import com.restart.media_service.security.JwtAuthenticationWebFilter;
+import com.restart.media_service.security.RoleAuthorizationWebFilter;
+import com.restart.media_service.service.TokenBlacklistService;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

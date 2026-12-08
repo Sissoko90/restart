@@ -1,7 +1,7 @@
-package com.abdatytch.market_service.dto.response;
+package com.restart.market_service.dto.response;
 
-import com.abdatytch.market_service.enums.StatutModeration;
-import com.abdatytch.market_service.enums.Visibilite;
+import com.restart.market_service.enums.StatutModeration;
+import com.restart.market_service.enums.Visibilite;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

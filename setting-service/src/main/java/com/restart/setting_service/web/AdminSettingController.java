@@ -1,9 +1,9 @@
-package com.abdatytch.setting_service.web;
+package com.restart.setting_service.web;
 
-import com.abdatytch.setting_service.constant.SettingsConstants;
-import com.abdatytch.setting_service.dto.request.UpdateSettingRequest;
-import com.abdatytch.setting_service.dto.response.SettingResponse;
-import com.abdatytch.setting_service.service.ISettingService;
+import com.restart.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.dto.request.UpdateSettingRequest;
+import com.restart.setting_service.dto.response.SettingResponse;
+import com.restart.setting_service.service.ISettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

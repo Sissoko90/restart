@@ -1,14 +1,14 @@
-package com.abdatytch.market_service.service.impl;
+package com.restart.market_service.service.impl;
 
-import com.abdatytch.market_service.dto.request.ReservationStockRequest;
-import com.abdatytch.market_service.dto.request.RestitutionStockRequest;
-import com.abdatytch.market_service.entities.Produit;
-import com.abdatytch.market_service.entities.ProduitVariante;
-import com.abdatytch.market_service.exception.MarketException;
-import com.abdatytch.market_service.repository.ProduitRepository;
-import com.abdatytch.market_service.repository.ProduitVarianteRepository;
-import com.abdatytch.market_service.security.PorteeDuCatalogue;
-import com.abdatytch.market_service.security.ResolveurDePortee;
+import com.restart.market_service.dto.request.ReservationStockRequest;
+import com.restart.market_service.dto.request.RestitutionStockRequest;
+import com.restart.market_service.entities.Produit;
+import com.restart.market_service.entities.ProduitVariante;
+import com.restart.market_service.exception.MarketException;
+import com.restart.market_service.repository.ProduitRepository;
+import com.restart.market_service.repository.ProduitVarianteRepository;
+import com.restart.market_service.security.PorteeDuCatalogue;
+import com.restart.market_service.security.ResolveurDePortee;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

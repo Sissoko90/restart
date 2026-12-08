@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.erasure;
+package com.restart.media_service.erasure;
 
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.repository.MediaFileRepository;
-import com.abdatytch.media_service.service.StorageService;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.repository.MediaFileRepository;
+import com.restart.media_service.service.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.enums;
+package com.restart.interface_service.enums;
 
 /**
  * Statuts possibles d'un projet

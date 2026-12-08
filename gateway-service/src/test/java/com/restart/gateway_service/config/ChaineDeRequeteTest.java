@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.config;
+package com.restart.gateway_service.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

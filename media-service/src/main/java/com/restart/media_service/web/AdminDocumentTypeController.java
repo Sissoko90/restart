@@ -1,11 +1,11 @@
-package com.abdatytch.media_service.web;
+package com.restart.media_service.web;
 
-import com.abdatytch.media_service.dto.request.CreateDocumentTypeRequest;
-import com.abdatytch.media_service.dto.response.DocumentRoleAssignmentResponse;
-import com.abdatytch.media_service.dto.response.DocumentTypeResponse;
-import com.abdatytch.media_service.enums.DocumentCategory;
-import com.abdatytch.media_service.enums.UserRole;
-import com.abdatytch.media_service.service.DocumentTypeManagementService;
+import com.restart.media_service.dto.request.CreateDocumentTypeRequest;
+import com.restart.media_service.dto.response.DocumentRoleAssignmentResponse;
+import com.restart.media_service.dto.response.DocumentTypeResponse;
+import com.restart.media_service.enums.DocumentCategory;
+import com.restart.media_service.enums.UserRole;
+import com.restart.media_service.service.DocumentTypeManagementService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

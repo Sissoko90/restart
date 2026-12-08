@@ -1,7 +1,7 @@
-package com.abdatytch.quotas_service.exception;
+package com.restart.quotas_service.exception;
 
-import com.abdatytch.quotas_service.constant.QuotasConstants;
-import com.abdatytch.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.constant.QuotasConstants;
+import com.restart.quotas_service.enums.QuotaResource;
 import lombok.Getter;
 
 /**

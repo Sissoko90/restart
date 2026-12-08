@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.constants.ApplicationConstants;
-import com.abdatytch.interface_service.dto.request.CreateProjectRequest;
-import com.abdatytch.interface_service.dto.response.ProjectResponse;
-import com.abdatytch.interface_service.service.ProjectService;
+import com.restart.interface_service.constants.ApplicationConstants;
+import com.restart.interface_service.dto.request.CreateProjectRequest;
+import com.restart.interface_service.dto.response.ProjectResponse;
+import com.restart.interface_service.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;

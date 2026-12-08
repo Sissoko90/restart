@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
-import com.abdatytch.user_service.constants.ConfigConstants;
+import com.restart.user_service.constants.ConfigConstants;
 import io.github.cdimascio.dotenv.Dotenv;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;

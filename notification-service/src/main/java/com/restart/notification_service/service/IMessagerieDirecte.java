@@ -1,7 +1,7 @@
-package com.abdatytch.notification_service.service;
+package com.restart.notification_service.service;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
 import reactor.core.publisher.Mono;
 
 import java.util.Map;

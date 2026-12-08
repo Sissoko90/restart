@@ -1,8 +1,8 @@
-package com.abdatytch.interface_service.mapper;
+package com.restart.interface_service.mapper;
 
-import com.abdatytch.interface_service.dto.request.CreateProjectRequest;
-import com.abdatytch.interface_service.dto.response.ProjectResponse;
-import com.abdatytch.interface_service.entity.Project;
+import com.restart.interface_service.dto.request.CreateProjectRequest;
+import com.restart.interface_service.dto.response.ProjectResponse;
+import com.restart.interface_service.entity.Project;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;

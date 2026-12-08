@@ -1,10 +1,10 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
-import com.abdatytch.media_service.dto.request.CreateDocumentTypeRequest;
-import com.abdatytch.media_service.dto.response.DocumentRoleAssignmentResponse;
-import com.abdatytch.media_service.dto.response.DocumentTypeResponse;
-import com.abdatytch.media_service.enums.DocumentCategory;
-import com.abdatytch.media_service.enums.UserRole;
+import com.restart.media_service.dto.request.CreateDocumentTypeRequest;
+import com.restart.media_service.dto.response.DocumentRoleAssignmentResponse;
+import com.restart.media_service.dto.response.DocumentTypeResponse;
+import com.restart.media_service.enums.DocumentCategory;
+import com.restart.media_service.enums.UserRole;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

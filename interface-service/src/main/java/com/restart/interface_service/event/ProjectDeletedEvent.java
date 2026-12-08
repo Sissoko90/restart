@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.event;
+package com.restart.interface_service.event;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

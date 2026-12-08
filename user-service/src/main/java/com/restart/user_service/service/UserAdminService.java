@@ -1,8 +1,8 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
-import com.abdatytch.user_service.dto.request.AdminActionDTO;
-import com.abdatytch.user_service.dto.request.AdminUserUpdateDTO;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.dto.request.AdminActionDTO;
+import com.restart.user_service.dto.request.AdminUserUpdateDTO;
+import com.restart.user_service.dto.response.UserDetailDTO;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;

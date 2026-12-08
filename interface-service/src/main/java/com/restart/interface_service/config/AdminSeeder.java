@@ -1,7 +1,7 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.repository.UserRepository;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,7 +11,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.commons.totp.TotpService;
 
 /**
 

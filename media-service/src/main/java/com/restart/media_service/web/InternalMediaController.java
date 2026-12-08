@@ -1,9 +1,9 @@
-package com.abdatytch.media_service.web;
+package com.restart.media_service.web;
 
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.repository.DocumentTypeConfigRepository;
-import com.abdatytch.media_service.repository.MediaFileRepository;
-import com.abdatytch.media_service.service.StorageService;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.repository.DocumentTypeConfigRepository;
+import com.restart.media_service.repository.MediaFileRepository;
+import com.restart.media_service.service.StorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.auth_service.service.oauth2.ClesPubliquesApple;
-import com.abdatytch.auth_service.service.oauth2.FournisseurApple;
-import com.abdatytch.auth_service.service.oauth2.SecretClientApple;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.auth_service.service.oauth2.ClesPubliquesApple;
+import com.restart.auth_service.service.oauth2.FournisseurApple;
+import com.restart.auth_service.service.oauth2.SecretClientApple;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

@@ -1,13 +1,13 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.response.CompteSocialResponse;
-import com.abdatytch.auth_service.entities.OAuthAccount;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.OAuthAccountRepository;
-import com.abdatytch.auth_service.repository.UserRepository;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.response.CompteSocialResponse;
+import com.restart.auth_service.entities.OAuthAccount;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.OAuthAccountRepository;
+import com.restart.auth_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

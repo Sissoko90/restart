@@ -1,7 +1,7 @@
-package com.abdatytch.interface_service.service;
+package com.restart.interface_service.service;
 
-import com.abdatytch.interface_service.dto.request.CreateProjectRequest;
-import com.abdatytch.interface_service.dto.response.ProjectResponse;
+import com.restart.interface_service.dto.request.CreateProjectRequest;
+import com.restart.interface_service.dto.response.ProjectResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

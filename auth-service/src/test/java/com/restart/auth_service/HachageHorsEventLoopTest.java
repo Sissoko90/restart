@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service;
+package com.restart.auth_service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -160,7 +160,7 @@ class HachageHorsEventLoopTest {
         // Sans cette verification, le test precedent serait satisfait par un
         // detenteur unique qui appellerait BCrypt en ligne : la regle serait
         // respectee dans la forme et violee dans le fond.
-        Path detenteur = racineDuDepot().resolve("auth-service/src/main/java/com/abdatytch/"
+        Path detenteur = racineDuDepot().resolve("auth-service/src/main/java/com/restart/"
                 + "auth_service/service/impl/MotDePasseServiceImpl.java");
         assertThat(detenteur)
                 .withFailMessage("le detenteur est introuvable : ce garde-fou serait "

@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.enums;
+package com.restart.market_service.enums;
 
 /**
  * L'etat de moderation d'un produit ou d'un avis.

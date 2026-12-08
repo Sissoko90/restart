@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.exception;
+package com.restart.security_service.exception;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
+import com.restart.security_service.constant.SecurityConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

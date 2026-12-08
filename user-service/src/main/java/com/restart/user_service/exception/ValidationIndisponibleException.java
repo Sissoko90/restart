@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.exception;
+package com.restart.user_service.exception;
 
 /**
  * La validation d'un jeton n'a pas pu avoir lieu — le jeton n'est pas en cause.

@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.response.OAuth2UserInfo;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.response.OAuth2UserInfo;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -19,7 +19,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
-import static com.abdatytch.auth_service.service.oauth2.FournisseurGoogle.encoder;
+import static com.restart.auth_service.service.oauth2.FournisseurGoogle.encoder;
 
 /**
  * Sign in with Apple, derriere {@link IFournisseurOAuth2}.

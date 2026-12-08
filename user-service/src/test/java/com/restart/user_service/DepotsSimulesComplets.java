@@ -1,4 +1,4 @@
-package com.abdatytch.user_service;
+package com.restart.user_service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,10 +44,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DepotsSimulesComplets {
 
     private static final Path PAQUET_DEPOTS =
-            Path.of("src/main/java/com/abdatytch/user_service/repository");
+            Path.of("src/main/java/com/restart/user_service/repository");
 
     private static final Path TEST_DE_CONTEXTE =
-            Path.of("src/test/java/com/abdatytch/user_service/UserServiceApplicationTests.java");
+            Path.of("src/test/java/com/restart/user_service/UserServiceApplicationTests.java");
 
     @Test
     @DisplayName("chaque depot du paquet est remplace par un @MockitoBean")

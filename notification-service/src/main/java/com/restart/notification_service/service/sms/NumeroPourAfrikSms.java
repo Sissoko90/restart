@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
 /**
  * Met un numéro de téléphone dans la forme exigée par AfrikSMS.

@@ -1,10 +1,10 @@
-package com.abdatytch.market_service.config;
+package com.restart.market_service.config;
 
-import com.abdatytch.commons.security.AutorisationInterne;
-import com.abdatytch.commons.security.DecodeurJwtDeLaPlateforme;
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.market_service.constants.CheminsDuMarche;
-import com.abdatytch.market_service.security.GatewayAccessWebFilter;
+import com.restart.commons.security.AutorisationInterne;
+import com.restart.commons.security.DecodeurJwtDeLaPlateforme;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.market_service.constants.CheminsDuMarche;
+import com.restart.market_service.security.GatewayAccessWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -430,8 +430,8 @@ class ChaineReelleTest {
 
         /** Les {@code @RequestMapping}, constantes resolues. */
         private Set<String> basesDesControleurs() throws IOException {
-            Path web = Path.of("src/main/java/com/abdatytch/market_service/web");
-            Path constantes = Path.of("src/main/java/com/abdatytch/market_service/"
+            Path web = Path.of("src/main/java/com/restart/market_service/web");
+            Path constantes = Path.of("src/main/java/com/restart/market_service/"
                     + "constants/CheminsDuMarche.java");
             Set<String> bases = new LinkedHashSet<>();
 

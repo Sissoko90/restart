@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service;
+package com.restart.auth_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import com.abdatytch.auth_service.repository.*;
+import com.restart.auth_service.repository.*;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 

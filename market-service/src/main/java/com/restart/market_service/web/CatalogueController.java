@@ -1,13 +1,13 @@
-package com.abdatytch.market_service.web;
+package com.restart.market_service.web;
 
-import com.abdatytch.market_service.constants.CheminsDuMarche;
-import com.abdatytch.market_service.dto.request.AvisRequest;
-import com.abdatytch.market_service.dto.response.AvisResponse;
-import com.abdatytch.market_service.dto.response.PageResponse;
-import com.abdatytch.market_service.dto.response.ProduitResponse;
-import com.abdatytch.market_service.security.ResolveurDePortee;
-import com.abdatytch.market_service.service.IAvisService;
-import com.abdatytch.market_service.service.IProduitService;
+import com.restart.market_service.constants.CheminsDuMarche;
+import com.restart.market_service.dto.request.AvisRequest;
+import com.restart.market_service.dto.response.AvisResponse;
+import com.restart.market_service.dto.response.PageResponse;
+import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.security.ResolveurDePortee;
+import com.restart.market_service.service.IAvisService;
+import com.restart.market_service.service.IProduitService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

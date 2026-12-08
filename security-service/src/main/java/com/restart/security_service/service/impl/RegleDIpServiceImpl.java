@@ -1,14 +1,14 @@
-package com.abdatytch.security_service.service.impl;
+package com.restart.security_service.service.impl;
 
-import com.abdatytch.commons.security.AdresseIpLitterale;
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.dto.request.PoseDeRegleIpRequest;
-import com.abdatytch.security_service.dto.response.RegleDIpResponse;
-import com.abdatytch.security_service.entities.RegleDIp;
-import com.abdatytch.security_service.exception.RessourceIntrouvableException;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.RegleDIpRepository;
-import com.abdatytch.security_service.service.IRegleDIpService;
+import com.restart.commons.security.AdresseIpLitterale;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.dto.request.PoseDeRegleIpRequest;
+import com.restart.security_service.dto.response.RegleDIpResponse;
+import com.restart.security_service.entities.RegleDIp;
+import com.restart.security_service.exception.RessourceIntrouvableException;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.RegleDIpRepository;
+import com.restart.security_service.service.IRegleDIpService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

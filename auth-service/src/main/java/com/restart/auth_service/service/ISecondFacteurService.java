@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.TotpEnrolementResponse;
-import com.abdatytch.auth_service.entities.User;
+import com.restart.auth_service.dto.response.TotpEnrolementResponse;
+import com.restart.auth_service.entities.User;
 import reactor.core.publisher.Mono;
 
 /**
@@ -126,7 +126,7 @@ public interface ISecondFacteurService {
      *
      * @param user compte dont l'enrolement a ete demarre
      * @param totpCode code produit par l'application d'authentification
-     * @throws com.abdatytch.auth_service.exception.AuthException {@code 2FA_9001}
+     * @throws com.restart.auth_service.exception.AuthException {@code 2FA_9001}
      *         si aucun enrolement n'a ete demarre, {@code 2FA_9002} s'il est
      *         deja actif, {@code AUTH_1001} si le code est faux
      */
@@ -150,7 +150,7 @@ public interface ISecondFacteurService {
      * {@link #retirer} par un {@code SUPER_ADMIN}.
      *
      * <p>Le lot de codes de secours est invalide au passage — voir
-     * {@link com.abdatytch.auth_service.service.ICodeDeSecoursService#invaliderLeLot}.
+     * {@link com.restart.auth_service.service.ICodeDeSecoursService#invaliderLeLot}.
      *
      * @param code code TOTP en cours, ou code de secours
      * @param ipAddress adresse de l'appelant, conservee si un code de secours
@@ -197,7 +197,7 @@ public interface ISecondFacteurService {
      * @param code code TOTP ou code de secours
      * @param ipAddress adresse de l'appelant, conservee si un code de secours
      *        est consomme. Peut etre nulle.
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code 2FA_9001} si le second facteur n'est pas enrole — l'appelant
      *         doit alors l'activer d'abord ; {@code AUTH_1009} si le code est
      *         absent ; {@code AUTH_1001} s'il est faux
@@ -242,5 +242,5 @@ public interface ISecondFacteurService {
     Mono<Void> desactiverEmail(User user);
 
     /** L'état des trois méthodes (actives + disponibles), pour l'écran de réglages. */
-    Mono<com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs> etatDeuxFacteurs(User user);
+    Mono<com.restart.auth_service.dto.response.EtatDeuxFacteurs> etatDeuxFacteurs(User user);
 }

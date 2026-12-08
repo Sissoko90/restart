@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.dto.response;
+package com.restart.notification_service.dto.response;
 
-import com.abdatytch.notification_service.entities.JetonDAppareil;
+import com.restart.notification_service.entities.JetonDAppareil;
 
 import java.time.LocalDateTime;
 

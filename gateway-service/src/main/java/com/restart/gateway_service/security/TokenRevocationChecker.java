@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,7 +113,7 @@ public class TokenRevocationChecker {
         Mono<Boolean> subjectRevoked = (subject == null || subject.isBlank())
                 ? Mono.just(false)
                 : revocationRedis.opsForValue().get(subjectPrefix + subject)
-                        .map(horodatage -> com.abdatytch.commons.security.RevocationGlobale
+                        .map(horodatage -> com.restart.commons.security.RevocationGlobale
                                 .frappe(horodatage, emisLe))
                         // Aucune cle : aucune revocation. `get` rend un Mono
                         // VIDE, et sans ce repli le zip ci-dessous rendrait vide

@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.entities;
+package com.restart.auth_service.entities;
 
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
@@ -10,8 +10,8 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
 
 @Table("authentication_logs")
 @Data

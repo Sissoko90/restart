@@ -1,9 +1,9 @@
-package com.abdatytch.market_service.security;
+package com.restart.market_service.security;
 
-import com.abdatytch.market_service.cache.CacheDePortee;
-import com.abdatytch.market_service.client.ClientProfilUtilisateur;
-import com.abdatytch.market_service.entities.Boutique;
-import com.abdatytch.market_service.repository.BoutiqueRepository;
+import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientProfilUtilisateur;
+import com.restart.market_service.entities.Boutique;
+import com.restart.market_service.repository.BoutiqueRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;

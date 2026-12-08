@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.service;
+package com.restart.interface_service.service;
 
-import com.abdatytch.interface_service.service.impl.DevKeyRotationServiceImpl;
+import com.restart.interface_service.service.impl.DevKeyRotationServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

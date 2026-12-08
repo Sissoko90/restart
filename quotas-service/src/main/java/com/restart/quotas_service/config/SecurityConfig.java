@@ -1,7 +1,7 @@
-package com.abdatytch.quotas_service.config;
+package com.restart.quotas_service.config;
 
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.quotas_service.security.JwtAuthenticationWebFilter;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.quotas_service.security.JwtAuthenticationWebFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.service.CanalDeRemise;
-import com.abdatytch.notification_service.service.RegistreDesSessions;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.service.CanalDeRemise;
+import com.restart.notification_service.service.RegistreDesSessions;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;

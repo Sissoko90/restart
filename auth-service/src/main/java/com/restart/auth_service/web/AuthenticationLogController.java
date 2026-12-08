@@ -1,13 +1,13 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.dto.request.LogFilterRequest;
-import com.abdatytch.auth_service.dto.request.AuditIpSearchRequest;
-import com.abdatytch.auth_service.dto.request.AuditPhoneSearchRequest;
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.entities.AuthenticationLog;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
-import com.abdatytch.auth_service.service.IAuthenticationLogService;
+import com.restart.auth_service.dto.request.LogFilterRequest;
+import com.restart.auth_service.dto.request.AuditIpSearchRequest;
+import com.restart.auth_service.dto.request.AuditPhoneSearchRequest;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.entities.AuthenticationLog;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
+import com.restart.auth_service.service.IAuthenticationLogService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

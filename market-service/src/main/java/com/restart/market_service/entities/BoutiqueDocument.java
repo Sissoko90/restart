@@ -1,8 +1,8 @@
-package com.abdatytch.market_service.entities;
+package com.restart.market_service.entities;
 
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
-import com.abdatytch.market_service.enums.TypeDocumentBoutique;
+import com.restart.market_service.enums.TypeDocumentBoutique;
 
 import java.util.UUID;
 

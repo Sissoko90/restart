@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.config;
+package com.restart.security_service.config;
 
-import com.abdatytch.security_service.service.IPublicationDeLaPolitique;
+import com.restart.security_service.service.IPublicationDeLaPolitique;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;

@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.security.webauthn;
+package com.restart.auth_service.security.webauthn;
 
 import com.webauthn4j.data.AuthenticatorAssertionResponse;
 import com.webauthn4j.data.AuthenticatorAttestationResponse;

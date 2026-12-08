@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;

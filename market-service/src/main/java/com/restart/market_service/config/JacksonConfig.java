@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.config;
+package com.restart.market_service.config;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;

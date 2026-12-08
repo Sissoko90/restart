@@ -1,9 +1,9 @@
-package com.abdatytch.quotas_service.listener;
+package com.restart.quotas_service.listener;
 
-import com.abdatytch.quotas_service.constant.QuotasConstants;
-import com.abdatytch.quotas_service.enums.QuotaResource;
-import com.abdatytch.quotas_service.event.ProjectEvent;
-import com.abdatytch.quotas_service.service.IQuotaService;
+import com.restart.quotas_service.constant.QuotasConstants;
+import com.restart.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.event.ProjectEvent;
+import com.restart.quotas_service.service.IQuotaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;

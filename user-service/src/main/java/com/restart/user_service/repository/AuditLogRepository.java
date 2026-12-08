@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.repository;
+package com.restart.user_service.repository;
 
-import com.abdatytch.user_service.entities.AuditLog;
-import com.abdatytch.user_service.enums.ActionType;
+import com.restart.user_service.entities.AuditLog;
+import com.restart.user_service.enums.ActionType;
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;

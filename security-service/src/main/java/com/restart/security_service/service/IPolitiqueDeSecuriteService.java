@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.dto.response.ParametreResponse;
-import com.abdatytch.security_service.enums.ParametreDeSecurite;
+import com.restart.security_service.dto.response.ParametreResponse;
+import com.restart.security_service.enums.ParametreDeSecurite;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -55,7 +55,7 @@ public interface IPolitiqueDeSecuriteService {
      * @param cle cle du catalogue ; une cle inconnue est refusee
      * @param valeur valeur, validee contre le type et les bornes
      * @param auteur identifiant de l'administrateur, journalise et conserve
-     * @throws com.abdatytch.security_service.exception.SecurityPolicyException si
+     * @throws com.restart.security_service.exception.SecurityPolicyException si
      *         la cle est inconnue, le type ne correspond pas, ou la valeur sort
      *         des bornes
      */

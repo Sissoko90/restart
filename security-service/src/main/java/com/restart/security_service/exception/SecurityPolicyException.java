@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.exception;
+package com.restart.security_service.exception;
 
 /**
  * Refus nomme d'une operation sur la politique de securite.

@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.security;
+package com.restart.media_service.security;
 
-import com.abdatytch.commons.security.CheminDeDecision;
-import com.abdatytch.commons.security.JwtClaimsReader;
+import com.restart.commons.security.CheminDeDecision;
+import com.restart.commons.security.JwtClaimsReader;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;

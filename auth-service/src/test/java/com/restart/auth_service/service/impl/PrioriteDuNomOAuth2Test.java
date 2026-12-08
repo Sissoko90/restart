@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.dto.request.OAuth2CallbackRequest;
-import com.abdatytch.auth_service.dto.response.OAuth2UserInfo;
+import com.restart.auth_service.dto.request.OAuth2CallbackRequest;
+import com.restart.auth_service.dto.response.OAuth2UserInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

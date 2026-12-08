@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service.securite;
+package com.restart.auth_service.service.securite;
 
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
-import com.abdatytch.commons.security.ClesRedisSecurite;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
+import com.restart.commons.security.ClesRedisSecurite;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveHashOperations;

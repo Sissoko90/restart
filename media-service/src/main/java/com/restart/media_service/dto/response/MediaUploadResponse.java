@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.dto.response;
+package com.restart.media_service.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

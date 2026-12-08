@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.enums;
+package com.restart.security_service.enums;
 
 /**
  * Nature d'un parametre de securite, et donc la façon de le valider.

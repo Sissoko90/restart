@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 /**
  * Conventions de cles Redis partagees entre qui <b>decide</b> et qui

@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.erasure;
+package com.restart.notification_service.erasure;
 
-import com.abdatytch.commons.erasure.ErasureCompletedEvent;
-import com.abdatytch.commons.erasure.ErasureTopics;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent;
+import com.restart.commons.erasure.ErasureCompletedEvent;
+import com.restart.commons.erasure.ErasureTopics;
+import com.restart.commons.erasure.UserErasureRequestedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.apache.kafka.clients.producer.ProducerRecord;

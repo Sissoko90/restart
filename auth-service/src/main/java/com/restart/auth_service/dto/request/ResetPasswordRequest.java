@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto.request;
+package com.restart.auth_service.dto.request;
 
-import com.abdatytch.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.AppConstants;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

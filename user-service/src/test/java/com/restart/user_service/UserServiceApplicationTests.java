@@ -1,8 +1,8 @@
-package com.abdatytch.user_service;
+package com.restart.user_service;
 
-import com.abdatytch.user_service.repository.AuditLogRepository;
-import com.abdatytch.user_service.repository.UserProfileRepository;
-import com.abdatytch.user_service.repository.UserRepository;
+import com.restart.user_service.repository.AuditLogRepository;
+import com.restart.user_service.repository.UserProfileRepository;
+import com.restart.user_service.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

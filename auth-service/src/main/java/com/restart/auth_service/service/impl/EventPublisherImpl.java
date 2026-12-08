@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.service.IEventPublisher;
-import com.abdatytch.auth_service.constants.ServiceConstants;
-import com.abdatytch.auth_service.event.OAuth2ProfileCompletedEvent;
-import com.abdatytch.auth_service.event.UserCreatedEvent;
-import com.abdatytch.auth_service.event.UserLoggedInEvent;
+import com.restart.auth_service.service.IEventPublisher;
+import com.restart.auth_service.constants.ServiceConstants;
+import com.restart.auth_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.auth_service.event.UserCreatedEvent;
+import com.restart.auth_service.event.UserLoggedInEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;

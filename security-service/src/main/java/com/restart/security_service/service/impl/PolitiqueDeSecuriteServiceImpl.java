@@ -1,13 +1,13 @@
-package com.abdatytch.security_service.service.impl;
+package com.restart.security_service.service.impl;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.dto.response.ParametreResponse;
-import com.abdatytch.security_service.entities.SurchargeDeParametre;
-import com.abdatytch.security_service.enums.ParametreDeSecurite;
-import com.abdatytch.security_service.enums.TypeDeParametre;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.SurchargeDeParametreRepository;
-import com.abdatytch.security_service.service.IPolitiqueDeSecuriteService;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.dto.response.ParametreResponse;
+import com.restart.security_service.entities.SurchargeDeParametre;
+import com.restart.security_service.enums.ParametreDeSecurite;
+import com.restart.security_service.enums.TypeDeParametre;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.SurchargeDeParametreRepository;
+import com.restart.security_service.service.IPolitiqueDeSecuriteService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

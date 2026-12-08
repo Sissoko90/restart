@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
 /**
  * Ordre d'exécution des filtres de sécurité d'interface-service.

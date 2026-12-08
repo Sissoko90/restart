@@ -1,7 +1,7 @@
-package com.abdatytch.notification_service.entities;
+package com.restart.notification_service.entities;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.CompteRenduDeRemise;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.relational.core.mapping.Column;

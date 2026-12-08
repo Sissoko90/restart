@@ -1,4 +1,4 @@
-package com.abdatytch.quotas_service.config;
+package com.restart.quotas_service.config;
 
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;

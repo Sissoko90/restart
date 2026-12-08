@@ -1,6 +1,6 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
-import com.abdatytch.gateway_service.service.GeoLocationService;
+import com.restart.gateway_service.service.GeoLocationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;

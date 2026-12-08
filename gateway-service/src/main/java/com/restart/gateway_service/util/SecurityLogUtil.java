@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.util;
+package com.restart.gateway_service.util;
 
 import java.util.regex.Pattern;
 

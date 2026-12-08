@@ -1,10 +1,10 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
-import com.abdatytch.notification_service.service.impl.CanalCourriel;
-import com.abdatytch.notification_service.service.impl.CanalPush;
-import com.abdatytch.notification_service.service.impl.CanalSms;
-import com.abdatytch.notification_service.service.impl.SmsServiceImpl;
-import com.abdatytch.notification_service.service.sms.PlafondJournalierSms;
+import com.restart.notification_service.service.impl.CanalCourriel;
+import com.restart.notification_service.service.impl.CanalPush;
+import com.restart.notification_service.service.impl.CanalSms;
+import com.restart.notification_service.service.impl.SmsServiceImpl;
+import com.restart.notification_service.service.sms.PlafondJournalierSms;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -57,7 +57,7 @@ class RechargementAChaudTest {
      * <p>Ce sont les interrupteurs d'incident : couper un canal, relever un
      * plafond de depense trop bas. Ce qui n'y figure pas le fait expres — un
      * {@code @Scheduled} sur un bean rechargeable continue de tourner avec
-     * l'ancienne instance. Voir {@link com.abdatytch.commons.config.RechargementAChaud}.
+     * l'ancienne instance. Voir {@link com.restart.commons.config.RechargementAChaud}.
      */
     private static final Class<?>[] BEANS_RECHARGEABLES = {
             CanalSms.class,
@@ -100,8 +100,8 @@ class RechargementAChaudTest {
          */
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "com.abdatytch.notification_service.scheduler.RepriseDesRemises",
-                "com.abdatytch.notification_service.service.sms.SurveillanceDuSoldeSms",
+                "com.restart.notification_service.scheduler.RepriseDesRemises",
+                "com.restart.notification_service.service.sms.SurveillanceDuSoldeSms",
         })
         @DisplayName("les beans planifiés ne sont PAS rechargeables")
         void beansPlanifiesNonRechargeables(String nomDeClasse) throws ClassNotFoundException {

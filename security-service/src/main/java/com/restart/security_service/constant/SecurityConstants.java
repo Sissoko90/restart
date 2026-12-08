@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.constant;
+package com.restart.security_service.constant;
 
 /**
  * Constantes de security-service.

@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.client;
+package com.restart.user_service.client;
 
-import com.abdatytch.user_service.constants.SecurityConstants;
-import com.abdatytch.user_service.dto.response.AuthUserDTO;
+import com.restart.user_service.constants.SecurityConstants;
+import com.restart.user_service.dto.response.AuthUserDTO;
 import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

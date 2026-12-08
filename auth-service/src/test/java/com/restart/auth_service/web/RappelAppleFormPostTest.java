@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.dto.request.OAuth2CallbackRequest;
-import com.abdatytch.auth_service.dto.response.OAuth2AuthResponse;
-import com.abdatytch.auth_service.service.IAuthService;
-import com.abdatytch.auth_service.service.IOAuth2Service;
+import com.restart.auth_service.dto.request.OAuth2CallbackRequest;
+import com.restart.auth_service.dto.response.OAuth2AuthResponse;
+import com.restart.auth_service.service.IAuthService;
+import com.restart.auth_service.service.IOAuth2Service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,7 +50,7 @@ class RappelAppleFormPostTest {
         oauth2Service = Mockito.mock(IOAuth2Service.class);
         AuthController controleur = new AuthController(
                 Mockito.mock(IAuthService.class), oauth2Service,
-                Mockito.mock(com.abdatytch.auth_service.service.IVerificationCodeService.class),
+                Mockito.mock(com.restart.auth_service.service.IVerificationCodeService.class),
                 new ObjectMapper());
 
         client = WebTestClient.bindToController(controleur).build();

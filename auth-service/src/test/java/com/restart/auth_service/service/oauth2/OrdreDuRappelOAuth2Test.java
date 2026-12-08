@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OrdreDuRappelOAuth2Test {
 
     private static final Path SERVICE = Path.of(
-            "src/main/java/com/abdatytch/auth_service/service/impl/OAuth2ServiceImpl.java");
+            "src/main/java/com/restart/auth_service/service/impl/OAuth2ServiceImpl.java");
 
     /**
      * Lit la methode {@code handleOAuth2Callback}, commentaires retires.

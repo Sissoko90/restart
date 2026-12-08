@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
 import reactor.core.publisher.Mono;
 

@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.dto.response;
+package com.restart.market_service.dto.response;
 
 import java.util.List;
 

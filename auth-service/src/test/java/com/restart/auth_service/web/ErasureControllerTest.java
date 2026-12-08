@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.dto.response.EtatEffacementResponse;
-import com.abdatytch.auth_service.service.IAccountErasureService;
-import com.abdatytch.auth_service.entities.ErasureAcknowledgement;
-import com.abdatytch.auth_service.entities.ErasureRequest;
-import com.abdatytch.auth_service.repository.ErasureAcknowledgementRepository;
-import com.abdatytch.auth_service.repository.ErasureRequestRepository;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.dto.response.EtatEffacementResponse;
+import com.restart.auth_service.service.IAccountErasureService;
+import com.restart.auth_service.entities.ErasureAcknowledgement;
+import com.restart.auth_service.entities.ErasureRequest;
+import com.restart.auth_service.repository.ErasureAcknowledgementRepository;
+import com.restart.auth_service.repository.ErasureRequestRepository;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

@@ -491,7 +491,7 @@ cors:
 logging:
   level:
     root: INFO
-    com.abdatytch: DEBUG
+    com.restart: DEBUG
     org.springframework.web: INFO
     org.springframework.security: INFO
 

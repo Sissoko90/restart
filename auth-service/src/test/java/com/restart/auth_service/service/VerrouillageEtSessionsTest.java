@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.entities.RefreshToken;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
+import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.filter.GatewayAccessWebFilter;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.auth_service.security.JwtAuthenticationWebFilter;
-import com.abdatytch.auth_service.security.JwtServerAuthenticationEntryPoint;
-import com.abdatytch.commons.security.HMACSignatureUtil;
+import com.restart.auth_service.filter.GatewayAccessWebFilter;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.auth_service.security.JwtAuthenticationWebFilter;
+import com.restart.auth_service.security.JwtServerAuthenticationEntryPoint;
+import com.restart.commons.security.HMACSignatureUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

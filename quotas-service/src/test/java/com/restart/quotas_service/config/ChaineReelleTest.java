@@ -1,9 +1,9 @@
-package com.abdatytch.quotas_service.config;
+package com.restart.quotas_service.config;
 
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.quotas_service.security.GatewayAccessWebFilter;
-import com.abdatytch.quotas_service.security.JwtAuthenticationWebFilter;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.quotas_service.security.GatewayAccessWebFilter;
+import com.restart.quotas_service.security.JwtAuthenticationWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

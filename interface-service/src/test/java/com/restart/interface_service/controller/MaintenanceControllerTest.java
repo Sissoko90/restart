@@ -1,10 +1,10 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.commons.totp.TotpService;
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.exception.GlobalExceptionHandler;
-import com.abdatytch.interface_service.repository.UserRepository;
-import com.abdatytch.interface_service.service.IDevJwtService;
+import com.restart.commons.totp.TotpService;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.exception.GlobalExceptionHandler;
+import com.restart.interface_service.repository.UserRepository;
+import com.restart.interface_service.service.IDevJwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

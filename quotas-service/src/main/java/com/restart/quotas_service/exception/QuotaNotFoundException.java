@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.exception;
+package com.restart.quotas_service.exception;
 
-import com.abdatytch.quotas_service.constant.QuotasConstants;
+import com.restart.quotas_service.constant.QuotasConstants;
 
 /**
  * Levée quand aucun quota n'est enregistré pour un utilisateur et qu'aucun

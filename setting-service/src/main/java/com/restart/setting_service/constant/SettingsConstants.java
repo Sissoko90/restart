@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.constant;
+package com.restart.setting_service.constant;
 
 /**
 

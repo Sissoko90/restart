@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
-import com.abdatytch.interface_service.erasure.DeveloperErasurePublisher;
-import com.abdatytch.interface_service.erasure.DeveloperErasureService;
+import com.restart.commons.erasure.UserErasureRequestedEvent;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.interface_service.erasure.DeveloperErasurePublisher;
+import com.restart.interface_service.erasure.DeveloperErasureService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;

@@ -1,9 +1,9 @@
-package com.abdatytch.quotas_service.service;
+package com.restart.quotas_service.service;
 
-import com.abdatytch.quotas_service.dto.response.QuotaCheckResponse;
-import com.abdatytch.quotas_service.dto.response.QuotaStatusResponse;
-import com.abdatytch.quotas_service.enums.QuotaResource;
-import com.abdatytch.quotas_service.enums.QuotaTier;
+import com.restart.quotas_service.dto.response.QuotaCheckResponse;
+import com.restart.quotas_service.dto.response.QuotaStatusResponse;
+import com.restart.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.enums.QuotaTier;
 import reactor.core.publisher.Mono;
 
 /**
@@ -34,7 +34,7 @@ public interface IQuotaService {
     /**
      * Consomme {@code amount} unités de {@code resource}.
      *
-     * @throws com.abdatytch.quotas_service.exception.QuotaExceededException si le quota serait dépassé
+     * @throws com.restart.quotas_service.exception.QuotaExceededException si le quota serait dépassé
      */
     Mono<QuotaCheckResponse> consume(String userId, QuotaResource resource, long amount);
 

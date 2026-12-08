@@ -1,8 +1,8 @@
-package com.abdatytch.setting_service.service;
+package com.restart.setting_service.service;
 
-import com.abdatytch.setting_service.dto.response.SettingResponse;
-import com.abdatytch.setting_service.dto.response.UserSettingResponse;
-import com.abdatytch.setting_service.enums.SettingCategory;
+import com.restart.setting_service.dto.response.SettingResponse;
+import com.restart.setting_service.dto.response.UserSettingResponse;
+import com.restart.setting_service.enums.SettingCategory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -25,13 +25,13 @@ public interface ISettingService {
 
     /**
      * Un paramètre système.
-     * @throws com.abdatytch.setting_service.exception.SettingNotFoundException si la clé est hors catalogue
+     * @throws com.restart.setting_service.exception.SettingNotFoundException si la clé est hors catalogue
      */
     Mono<SettingResponse> getSystemSetting(String key);
 
     /**
      * Surcharge un paramètre système.
-     * @throws com.abdatytch.setting_service.exception.InvalidSettingValueException si la valeur ne correspond pas au type
+     * @throws com.restart.setting_service.exception.InvalidSettingValueException si la valeur ne correspond pas au type
      */
     Mono<SettingResponse> updateSystemSetting(String key, String value, String updatedBy);
 

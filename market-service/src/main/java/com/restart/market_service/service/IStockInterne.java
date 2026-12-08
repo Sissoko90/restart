@@ -1,9 +1,9 @@
-package com.abdatytch.market_service.service;
+package com.restart.market_service.service;
 
-import com.abdatytch.market_service.dto.request.ReservationStockRequest;
-import com.abdatytch.market_service.dto.request.RestitutionStockRequest;
-import com.abdatytch.market_service.dto.response.LigneDecriteResponse;
-import com.abdatytch.market_service.dto.response.LigneReserveeResponse;
+import com.restart.market_service.dto.request.ReservationStockRequest;
+import com.restart.market_service.dto.request.RestitutionStockRequest;
+import com.restart.market_service.dto.response.LigneDecriteResponse;
+import com.restart.market_service.dto.response.LigneReserveeResponse;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -24,7 +24,7 @@ public interface IStockInterne {
      * @return l'instantane de chaque ligne reservee : nom, prix, couleur,
      *         taille, boutique. order-service s'en sert pour figer ses lignes
      *         de commande sans avoir a relire
-     * @throws com.abdatytch.market_service.exception.MarketException si un
+     * @throws com.restart.market_service.exception.MarketException si un
      *         article est invisible pour cet acheteur, inactif, ou en stock
      *         insuffisant. Rien n'est alors reserve
      */
@@ -55,7 +55,7 @@ public interface IStockInterne {
      * <p>Pour qu'order-service puisse servir « les commandes de MA boutique ».
      * La boutique d'un compte vit ici, avec son dossier de validation.
      */
-    Mono<com.abdatytch.market_service.dto.response.PorteeDuCompteResponse> porteeDuCompte(
+    Mono<com.restart.market_service.dto.response.PorteeDuCompteResponse> porteeDuCompte(
             String authUserId);
 
     /**

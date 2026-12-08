@@ -1,12 +1,12 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
-import com.abdatytch.media_service.dto.request.DocumentUploadRequest;
-import com.abdatytch.media_service.dto.response.DocumentDetailResponse;
-import com.abdatytch.media_service.dto.response.DocumentListResponse;
-import com.abdatytch.media_service.dto.response.DocumentUploadResponse;
-import com.abdatytch.media_service.dto.response.UserDocumentStatusResponse;
-import com.abdatytch.media_service.enums.DocumentStatus;
-import com.abdatytch.media_service.enums.UserRole;
+import com.restart.media_service.dto.request.DocumentUploadRequest;
+import com.restart.media_service.dto.response.DocumentDetailResponse;
+import com.restart.media_service.dto.response.DocumentListResponse;
+import com.restart.media_service.dto.response.DocumentUploadResponse;
+import com.restart.media_service.dto.response.UserDocumentStatusResponse;
+import com.restart.media_service.enums.DocumentStatus;
+import com.restart.media_service.enums.UserRole;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Flux;

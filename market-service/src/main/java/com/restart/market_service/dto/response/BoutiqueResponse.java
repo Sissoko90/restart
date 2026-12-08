@@ -1,6 +1,6 @@
-package com.abdatytch.market_service.dto.response;
+package com.restart.market_service.dto.response;
 
-import com.abdatytch.market_service.enums.StatutBoutique;
+import com.restart.market_service.enums.StatutBoutique;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

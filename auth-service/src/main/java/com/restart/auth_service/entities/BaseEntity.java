@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.entities;
+package com.restart.auth_service.entities;
 
 import lombok.Getter;
 import lombok.Setter;

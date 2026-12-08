@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.media_service.repository.MediaFileRepository;
-import com.abdatytch.media_service.service.DocumentMetricsService;
-import com.abdatytch.media_service.service.impl.DocumentMetricsServiceImpl;
+import com.restart.media_service.repository.MediaFileRepository;
+import com.restart.media_service.service.DocumentMetricsService;
+import com.restart.media_service.service.impl.DocumentMetricsServiceImpl;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.prometheusmetrics.PrometheusConfig;

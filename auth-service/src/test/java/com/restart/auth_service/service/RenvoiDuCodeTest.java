@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.PhoneAuthRequest;
-import com.abdatytch.auth_service.dto.request.ResendCodeRequest;
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
-import com.abdatytch.auth_service.service.impl.AuthServiceImpl;
+import com.restart.auth_service.dto.request.PhoneAuthRequest;
+import com.restart.auth_service.dto.request.ResendCodeRequest;
+import com.restart.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.service.impl.AuthServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -68,7 +68,7 @@ class RenvoiDuCodeTest {
 
         @Override
         public Mono<VerificationResponse> initiateEmailRegister(
-                com.abdatytch.auth_service.dto.request.EmailOtpRequest request) {
+                com.restart.auth_service.dto.request.EmailOtpRequest request) {
             parAdresse.add(request.getEmail());
             return Mono.just(new VerificationResponse());
         }

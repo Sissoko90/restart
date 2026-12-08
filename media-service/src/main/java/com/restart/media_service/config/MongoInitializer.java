@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.media_service.entity.MediaAccessLog;
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.entity.UserDocumentRequirement;
+import com.restart.media_service.entity.MediaAccessLog;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.entity.UserDocumentRequirement;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;

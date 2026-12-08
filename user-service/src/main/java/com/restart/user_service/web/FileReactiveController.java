@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.web;
+package com.restart.user_service.web;
 
-import com.abdatytch.user_service.constants.WebConstants;
+import com.restart.user_service.constants.WebConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.buffer.DataBuffer;

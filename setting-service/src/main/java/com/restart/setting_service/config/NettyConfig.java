@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.config;
+package com.restart.setting_service.config;
 
 import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;

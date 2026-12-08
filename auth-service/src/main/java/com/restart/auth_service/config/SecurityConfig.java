@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.auth_service.filter.GatewayAccessWebFilter;
-import com.abdatytch.auth_service.security.JwtServerAuthenticationEntryPoint;
-import com.abdatytch.auth_service.security.JwtAuthenticationWebFilter;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.auth_service.filter.GatewayAccessWebFilter;
+import com.restart.auth_service.security.JwtServerAuthenticationEntryPoint;
+import com.restart.auth_service.security.JwtAuthenticationWebFilter;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.commons.security.HMACSignatureUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

@@ -1,7 +1,7 @@
-package com.abdatytch.quotas_service.erasure;
+package com.restart.quotas_service.erasure;
 
-import com.abdatytch.quotas_service.repositories.UserConsumptionRepository;
-import com.abdatytch.quotas_service.repositories.UserQuotaRepository;
+import com.restart.quotas_service.repositories.UserConsumptionRepository;
+import com.restart.quotas_service.repositories.UserQuotaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

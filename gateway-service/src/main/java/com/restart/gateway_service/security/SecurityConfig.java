@@ -1,8 +1,8 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.gateway_service.filter.ApiVersionWebFilter;
-import com.abdatytch.gateway_service.service.GeoLocationService;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.gateway_service.filter.ApiVersionWebFilter;
+import com.restart.gateway_service.service.GeoLocationService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -23,7 +23,7 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
-import com.abdatytch.commons.security.CheminsPublics;
+import com.restart.commons.security.CheminsPublics;
 
 /**
  * Chaîne de sécurité du Gateway.

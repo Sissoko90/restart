@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.erasure;
+package com.restart.auth_service.erasure;
 
-import com.abdatytch.auth_service.entities.ErasureAcknowledgement;
-import com.abdatytch.auth_service.repository.ErasureAcknowledgementRepository;
-import com.abdatytch.auth_service.repository.ErasureRequestRepository;
-import com.abdatytch.commons.erasure.ErasureCompletedEvent;
-import com.abdatytch.commons.erasure.ErasureTopics;
+import com.restart.auth_service.entities.ErasureAcknowledgement;
+import com.restart.auth_service.repository.ErasureAcknowledgementRepository;
+import com.restart.auth_service.repository.ErasureRequestRepository;
+import com.restart.commons.erasure.ErasureCompletedEvent;
+import com.restart.commons.erasure.ErasureTopics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;

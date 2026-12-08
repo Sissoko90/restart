@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -10,8 +10,8 @@ import org.springframework.context.annotation.PropertySource;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
-import com.abdatytch.commons.totp.TotpService;
-import com.abdatytch.commons.totp.TotpServiceImpl;
+import com.restart.commons.totp.TotpService;
+import com.restart.commons.totp.TotpServiceImpl;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /**

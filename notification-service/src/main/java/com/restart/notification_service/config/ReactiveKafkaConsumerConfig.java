@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;

@@ -1,8 +1,8 @@
-package com.abdatytch.interface_service.mapper;
+package com.restart.interface_service.mapper;
 
-import com.abdatytch.interface_service.dto.request.RegisterRequest;
-import com.abdatytch.interface_service.dto.response.UserResponse;
-import com.abdatytch.interface_service.entity.User;
+import com.restart.interface_service.dto.request.RegisterRequest;
+import com.restart.interface_service.dto.response.UserResponse;
+import com.restart.interface_service.entity.User;
 import org.springframework.stereotype.Component;
 
 /**

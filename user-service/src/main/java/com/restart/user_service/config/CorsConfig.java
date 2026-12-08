@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.dto.response;
+package com.restart.notification_service.dto.response;
 
 import java.util.List;
 

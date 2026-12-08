@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.*;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
-import com.abdatytch.auth_service.entities.User;
+import com.restart.auth_service.dto.request.*;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.entities.User;
 import reactor.core.publisher.Mono;
 
 /**
@@ -36,7 +36,7 @@ public interface IAuthService {
     Mono<VerificationResponse> initiateForgotPassword(ForgotPasswordRequest request);
 
     Mono<Void> resetPassword(ResetPasswordRequest request,
-                             com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
+                             com.restart.auth_service.dto.ContexteDeSecurite contexte);
 
     /**
      * Change le mot de passe d'une personne <b>deja connectee</b>.
@@ -62,7 +62,7 @@ public interface IAuthService {
      * annulerait l'operation.
      */
     Mono<Void> changerMotDePasse(String userId, ChangePasswordRequest request,
-                                 com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
+                                 com.restart.auth_service.dto.ContexteDeSecurite contexte);
 
     /**
      * Renvoie le code d'inscription, par le canal de l'inscription.
@@ -90,7 +90,7 @@ public interface IAuthService {
     Mono<AuthResponse> getUserProfile(String userId);
 
     Mono<User> updateProfile(String userId, UpdateProfileRequest request,
-                             com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
+                             com.restart.auth_service.dto.ContexteDeSecurite contexte);
 
     Mono<VerificationResponse> initiatePhoneAuth(PhoneAuthRequest request);
 

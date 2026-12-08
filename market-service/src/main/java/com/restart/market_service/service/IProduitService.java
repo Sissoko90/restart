@@ -1,12 +1,12 @@
-package com.abdatytch.market_service.service;
+package com.restart.market_service.service;
 
-import com.abdatytch.market_service.dto.request.CaracteristiqueRequest;
-import com.abdatytch.market_service.dto.request.CreationProduitRequest;
-import com.abdatytch.market_service.dto.request.PhotoRequest;
-import com.abdatytch.market_service.dto.request.VarianteRequest;
-import com.abdatytch.market_service.dto.response.PageResponse;
-import com.abdatytch.market_service.dto.response.ProduitResponse;
-import com.abdatytch.market_service.security.PorteeDuCatalogue;
+import com.restart.market_service.dto.request.CaracteristiqueRequest;
+import com.restart.market_service.dto.request.CreationProduitRequest;
+import com.restart.market_service.dto.request.PhotoRequest;
+import com.restart.market_service.dto.request.VarianteRequest;
+import com.restart.market_service.dto.response.PageResponse;
+import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.security.PorteeDuCatalogue;
 import reactor.core.publisher.Mono;
 
 import java.util.List;

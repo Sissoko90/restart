@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
 import io.jsonwebtoken.Jwts;
 import lombok.extern.slf4j.Slf4j;

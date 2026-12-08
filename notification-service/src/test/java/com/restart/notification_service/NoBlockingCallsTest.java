@@ -1,10 +1,10 @@
-package com.abdatytch.notification_service;
+package com.restart.notification_service;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.notification_service.repositories.SurchargeDeModeleRepository;
-import com.abdatytch.notification_service.security.GatewayAccessWebFilter;
-import com.abdatytch.notification_service.service.impl.MoteurDeModeles;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.notification_service.repositories.SurchargeDeModeleRepository;
+import com.restart.notification_service.security.GatewayAccessWebFilter;
+import com.restart.notification_service.service.impl.MoteurDeModeles;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

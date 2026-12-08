@@ -1,10 +1,10 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.ConsentementDeNotification;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.client.ClientContactsUtilisateur;
-import com.abdatytch.notification_service.client.ClientPreferencesUtilisateur;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.ConsentementDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.client.ClientContactsUtilisateur;
+import com.restart.notification_service.client.ClientPreferencesUtilisateur;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

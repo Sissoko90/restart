@@ -1,9 +1,9 @@
-package com.abdatytch.setting_service;
+package com.restart.setting_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import com.abdatytch.setting_service.repositories.SystemSettingRepository;
-import com.abdatytch.setting_service.repositories.UserSettingRepository;
+import com.restart.setting_service.repositories.SystemSettingRepository;
+import com.restart.setting_service.repositories.UserSettingRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 

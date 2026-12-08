@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.scheduled;
+package com.restart.auth_service.scheduled;
 
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;

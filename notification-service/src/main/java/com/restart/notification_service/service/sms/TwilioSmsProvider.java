@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
-import com.abdatytch.notification_service.constants.ErrorCode;
-import com.abdatytch.notification_service.constants.ServiceConstants;
-import com.abdatytch.notification_service.exception.NotificationException;
+import com.restart.notification_service.constants.ErrorCode;
+import com.restart.notification_service.constants.ServiceConstants;
+import com.restart.notification_service.exception.NotificationException;
 import com.twilio.Twilio;
 import com.twilio.rest.api.v2010.account.Message;
 import com.twilio.type.PhoneNumber;

@@ -1,41 +1,41 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.WebConstants;
-import com.abdatytch.auth_service.dto.request.BasculeRequest;
-import com.abdatytch.auth_service.dto.request.ChangementDeNumeroRequest;
-import com.abdatytch.auth_service.dto.request.ChangementDEmailRequest;
-import com.abdatytch.auth_service.dto.request.ChangePasswordRequest;
-import com.abdatytch.auth_service.dto.request.CodeRequest;
-import com.abdatytch.auth_service.dto.request.ConfirmationMotDePasseRequest;
-import com.abdatytch.auth_service.service.IMotDePasseService;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.dto.request.ConfianceDemandeRequest;
-import com.abdatytch.auth_service.dto.ContexteDeSecurite;
-import com.abdatytch.auth_service.dto.response.AlerteDeConnexionResponse;
-import com.abdatytch.auth_service.dto.response.AppareilDeConfianceResponse;
-import com.abdatytch.auth_service.dto.response.CompteSocialResponse;
-import com.abdatytch.auth_service.dto.response.ConfianceAccordeeResponse;
-import com.abdatytch.auth_service.dto.response.EtatDesCodesResponse;
-import com.abdatytch.auth_service.dto.response.LotDeCodesResponse;
-import com.abdatytch.auth_service.dto.response.MessageResponse;
-import com.abdatytch.auth_service.dto.response.SessionResponse;
-import com.abdatytch.auth_service.dto.response.TotpEnrolementResponse;
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IAlerteDeSecuriteService;
-import com.abdatytch.auth_service.service.IAppareilDeConfianceService;
-import com.abdatytch.auth_service.service.IAuthService;
-import com.abdatytch.auth_service.service.ICodeDeSecoursService;
-import com.abdatytch.auth_service.service.IConfirmationDeContactService;
-import com.abdatytch.auth_service.service.ISecondFacteurService;
-import com.abdatytch.auth_service.service.ISessionService;
-import com.abdatytch.auth_service.service.oauth2.IComptesSociauxService;
-import com.abdatytch.auth_service.util.AppelantAuthentifie;
-import com.abdatytch.auth_service.util.ReactiveRequestUtil;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.WebConstants;
+import com.restart.auth_service.dto.request.BasculeRequest;
+import com.restart.auth_service.dto.request.ChangementDeNumeroRequest;
+import com.restart.auth_service.dto.request.ChangementDEmailRequest;
+import com.restart.auth_service.dto.request.ChangePasswordRequest;
+import com.restart.auth_service.dto.request.CodeRequest;
+import com.restart.auth_service.dto.request.ConfirmationMotDePasseRequest;
+import com.restart.auth_service.service.IMotDePasseService;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.dto.request.ConfianceDemandeRequest;
+import com.restart.auth_service.dto.ContexteDeSecurite;
+import com.restart.auth_service.dto.response.AlerteDeConnexionResponse;
+import com.restart.auth_service.dto.response.AppareilDeConfianceResponse;
+import com.restart.auth_service.dto.response.CompteSocialResponse;
+import com.restart.auth_service.dto.response.ConfianceAccordeeResponse;
+import com.restart.auth_service.dto.response.EtatDesCodesResponse;
+import com.restart.auth_service.dto.response.LotDeCodesResponse;
+import com.restart.auth_service.dto.response.MessageResponse;
+import com.restart.auth_service.dto.response.SessionResponse;
+import com.restart.auth_service.dto.response.TotpEnrolementResponse;
+import com.restart.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IAlerteDeSecuriteService;
+import com.restart.auth_service.service.IAppareilDeConfianceService;
+import com.restart.auth_service.service.IAuthService;
+import com.restart.auth_service.service.ICodeDeSecoursService;
+import com.restart.auth_service.service.IConfirmationDeContactService;
+import com.restart.auth_service.service.ISecondFacteurService;
+import com.restart.auth_service.service.ISessionService;
+import com.restart.auth_service.service.oauth2.IComptesSociauxService;
+import com.restart.auth_service.util.AppelantAuthentifie;
+import com.restart.auth_service.util.ReactiveRequestUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -172,7 +172,7 @@ public class CompteUtilisateurController {
        ---------------------------------------------------------------------- */
 
     @GetMapping(AppConstants.TWOFA_METHODS_ENDPOINT)
-    public Mono<ResponseEntity<com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs>> methodesDeuxFacteurs() {
+    public Mono<ResponseEntity<com.restart.auth_service.dto.response.EtatDeuxFacteurs>> methodesDeuxFacteurs() {
         return compteDeLAppelant()
                 .flatMap(secondFacteurService::etatDeuxFacteurs)
                 .map(ResponseEntity::ok);
@@ -710,12 +710,12 @@ public class CompteUtilisateurController {
         return comptesSociauxService.fournisseursDisponibles().collectList();
     }
 
-    private Mono<com.abdatytch.auth_service.entities.User> compteDeLAppelant() {
+    private Mono<com.restart.auth_service.entities.User> compteDeLAppelant() {
         return AppelantAuthentifie.identifiant()
                 .flatMap(userId -> userRepository.findById(userId)
                         .switchIfEmpty(Mono.error(
-                                new com.abdatytch.auth_service.exception.AuthException(
-                                        com.abdatytch.auth_service.constants.ErrorCode
+                                new com.restart.auth_service.exception.AuthException(
+                                        com.restart.auth_service.constants.ErrorCode
                                                 .USER_NOT_FOUND))));
     }
 }

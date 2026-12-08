@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.scheduler;
+package com.restart.notification_service.scheduler;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.repositories.RemiseParCanalRepository;
-import com.abdatytch.notification_service.service.IServiceDeNotification;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.repositories.RemiseParCanalRepository;
+import com.restart.notification_service.service.IServiceDeNotification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.config;
+package com.restart.market_service.config;
 
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Bean;

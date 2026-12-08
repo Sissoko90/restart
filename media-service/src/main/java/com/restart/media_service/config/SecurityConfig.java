@@ -1,10 +1,10 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.commons.security.AutorisationInterne;
-import com.abdatytch.media_service.constants.SecurityConstants;
-import com.abdatytch.media_service.security.GatewayAccessWebFilter;
-import com.abdatytch.media_service.security.JwtAuthenticationWebFilter;
-import com.abdatytch.media_service.security.RoleAuthorizationWebFilter;
+import com.restart.commons.security.AutorisationInterne;
+import com.restart.media_service.constants.SecurityConstants;
+import com.restart.media_service.security.GatewayAccessWebFilter;
+import com.restart.media_service.security.JwtAuthenticationWebFilter;
+import com.restart.media_service.security.RoleAuthorizationWebFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

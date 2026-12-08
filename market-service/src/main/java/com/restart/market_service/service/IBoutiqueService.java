@@ -1,9 +1,9 @@
-package com.abdatytch.market_service.service;
+package com.restart.market_service.service;
 
-import com.abdatytch.market_service.dto.request.CreationBoutiqueRequest;
-import com.abdatytch.market_service.dto.request.PieceJustificativeRequest;
-import com.abdatytch.market_service.dto.response.BoutiqueResponse;
-import com.abdatytch.market_service.dto.response.PageResponse;
+import com.restart.market_service.dto.request.CreationBoutiqueRequest;
+import com.restart.market_service.dto.request.PieceJustificativeRequest;
+import com.restart.market_service.dto.response.BoutiqueResponse;
+import com.restart.market_service.dto.response.PageResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

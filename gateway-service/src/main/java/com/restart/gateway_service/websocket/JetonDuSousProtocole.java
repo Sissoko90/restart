@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.websocket;
+package com.restart.gateway_service.websocket;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

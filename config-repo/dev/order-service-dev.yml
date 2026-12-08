@@ -174,7 +174,7 @@ order:
 
 logging:
   level:
-    com.abdatytch.order_service: DEBUG
+    com.restart.order_service: DEBUG
     org.springframework.security: DEBUG
 
 # ==========================================

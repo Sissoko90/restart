@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,7 +14,7 @@ import org.springframework.data.mongodb.repository.config.EnableReactiveMongoRep
  * Utilise Spring Data Reactive MongoDB pour accès non-bloquant
  */
 @Configuration
-@EnableReactiveMongoRepositories(basePackages = "com.abdatytch.media_service.repository")
+@EnableReactiveMongoRepositories(basePackages = "com.restart.media_service.repository")
 @EnableReactiveMongoAuditing
 public class MongoReactiveConfig {
 

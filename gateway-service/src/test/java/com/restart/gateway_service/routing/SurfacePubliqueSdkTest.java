@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.routing;
+package com.restart.gateway_service.routing;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,7 +87,7 @@ class SurfacePubliqueSdkTest {
 
     /** Chemins {@code /auth/...} déclarés publics par auth-service. */
     private Set<String> publicsDAuthService() throws IOException {
-        String contenu = source("auth-service/src/main/java/com/abdatytch/"
+        String contenu = source("auth-service/src/main/java/com/restart/"
                 + "auth_service/config/SecurityConfig.java");
         Set<String> chemins = new LinkedHashSet<>();
         Matcher m = PERMIT_ALL.matcher(contenu);
@@ -119,7 +119,7 @@ class SurfacePubliqueSdkTest {
         // SecurityConfig : uniquement ce qui est dans un pathMatchers(...)
         // immediatement suivi de .permitAll().
         Matcher regles = PERMIT_ALL.matcher(source(
-                "gateway-service/src/main/java/com/abdatytch/gateway_service/"
+                "gateway-service/src/main/java/com/restart/gateway_service/"
                         + "security/SecurityConfig.java"));
         while (regles.find()) {
             Matcher litteral = Pattern.compile("\"([^\"]+)\"").matcher(regles.group(1));
@@ -132,7 +132,7 @@ class SurfacePubliqueSdkTest {
 
         // JwtWebFilter : l'ensemble CHEMINS_PUBLICS_SDK et les prefixes
         // explicitement acceptes par isPublicPath.
-        String filtre = source("gateway-service/src/main/java/com/abdatytch/"
+        String filtre = source("gateway-service/src/main/java/com/restart/"
                 + "gateway_service/security/JwtWebFilter.java");
         int debut = filtre.indexOf("CHEMINS_PUBLICS_SDK = ");
         int fin = debut < 0 ? -1 : filtre.indexOf(";", debut);
@@ -246,9 +246,9 @@ class SurfacePubliqueSdkTest {
                 .as("Gateway")
                 .doesNotContain(PREFIXE_PUBLIC + "/oauth2/complete-profile");
 
-        String filtre = source("gateway-service/src/main/java/com/abdatytch/"
+        String filtre = source("gateway-service/src/main/java/com/restart/"
                 + "gateway_service/security/JwtWebFilter.java");
-        String service = source("auth-service/src/main/java/com/abdatytch/"
+        String service = source("auth-service/src/main/java/com/restart/"
                 + "auth_service/security/JwtAuthenticationWebFilter.java");
 
         assertThat(filtre)

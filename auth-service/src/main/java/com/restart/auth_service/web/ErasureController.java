@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.dto.response.DemandeEffacementResponse;
-import com.abdatytch.auth_service.dto.response.EtatEffacementResponse;
-import com.abdatytch.auth_service.service.IAccountErasureService;
-import com.abdatytch.auth_service.util.AppelantAuthentifie;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.dto.response.DemandeEffacementResponse;
+import com.restart.auth_service.dto.response.EtatEffacementResponse;
+import com.restart.auth_service.service.IAccountErasureService;
+import com.restart.auth_service.util.AppelantAuthentifie;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

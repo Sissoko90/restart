@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -85,7 +85,7 @@ public class ReactiveRedisConfig {
      */
     private static final PolymorphicTypeValidator TYPES_AUTORISES =
             BasicPolymorphicTypeValidator.builder()
-                    .allowIfSubType("com.abdatytch.")
+                    .allowIfSubType("com.restart.")
                     .allowIfSubType(Map.class)
                     .allowIfSubType(Collection.class)
                     .build();

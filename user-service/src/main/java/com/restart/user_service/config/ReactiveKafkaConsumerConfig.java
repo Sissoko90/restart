@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;

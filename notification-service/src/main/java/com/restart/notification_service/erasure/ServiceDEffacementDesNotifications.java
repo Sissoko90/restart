@@ -1,7 +1,7 @@
-package com.abdatytch.notification_service.erasure;
+package com.restart.notification_service.erasure;
 
-import com.abdatytch.notification_service.repositories.JetonDAppareilRepository;
-import com.abdatytch.notification_service.repositories.NotificationRepository;
+import com.restart.notification_service.repositories.JetonDAppareilRepository;
+import com.restart.notification_service.repositories.NotificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

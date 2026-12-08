@@ -1,10 +1,10 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
-import com.abdatytch.user_service.dto.request.UserCreationDTO;
-import com.abdatytch.user_service.dto.request.UserUpdateDTO;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.dto.response.UserResponseDTO;
-import com.abdatytch.user_service.enums.UserStatus;
+import com.restart.user_service.dto.request.UserCreationDTO;
+import com.restart.user_service.dto.request.UserUpdateDTO;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.dto.response.UserResponseDTO;
+import com.restart.user_service.enums.UserStatus;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

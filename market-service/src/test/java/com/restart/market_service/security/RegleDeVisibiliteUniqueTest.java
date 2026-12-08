@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.security;
+package com.restart.market_service.security;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RegleDeVisibiliteUniqueTest {
 
     private static final Path DEPOT = Path.of(
-            "src/main/java/com/abdatytch/market_service/repository/ProduitRepository.java");
+            "src/main/java/com/restart/market_service/repository/ProduitRepository.java");
 
     /**
      * Les requetes qui ramenent des produits SANS la clause, et pourquoi.

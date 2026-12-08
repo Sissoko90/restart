@@ -1,7 +1,7 @@
-package com.abdatytch.notification_service.metrics;
+package com.restart.notification_service.metrics;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.CompteRenduDeRemise;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -263,7 +263,7 @@ public class NotificationMetrics {
      *
      * @param canaux tous les canaux declares, injectes par Spring
      */
-    public void suivreCanaux(java.util.List<com.abdatytch.notification_service.service.CanalDeRemise> canaux) {
+    public void suivreCanaux(java.util.List<com.restart.notification_service.service.CanalDeRemise> canaux) {
         for (var canal : canaux) {
             io.micrometer.core.instrument.Gauge
                     .builder(CANAL_ACTIF, canal, c -> c.estActif() ? 1d : 0d)
@@ -282,7 +282,7 @@ public class NotificationMetrics {
      * ressemble a une base ou rien n'a change.
      */
     public void suivreMoteurDeModeles(
-            com.abdatytch.notification_service.service.impl.MoteurDeModeles moteur) {
+            com.restart.notification_service.service.impl.MoteurDeModeles moteur) {
         io.micrometer.core.instrument.Gauge
                 .builder(MODELES_SURCHARGES, moteur, m -> m.surchargesEnVigueur().size())
                 .description("Surcharges de modeles en vigueur, lues en base")

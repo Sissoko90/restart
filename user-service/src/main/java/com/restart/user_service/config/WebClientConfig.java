@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
+import com.restart.commons.security.JwksKeyProvider;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;

@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.client;
+package com.restart.user_service.client;
 
-import com.abdatytch.user_service.dto.response.AuthUserDTO;
-import com.abdatytch.user_service.enums.UserRole;
+import com.restart.user_service.dto.response.AuthUserDTO;
+import com.restart.user_service.enums.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

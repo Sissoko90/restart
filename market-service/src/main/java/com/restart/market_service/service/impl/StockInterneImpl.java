@@ -1,17 +1,17 @@
-package com.abdatytch.market_service.service.impl;
+package com.restart.market_service.service.impl;
 
-import com.abdatytch.market_service.dto.request.ReservationStockRequest;
-import com.abdatytch.market_service.dto.request.RestitutionStockRequest;
-import com.abdatytch.market_service.dto.response.LigneDecriteResponse;
-import com.abdatytch.market_service.dto.response.LigneReserveeResponse;
-import com.abdatytch.market_service.entities.Produit;
-import com.abdatytch.market_service.entities.ProduitVariante;
-import com.abdatytch.market_service.exception.MarketException;
-import com.abdatytch.market_service.repository.ProduitRepository;
-import com.abdatytch.market_service.repository.ProduitVarianteRepository;
-import com.abdatytch.market_service.security.PorteeDuCatalogue;
-import com.abdatytch.market_service.security.ResolveurDePortee;
-import com.abdatytch.market_service.service.IStockInterne;
+import com.restart.market_service.dto.request.ReservationStockRequest;
+import com.restart.market_service.dto.request.RestitutionStockRequest;
+import com.restart.market_service.dto.response.LigneDecriteResponse;
+import com.restart.market_service.dto.response.LigneReserveeResponse;
+import com.restart.market_service.entities.Produit;
+import com.restart.market_service.entities.ProduitVariante;
+import com.restart.market_service.exception.MarketException;
+import com.restart.market_service.repository.ProduitRepository;
+import com.restart.market_service.repository.ProduitVarianteRepository;
+import com.restart.market_service.security.PorteeDuCatalogue;
+import com.restart.market_service.security.ResolveurDePortee;
+import com.restart.market_service.service.IStockInterne;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -245,10 +245,10 @@ public class StockInterneImpl implements IStockInterne {
     }
 
     @Override
-    public Mono<com.abdatytch.market_service.dto.response.PorteeDuCompteResponse>
+    public Mono<com.restart.market_service.dto.response.PorteeDuCompteResponse>
             porteeDuCompte(String authUserId) {
         return portees.pourLeCompte(authUserId)
-                .map(portee -> new com.abdatytch.market_service.dto.response
+                .map(portee -> new com.restart.market_service.dto.response
                         .PorteeDuCompteResponse(
                         portee.boutiqueId(), portee.professionnel(), portee.pays()));
     }

@@ -1,4 +1,4 @@
-package com.abdatytch.commons.erasure;
+package com.restart.commons.erasure;
 
 /**
  * Noms des files d'effacement, partagés pour éviter la divergence.

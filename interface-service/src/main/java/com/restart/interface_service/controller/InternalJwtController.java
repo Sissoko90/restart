@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.service.IDevJwtService;
-import com.abdatytch.interface_service.constants.CodeErreurInterface;
-import com.abdatytch.interface_service.exception.BusinessException;
-import com.abdatytch.commons.security.SecretComparisonUtil;
+import com.restart.interface_service.service.IDevJwtService;
+import com.restart.interface_service.constants.CodeErreurInterface;
+import com.restart.interface_service.exception.BusinessException;
+import com.restart.commons.security.SecretComparisonUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,10 +82,10 @@ public class InternalJwtController {
      * passerelle ne lit jamais : la fermeture n'expulsait donc pas avant
      * l'expiration du jeton.
      */
-    private final com.abdatytch.interface_service.service.IDevTokenBlacklistService tokenBlacklist;
+    private final com.restart.interface_service.service.IDevTokenBlacklistService tokenBlacklist;
 
     public InternalJwtController(IDevJwtService jwtService,
-                                 com.abdatytch.interface_service.service.IDevTokenBlacklistService tokenBlacklist,
+                                 com.restart.interface_service.service.IDevTokenBlacklistService tokenBlacklist,
                                  @Value("${security.internal-secret}") String internalSecret) {
         this.jwtService = jwtService;
         this.tokenBlacklist = tokenBlacklist;

@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.commons.resilience.DisjoncteurSortant;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.commons.resilience.DisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

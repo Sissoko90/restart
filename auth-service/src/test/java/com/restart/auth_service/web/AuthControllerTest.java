@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.dto.request.UpdateProfileRequest;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.service.IAuthService;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.auth_service.service.IOAuth2Service;
+import com.restart.auth_service.dto.request.UpdateProfileRequest;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.service.IAuthService;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.auth_service.service.IOAuth2Service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -79,7 +79,7 @@ class AuthControllerTest {
         // « user » du rappel Apple, et un vrai lecteur JSON est plus fidele
         // qu'un simulacre pour cet usage.
         AuthController controleur = new AuthController(authService, oauth2Service,
-                Mockito.mock(com.abdatytch.auth_service.service.IVerificationCodeService.class),
+                Mockito.mock(com.restart.auth_service.service.IVerificationCodeService.class),
                 new com.fasterxml.jackson.databind.ObjectMapper());
 
         // L'identite est ecrite dans le contexte Reactor, comme le fait le vrai
@@ -100,7 +100,7 @@ class AuthControllerTest {
         // securite remontait en 500, alors qu'en production la regle
         // « tout code AUTH_ vaut 401 » s'applique. Le test aurait mesure
         // l'absence du gestionnaire, pas le comportement de l'endpoint.
-        var gestionnaire = new com.abdatytch.auth_service.exception.GlobalExceptionHandler();
+        var gestionnaire = new com.restart.auth_service.exception.GlobalExceptionHandler();
 
         client = WebTestClient.bindToController(controleur)
                 .controllerAdvice(gestionnaire)
@@ -320,7 +320,7 @@ class AuthControllerTest {
             User modifie = new User();
             modifie.setId(ID_UTILISATEUR);
             when(authService.updateProfile(eq(ID_UTILISATEUR), any(UpdateProfileRequest.class),
-                    any(com.abdatytch.auth_service.dto.ContexteDeSecurite.class)))
+                    any(com.restart.auth_service.dto.ContexteDeSecurite.class)))
                     .thenReturn(Mono.just(modifie));
 
             client.put().uri("/auth/profile")
@@ -388,7 +388,7 @@ class AuthControllerTest {
                     .expectStatus().isOk();
 
             var requete = ArgumentCaptor.forClass(
-                    com.abdatytch.auth_service.dto.request.ResendCodeRequest.class);
+                    com.restart.auth_service.dto.request.ResendCodeRequest.class);
             verify(authService).renvoyerLeCode(requete.capture());
             assertThat(requete.getValue().getEmail()).isEqualTo("awa@exemple.test");
             assertThat(requete.getValue().getPhoneNumber()).isNull();
@@ -444,7 +444,7 @@ class AuthControllerTest {
         @DisplayName("POST /auth/forgot-password rend 200")
         void demandeAcceptee() {
             when(authService.initiateForgotPassword(
-                    any(com.abdatytch.auth_service.dto.request.ForgotPasswordRequest.class)))
+                    any(com.restart.auth_service.dto.request.ForgotPasswordRequest.class)))
                     .thenReturn(Mono.just(new VerificationResponse()));
 
             client.post().uri("/auth/forgot-password")

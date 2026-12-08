@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

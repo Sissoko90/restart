@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
-import com.abdatytch.interface_service.service.IDevJwtService;
+import com.restart.interface_service.service.IDevJwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;

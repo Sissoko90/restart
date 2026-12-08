@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service;
+package com.restart.auth_service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>C'est arrive deux fois de suite, pour la meme raison : les entites
  * {@code AppareilDeConfiance} et {@code CodeDeSecours} heritent de
- * {@link com.abdatytch.auth_service.entities.BaseEntity}, Spring Data R2DBC
+ * {@link com.restart.auth_service.entities.BaseEntity}, Spring Data R2DBC
  * inclut les proprietes <b>heritees</b> dans l'{@code INSERT}, et les deux
  * tables que j'avais ecrites n'avaient ni {@code created_at} ni
  * {@code updated_at}. Les huit tables anterieures les avaient toutes : la
@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SchemaCoherentTest {
 
     private static final Path PAQUET_ENTITES =
-            Path.of("src/main/java/com/abdatytch/auth_service/entities");
+            Path.of("src/main/java/com/restart/auth_service/entities");
 
     private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
 

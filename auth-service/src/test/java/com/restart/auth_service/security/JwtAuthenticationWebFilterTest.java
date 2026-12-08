@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.security;
+package com.restart.auth_service.security;
 
-import com.abdatytch.auth_service.service.IJwtService;
+import com.restart.auth_service.service.IJwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

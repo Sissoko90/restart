@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.exception.StorageException;
-import com.abdatytch.media_service.service.EncryptionStorageService;
+import com.restart.media_service.exception.StorageException;
+import com.restart.media_service.service.EncryptionStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

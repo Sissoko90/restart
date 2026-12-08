@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.enums;
+package com.restart.market_service.enums;
 
 /**
  * A qui un produit est destine.

@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.erasure;
+package com.restart.interface_service.erasure;
 
-import com.abdatytch.interface_service.entity.Project;
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.repository.ProjectRepository;
-import com.abdatytch.interface_service.repository.UserRepository;
+import com.restart.interface_service.entity.Project;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.repository.ProjectRepository;
+import com.restart.interface_service.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

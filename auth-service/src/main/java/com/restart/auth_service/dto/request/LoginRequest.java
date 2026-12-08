@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto.request;
+package com.restart.auth_service.dto.request;
 
-import com.abdatytch.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.AppConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;

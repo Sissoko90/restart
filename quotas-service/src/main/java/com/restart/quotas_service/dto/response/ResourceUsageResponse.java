@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.dto.response;
+package com.restart.quotas_service.dto.response;
 
-import com.abdatytch.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.enums.QuotaResource;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

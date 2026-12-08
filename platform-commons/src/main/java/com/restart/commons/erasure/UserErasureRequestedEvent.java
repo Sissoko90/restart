@@ -1,4 +1,4 @@
-package com.abdatytch.commons.erasure;
+package com.restart.commons.erasure;
 
 import java.time.Instant;
 import java.util.UUID;

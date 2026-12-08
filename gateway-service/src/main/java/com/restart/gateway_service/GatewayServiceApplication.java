@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service;
+package com.restart.gateway_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.BiometricRegistrationRequest;
-import com.abdatytch.auth_service.dto.request.BiometricVerificationRequest;
-import com.abdatytch.auth_service.dto.response.BiometricCredentialResponse;
-import com.abdatytch.auth_service.dto.response.BiometricRegistrationResponse;
-import com.abdatytch.auth_service.dto.response.BiometricVerificationResponse;
-import com.abdatytch.auth_service.enums.BiometricType;
+import com.restart.auth_service.dto.request.BiometricRegistrationRequest;
+import com.restart.auth_service.dto.request.BiometricVerificationRequest;
+import com.restart.auth_service.dto.response.BiometricCredentialResponse;
+import com.restart.auth_service.dto.response.BiometricRegistrationResponse;
+import com.restart.auth_service.dto.response.BiometricVerificationResponse;
+import com.restart.auth_service.enums.BiometricType;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.repositories;
+package com.restart.security_service.repositories;
 
-import com.abdatytch.security_service.entities.RegleDIp;
+import com.restart.security_service.entities.RegleDIp;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;

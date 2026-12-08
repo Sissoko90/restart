@@ -1,6 +1,6 @@
-package com.abdatytch.setting_service.entities;
+package com.restart.setting_service.entities;
 
-import com.abdatytch.setting_service.enums.SettingCategory;
+import com.restart.setting_service.enums.SettingCategory;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

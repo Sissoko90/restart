@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.service.IAuthenticationLogService;
-import com.abdatytch.auth_service.service.IRefreshTokenService;
-import com.abdatytch.auth_service.service.IVerificationCodeService;
+import com.restart.auth_service.service.IAuthenticationLogService;
+import com.restart.auth_service.service.IRefreshTokenService;
+import com.restart.auth_service.service.IVerificationCodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

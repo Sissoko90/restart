@@ -1,6 +1,6 @@
-package com.abdatytch.config_service.config;
+package com.restart.config_service.config;
 
-import com.abdatytch.commons.security.PrivateNetworks;
+import com.restart.commons.security.PrivateNetworks;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

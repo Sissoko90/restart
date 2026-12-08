@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.exception;
+package com.restart.user_service.exception;
 
 public class ResourceNotFoundException extends RuntimeException {
     

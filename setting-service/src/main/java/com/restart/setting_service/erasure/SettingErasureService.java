@@ -1,6 +1,6 @@
-package com.abdatytch.setting_service.erasure;
+package com.restart.setting_service.erasure;
 
-import com.abdatytch.setting_service.repositories.UserSettingRepository;
+import com.restart.setting_service.repositories.UserSettingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

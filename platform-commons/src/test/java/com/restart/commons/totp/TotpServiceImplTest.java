@@ -1,4 +1,4 @@
-package com.abdatytch.commons.totp;
+package com.restart.commons.totp;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

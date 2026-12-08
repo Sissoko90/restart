@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.config;
+package com.restart.security_service.config;
 
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.security_service.security.JwtAuthenticationWebFilter;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.security_service.security.JwtAuthenticationWebFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

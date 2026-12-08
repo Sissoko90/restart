@@ -1,15 +1,15 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.request.DefinirMotDePasseRequest;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.event.UserCreatedEvent;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IEventPublisher;
-import com.abdatytch.auth_service.service.IMotDePasseService;
-import com.abdatytch.auth_service.service.securite.JetonDefinitionMotDePasseRedis;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.request.DefinirMotDePasseRequest;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.event.UserCreatedEvent;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IEventPublisher;
+import com.restart.auth_service.service.IMotDePasseService;
+import com.restart.auth_service.service.securite.JetonDefinitionMotDePasseRedis;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

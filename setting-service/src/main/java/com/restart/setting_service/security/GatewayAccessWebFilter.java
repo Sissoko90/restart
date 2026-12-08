@@ -1,11 +1,11 @@
-package com.abdatytch.setting_service.security;
+package com.restart.setting_service.security;
 
-import com.abdatytch.commons.security.CheminDeDecision;
-import com.abdatytch.commons.security.CheminInterne;
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.commons.security.GatewayClientIp;
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.commons.security.PrivateNetworks;
+import com.restart.commons.security.CheminDeDecision;
+import com.restart.commons.security.CheminInterne;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.commons.security.GatewayClientIp;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.PrivateNetworks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.service;
+package com.restart.order_service.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CommissionMasqueeTest {
 
     private static final Path SOURCE = Path.of(
-            "src/main/java/com/abdatytch/order_service/service/impl/CommandeServiceImpl.java");
+            "src/main/java/com/restart/order_service/service/impl/CommandeServiceImpl.java");
 
     /**
      * Les lignes autorisees a demander l'affichage de la commission, par la

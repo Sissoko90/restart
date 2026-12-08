@@ -1,7 +1,7 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.commons.security.JwtClaimsReader;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.commons.security.JwtClaimsReader;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.SecurityException;

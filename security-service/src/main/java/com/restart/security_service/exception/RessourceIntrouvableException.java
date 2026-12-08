@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.exception;
+package com.restart.security_service.exception;
 
 /**
  * Refus portant sur une ressource que l'appelant designe par un identifiant

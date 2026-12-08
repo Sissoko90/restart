@@ -1,16 +1,16 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.response.TotpEnrolementResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.IAccountLockoutService;
-import com.abdatytch.auth_service.service.ICodeDeSecoursService;
-import com.abdatytch.auth_service.service.ISecondFacteurService;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.response.TotpEnrolementResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.IAccountLockoutService;
+import com.restart.auth_service.service.ICodeDeSecoursService;
+import com.restart.auth_service.service.ISecondFacteurService;
+import com.restart.commons.totp.TotpService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -68,7 +68,7 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
     private final AuthMetrics authMetrics;
     private final String emetteur;
 
-    private final com.abdatytch.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService;
+    private final com.restart.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService;
 
     public SecondFacteurServiceImpl(
             UserRepository userRepository,
@@ -76,7 +76,7 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
             IAccountLockoutService accountLockoutService,
             ICodeDeSecoursService codeDeSecoursService,
             AuthMetrics authMetrics,
-            com.abdatytch.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService,
+            com.restart.auth_service.service.IAlerteDeSecuriteService alerteDeSecuriteService,
             @Value("${app.totp.issuer:" + AppConstants.TOTP_EMETTEUR_DEFAUT + "}")
             String emetteur) {
         this.userRepository = userRepository;
@@ -89,8 +89,8 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
     }
 
     /** Contexte minimal (heure seule) pour une activation sans échange HTTP en main. */
-    private static com.abdatytch.auth_service.dto.ContexteDeSecurite contexteMinimal() {
-        return com.abdatytch.auth_service.dto.ContexteDeSecurite.de(null, null);
+    private static com.restart.auth_service.dto.ContexteDeSecurite contexteMinimal() {
+        return com.restart.auth_service.dto.ContexteDeSecurite.de(null, null);
     }
 
     @Override
@@ -513,8 +513,8 @@ public class SecondFacteurServiceImpl implements ISecondFacteurService {
     }
 
     @Override
-    public Mono<com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs> etatDeuxFacteurs(User user) {
-        return Mono.just(com.abdatytch.auth_service.dto.response.EtatDeuxFacteurs.builder()
+    public Mono<com.restart.auth_service.dto.response.EtatDeuxFacteurs> etatDeuxFacteurs(User user) {
+        return Mono.just(com.restart.auth_service.dto.response.EtatDeuxFacteurs.builder()
                 .totpActif(Boolean.TRUE.equals(user.getTotpEnabled()))
                 .smsActif(Boolean.TRUE.equals(user.getTwofaSmsEnabled()))
                 .emailActif(Boolean.TRUE.equals(user.getTwofaEmailEnabled()))

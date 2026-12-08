@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.auth.oauth2.ServiceAccountCredentials;

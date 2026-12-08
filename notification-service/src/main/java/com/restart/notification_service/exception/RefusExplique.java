@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.exception;
+package com.restart.notification_service.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;

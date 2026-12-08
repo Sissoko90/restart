@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.dto.response.CompteSocialResponse;
-import com.abdatytch.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.dto.response.CompteSocialResponse;
+import com.restart.auth_service.enums.OAuthProvider;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -43,7 +43,7 @@ public interface IComptesSociauxService {
     /**
      * Delie un fournisseur du compte.
      *
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code VAL_6007} si c'est le dernier moyen de connexion ;
      *         {@code AUTH_1004} si ce fournisseur n'est pas lie — le refus rend
      *         404 et non 403, conformement a la regle de ce depot

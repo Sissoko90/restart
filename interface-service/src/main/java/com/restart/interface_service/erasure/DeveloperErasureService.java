@@ -1,8 +1,8 @@
-package com.abdatytch.interface_service.erasure;
+package com.restart.interface_service.erasure;
 
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.repository.ProjectRepository;
-import com.abdatytch.interface_service.repository.UserRepository;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.repository.ProjectRepository;
+import com.restart.interface_service.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

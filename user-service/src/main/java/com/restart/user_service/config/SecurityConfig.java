@@ -1,9 +1,9 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.commons.security.AutorisationInterne;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.commons.security.AutorisationInterne;
 import org.springframework.beans.factory.annotation.Value;
-import com.abdatytch.user_service.security.JwtTokenValidator;
+import com.restart.user_service.security.JwtTokenValidator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -226,7 +226,7 @@ public class SecurityConfig {
                 // La distinction porte sur le TYPE et non sur un message : un
                 // statut lie au texte d'un message change des qu'on reformule le
                 // message.
-                .onErrorMap(com.abdatytch.user_service.exception.InvalidTokenException.class,
+                .onErrorMap(com.restart.user_service.exception.InvalidTokenException.class,
                         erreur -> new org.springframework.security.oauth2.jwt.BadJwtException(
                                 "Jeton refuse", erreur))
                 // Tout le reste reste une erreur SERVEUR, et c'est voulu :

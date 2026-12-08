@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.enums;
+package com.restart.media_service.enums;
 
 /**
  * Catégories de documents

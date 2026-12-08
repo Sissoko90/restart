@@ -47,7 +47,7 @@
 		<relativePath/>
 	</parent>
 
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>restart-platform</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>pom</packaging>

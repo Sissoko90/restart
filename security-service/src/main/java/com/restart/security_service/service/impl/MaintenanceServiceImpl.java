@@ -1,13 +1,13 @@
-package com.abdatytch.security_service.service.impl;
+package com.restart.security_service.service.impl;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.dto.request.OuvertureDeMaintenanceRequest;
-import com.abdatytch.security_service.dto.response.MaintenanceResponse;
-import com.abdatytch.security_service.entities.FenetreDeMaintenance;
-import com.abdatytch.security_service.exception.RessourceIntrouvableException;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.FenetreDeMaintenanceRepository;
-import com.abdatytch.security_service.service.IMaintenanceService;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.dto.request.OuvertureDeMaintenanceRequest;
+import com.restart.security_service.dto.response.MaintenanceResponse;
+import com.restart.security_service.entities.FenetreDeMaintenance;
+import com.restart.security_service.exception.RessourceIntrouvableException;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.FenetreDeMaintenanceRepository;
+import com.restart.security_service.service.IMaintenanceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

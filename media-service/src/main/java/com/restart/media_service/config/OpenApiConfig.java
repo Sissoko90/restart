@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;

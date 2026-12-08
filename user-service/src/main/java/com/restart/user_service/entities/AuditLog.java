@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.entities;
+package com.restart.user_service.entities;
 
-import com.abdatytch.user_service.enums.ActionType;
+import com.restart.user_service.enums.ActionType;
 import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.data.relational.core.mapping.Column;
 import lombok.AllArgsConstructor;

@@ -1,6 +1,6 @@
-package com.abdatytch.order_service.config;
+package com.restart.order_service.config;
 
-import com.abdatytch.order_service.entities.BaseEntity;
+import com.restart.order_service.entities.BaseEntity;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.r2dbc.mapping.event.BeforeConvertCallback;

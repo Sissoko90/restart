@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.exception;
+package com.restart.auth_service.exception;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
+import com.restart.auth_service.constants.ErrorCode;
 import lombok.Getter;
 
 @Getter

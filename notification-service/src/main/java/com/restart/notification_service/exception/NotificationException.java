@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.exception;
+package com.restart.notification_service.exception;
 
-import com.abdatytch.notification_service.constants.ErrorCode;
+import com.restart.notification_service.constants.ErrorCode;
 
 /**
  * Un echec traduit de ce service.

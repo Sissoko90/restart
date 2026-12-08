@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;

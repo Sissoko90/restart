@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.enums;
+package com.restart.auth_service.enums;
 
 /**
  * Types de biométrie supportés (WebAuthn/FIDO2)

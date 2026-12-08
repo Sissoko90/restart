@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.testutil;
+package com.restart.auth_service.testutil;
 
-import com.abdatytch.auth_service.dto.response.AppareilDeConfianceResponse;
-import com.abdatytch.auth_service.dto.response.ConfianceAccordeeResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.service.IAppareilDeConfianceService;
+import com.restart.auth_service.dto.response.AppareilDeConfianceResponse;
+import com.restart.auth_service.dto.response.ConfianceAccordeeResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.service.IAppareilDeConfianceService;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.entities;
+package com.restart.market_service.entities;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Column;

@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
-import com.abdatytch.auth_service.service.impl.UserRoleManagementServiceImpl;
+import com.restart.auth_service.dto.request.CreateUserWithRolesRequest;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.service.impl.UserRoleManagementServiceImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

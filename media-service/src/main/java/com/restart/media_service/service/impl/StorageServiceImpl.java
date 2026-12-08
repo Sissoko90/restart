@@ -1,10 +1,10 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.exception.StorageException;
-import com.abdatytch.media_service.service.DocumentMetricsService;
-import com.abdatytch.media_service.service.UnifiedEncryptionService;
-import com.abdatytch.media_service.service.StorageService;
-import com.abdatytch.media_service.utils.FileNameSanitizer;
+import com.restart.media_service.exception.StorageException;
+import com.restart.media_service.service.DocumentMetricsService;
+import com.restart.media_service.service.UnifiedEncryptionService;
+import com.restart.media_service.service.StorageService;
+import com.restart.media_service.utils.FileNameSanitizer;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.minio.*;

@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.request.AdminLoginRequest;
-import com.abdatytch.auth_service.dto.request.TotpResetRequest;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.dto.response.TotpEnrolementResponse;
+import com.restart.auth_service.dto.request.AdminLoginRequest;
+import com.restart.auth_service.dto.request.TotpResetRequest;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.dto.response.TotpEnrolementResponse;
 import reactor.core.publisher.Mono;
 
 /**

@@ -1,6 +1,6 @@
-package com.abdatytch.gateway_service;
+package com.restart.gateway_service;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
+import com.restart.commons.security.JwksKeyProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;

@@ -1,8 +1,8 @@
-package com.abdatytch.order_service.config;
+package com.restart.order_service.config;
 
-import com.abdatytch.commons.resilience.DisjoncteurSortant;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.order_service.exception.OrderException;
+import com.restart.commons.resilience.DisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.order_service.exception.OrderException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

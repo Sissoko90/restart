@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.dto.request;
+package com.restart.security_service.dto.request;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.enums.MotifDeRegleIp;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.enums.MotifDeRegleIp;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;

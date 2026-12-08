@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.client;
+package com.restart.interface_service.client;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;

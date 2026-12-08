@@ -1,4 +1,4 @@
-package com.abdatytch.quotas_service.constant;
+package com.restart.quotas_service.constant;
 
 /**
 

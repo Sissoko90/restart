@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.enums;
+package com.restart.setting_service.enums;
 
 /**
  * Regroupement fonctionnel d'un paramètre système.

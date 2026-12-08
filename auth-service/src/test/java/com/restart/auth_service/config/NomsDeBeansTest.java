@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Noms de beans - aucune collision classe / methode @Bean")
 class NomsDeBeansTest {
 
-    private static final String PAQUET = "com/abdatytch/auth_service";
+    private static final String PAQUET = "com/restart/auth_service";
 
     @Test
     @DisplayName("aucune methode @Bean ne porte le nom de sa classe @Configuration")

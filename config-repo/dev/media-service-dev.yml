@@ -198,7 +198,7 @@ resilience4j:
 # ==========================================
 logging:
   level:
-    com.abdatytch.media_service: DEBUG
+    com.restart.media_service: DEBUG
     org.springframework.data.mongodb: DEBUG
     io.minio: DEBUG
     reactor.netty: INFO

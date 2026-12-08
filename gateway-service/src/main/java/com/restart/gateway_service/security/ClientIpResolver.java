@@ -1,6 +1,6 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
-import com.abdatytch.commons.security.AdresseIpLitterale;
+import com.restart.commons.security.AdresseIpLitterale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

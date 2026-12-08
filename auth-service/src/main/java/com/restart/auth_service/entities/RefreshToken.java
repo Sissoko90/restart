@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.entities;
+package com.restart.auth_service.entities;
 
 import org.springframework.data.annotation.Transient;
 import org.springframework.data.relational.core.mapping.Column;

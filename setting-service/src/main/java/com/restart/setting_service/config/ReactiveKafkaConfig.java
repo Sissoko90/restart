@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.config;
+package com.restart.setting_service.config;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;

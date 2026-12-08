@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
-import com.abdatytch.commons.security.AutorisationInterne;
-import com.abdatytch.commons.security.DecodeurJwtDeLaPlateforme;
-import com.abdatytch.commons.security.CheminsPublics;
+import com.restart.commons.security.AutorisationInterne;
+import com.restart.commons.security.DecodeurJwtDeLaPlateforme;
+import com.restart.commons.security.CheminsPublics;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -84,7 +84,7 @@ public class SecurityConfig {
      * La regle d'autorisation des appels inter-services.
      *
      * <p>Le mecanisme vit dans platform-commons, le {@code @Bean} ici : ce
-     * module ne scanne pas {@code com.abdatytch.commons}, et un
+     * module ne scanne pas {@code com.restart.commons}, et un
      * {@code @Component} y serait inerte. Meme partage que pour
      * {@code DisjoncteurSortant}.
      *

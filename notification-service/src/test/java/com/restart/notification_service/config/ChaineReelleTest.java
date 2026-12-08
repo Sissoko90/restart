@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service.config;
+package com.restart.notification_service.config;
 
-import com.abdatytch.commons.security.AutorisationInterne;
-import com.abdatytch.commons.security.DecodeurJwtDeLaPlateforme;
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.notification_service.security.GatewayAccessWebFilter;
+import com.restart.commons.security.AutorisationInterne;
+import com.restart.commons.security.DecodeurJwtDeLaPlateforme;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.notification_service.security.GatewayAccessWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -628,7 +628,7 @@ class ChaineReelleTest {
          * litterale en manquerait la moitie.
          */
         private Set<String> basesDesControleurs() throws IOException {
-            Path web = Path.of("src/main/java/com/abdatytch/notification_service/web");
+            Path web = Path.of("src/main/java/com/restart/notification_service/web");
             Set<String> bases = new LinkedHashSet<>();
             Pattern litteral = Pattern.compile("@RequestMapping\\(\"([^\"]+)\"\\)");
             Pattern constante = Pattern.compile("CHEMIN\\s*=\\s*\"([^\"]+)\"");

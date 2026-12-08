@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.util;
+package com.restart.auth_service.util;
 
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.repository.UserRepository;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.repository.UserRepository;
 import reactor.core.publisher.Mono;
 
 /**

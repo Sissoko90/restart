@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.mappers;
+package com.restart.auth_service.mappers;
 
-import com.abdatytch.auth_service.dto.response.OAuth2AuthResponse;
-import com.abdatytch.auth_service.dto.response.UserResponseDTO;
-import com.abdatytch.auth_service.entities.RefreshToken;
-import com.abdatytch.auth_service.entities.User;
+import com.restart.auth_service.dto.response.OAuth2AuthResponse;
+import com.restart.auth_service.dto.response.UserResponseDTO;
+import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.entities.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

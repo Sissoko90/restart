@@ -243,7 +243,7 @@ curl http://localhost:8087/actuator/prometheus
 
 ```
 src/test/java/
-└── com/abdatytch/media_service/
+└── com/restart/media_service/
     ├── service/
     │   └── DocumentServiceTest.java
     └── integration/

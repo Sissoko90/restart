@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto;
+package com.restart.auth_service.dto;
 
-import com.abdatytch.auth_service.dto.request.GeoLocationData;
+import com.restart.auth_service.dto.request.GeoLocationData;
 import lombok.Builder;
 import lombok.Getter;
 

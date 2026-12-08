@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.VerificationCode;
-import com.abdatytch.auth_service.enums.VerificationCodeType;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.VerificationCodeRepository;
-import com.abdatytch.auth_service.service.impl.VerificationCodeServiceImpl;
-import com.abdatytch.commons.notification.CanalDeNotification;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.VerificationCode;
+import com.restart.auth_service.enums.VerificationCodeType;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.VerificationCodeRepository;
+import com.restart.auth_service.service.impl.VerificationCodeServiceImpl;
+import com.restart.commons.notification.CanalDeNotification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import com.restart.commons.notification.IMessagerieSortante;
 
 /**
  * Tests des codes de vérification à usage unique (OTP).

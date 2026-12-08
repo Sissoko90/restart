@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.client.config;
+package com.restart.auth_service.client.config;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.service.ServiceTokenProvider;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.service.ServiceTokenProvider;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
 import lombok.RequiredArgsConstructor;

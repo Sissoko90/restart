@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.config;
+package com.restart.security_service.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +19,7 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
  * pourtant presente.
  *
  * <p>Le contrat entre les deux services est donc du texte nu, et les cles sont
- * declarees dans {@link com.abdatytch.commons.security.ClesRedisSecurite}.
+ * declarees dans {@link com.restart.commons.security.ClesRedisSecurite}.
  *
  * <p>Meme serialisation que {@code auth-service} et {@code gateway-service},
  * volontairement : trois services qui lisent les memes cles doivent les lire de

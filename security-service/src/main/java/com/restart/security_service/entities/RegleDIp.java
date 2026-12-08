@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.entities;
+package com.restart.security_service.entities;
 
-import com.abdatytch.security_service.enums.MotifDeRegleIp;
+import com.restart.security_service.enums.MotifDeRegleIp;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

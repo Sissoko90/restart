@@ -1,6 +1,6 @@
-package com.abdatytch.setting_service.exception;
+package com.restart.setting_service.exception;
 
-import com.abdatytch.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.constant.SettingsConstants;
 
 /**
  * Levée quand une clé ne figure pas au catalogue des paramètres système.

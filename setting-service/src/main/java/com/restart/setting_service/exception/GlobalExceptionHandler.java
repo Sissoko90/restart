@@ -1,6 +1,6 @@
-package com.abdatytch.setting_service.exception;
+package com.restart.setting_service.exception;
 
-import com.abdatytch.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.constant.SettingsConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

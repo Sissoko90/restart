@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.dto.response;
+package com.restart.notification_service.dto.response;
 
-import com.abdatytch.notification_service.entities.Notification;
+import com.restart.notification_service.entities.Notification;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

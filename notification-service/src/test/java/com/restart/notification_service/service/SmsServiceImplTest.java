@@ -1,15 +1,15 @@
-package com.abdatytch.notification_service.service;
+package com.restart.notification_service.service;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.abdatytch.notification_service.service.impl.SmsServiceImpl;
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
-import com.abdatytch.notification_service.service.sms.AfrikSmsProvider;
+import com.restart.notification_service.service.impl.SmsServiceImpl;
+import com.restart.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.service.sms.AfrikSmsProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import com.abdatytch.notification_service.service.sms.PlafondJournalierSms;
-import com.abdatytch.notification_service.service.sms.ISmsProvider;
-import com.abdatytch.notification_service.service.sms.TwilioSmsProvider;
+import com.restart.notification_service.service.sms.PlafondJournalierSms;
+import com.restart.notification_service.service.sms.ISmsProvider;
+import com.restart.notification_service.service.sms.TwilioSmsProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

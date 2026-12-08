@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.media_service.enums.DocumentStatus;
-import com.abdatytch.media_service.repository.MediaFileRepository;
+import com.restart.media_service.enums.DocumentStatus;
+import com.restart.media_service.repository.MediaFileRepository;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;

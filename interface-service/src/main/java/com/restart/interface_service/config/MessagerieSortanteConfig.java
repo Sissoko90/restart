@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
-import com.abdatytch.commons.notification.ClientMessagerieNotification;
+import com.restart.commons.notification.ClientMessagerieNotification;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 

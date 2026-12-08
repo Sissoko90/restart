@@ -1,16 +1,16 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.ContexteDeSecurite;
-import com.abdatytch.auth_service.dto.request.GeoLocationData;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.commons.notification.IMessagerieSortante;
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AlerteDeSecuriteServiceImpl;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.ContexteDeSecurite;
+import com.restart.auth_service.dto.request.GeoLocationData;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.commons.notification.IMessagerieSortante;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AlerteDeSecuriteServiceImpl;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -135,8 +135,8 @@ class AlerteDeSecuriteServiceImplTest {
 
         service = new AlerteDeSecuriteServiceImpl(
                 userRepository, messagerie, new AuthMetrics(registre),
-                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.securite.JetonPasMoiRedis.class),
-                org.mockito.Mockito.mock(com.abdatytch.auth_service.service.securite.PublicateurDeNotification.class));
+                org.mockito.Mockito.mock(com.restart.auth_service.service.securite.JetonPasMoiRedis.class),
+                org.mockito.Mockito.mock(com.restart.auth_service.service.securite.PublicateurDeNotification.class));
 
         compte = new User();
         compte.setId("client-1");

@@ -1,15 +1,15 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.commons.security.SecretComparisonUtil;
+import com.restart.commons.security.SecretComparisonUtil;
 
-import com.abdatytch.interface_service.dto.request.AdminCredentialsChangeRequest;
-import com.abdatytch.interface_service.dto.request.AdminTotpRegenerateRequest;
-import com.abdatytch.interface_service.dto.request.MaintenanceAuthRequest;
-import com.abdatytch.interface_service.constants.CodeErreurInterface;
-import com.abdatytch.interface_service.exception.BusinessException;
-import com.abdatytch.interface_service.repository.UserRepository;
-import com.abdatytch.interface_service.service.IDevJwtService;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.interface_service.dto.request.AdminCredentialsChangeRequest;
+import com.restart.interface_service.dto.request.AdminTotpRegenerateRequest;
+import com.restart.interface_service.dto.request.MaintenanceAuthRequest;
+import com.restart.interface_service.constants.CodeErreurInterface;
+import com.restart.interface_service.exception.BusinessException;
+import com.restart.interface_service.repository.UserRepository;
+import com.restart.interface_service.service.IDevJwtService;
+import com.restart.commons.totp.TotpService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;

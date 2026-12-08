@@ -1,13 +1,13 @@
-package com.abdatytch.quotas_service.web;
+package com.restart.quotas_service.web;
 
-import com.abdatytch.commons.security.ResourceOwnershipGuard;
-import com.abdatytch.quotas_service.exception.QuotaNotFoundException;
-import com.abdatytch.quotas_service.constant.QuotasConstants;
-import com.abdatytch.quotas_service.dto.request.ConsumeQuotaRequest;
-import com.abdatytch.quotas_service.dto.response.QuotaCheckResponse;
-import com.abdatytch.quotas_service.dto.response.QuotaStatusResponse;
-import com.abdatytch.quotas_service.enums.QuotaResource;
-import com.abdatytch.quotas_service.service.IQuotaService;
+import com.restart.commons.security.ResourceOwnershipGuard;
+import com.restart.quotas_service.exception.QuotaNotFoundException;
+import com.restart.quotas_service.constant.QuotasConstants;
+import com.restart.quotas_service.dto.request.ConsumeQuotaRequest;
+import com.restart.quotas_service.dto.response.QuotaCheckResponse;
+import com.restart.quotas_service.dto.response.QuotaStatusResponse;
+import com.restart.quotas_service.enums.QuotaResource;
+import com.restart.quotas_service.service.IQuotaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

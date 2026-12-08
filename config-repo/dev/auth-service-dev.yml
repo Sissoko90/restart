@@ -295,7 +295,7 @@ resilience4j:
       default:
         ignoreExceptions:
           - java.lang.IllegalArgumentException
-          - com.abdatytch.auth_service.exception.AuthException
+          - com.restart.auth_service.exception.AuthException
 
 # ==========================================
 # RATE LIMITING SPÉCIFIQUE AUTH

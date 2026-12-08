@@ -1,10 +1,10 @@
-package com.abdatytch.auth_service.erasure;
+package com.restart.auth_service.erasure;
 
-import com.abdatytch.auth_service.entities.*;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.repository.*;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.entities.*;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.repository.*;
+import com.restart.commons.erasure.UserErasureRequestedEvent;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,7 +47,7 @@ class AccountErasureServiceTest {
     @Mock private AuthenticationLogRepository authenticationLogRepository;
     @Mock private UserRoleAssignmentRepository roleAssignmentRepository;
     @Mock private ErasureRequestRepository erasureRequestRepository;
-    @Mock private com.abdatytch.auth_service.repository.ErasureAcknowledgementRepository
+    @Mock private com.restart.auth_service.repository.ErasureAcknowledgementRepository
             erasureAcknowledgementRepository;
     @Mock private ErasurePublisher erasurePublisher;
 
@@ -73,7 +73,7 @@ class AccountErasureServiceTest {
                 // sautee. C'est l'etat voulu ici — ces tests mesurent
                 // l'effacement local, pas la revocation chez un tiers, qui a
                 // ses propres tests.
-                new com.abdatytch.auth_service.service.oauth2
+                new com.restart.auth_service.service.oauth2
                         .RegistreDesFournisseursOAuth2(java.util.List.of()));
 
         utilisateur = new User();
@@ -331,10 +331,10 @@ class AccountErasureServiceTest {
      * {@code ReactiveCrudRepository}, dont l'implementation manuelle demanderait
      * une vingtaine de methodes sans rapport avec ce test.
      */
-    private static com.abdatytch.auth_service.repository.AppareilDeConfianceRepository
+    private static com.restart.auth_service.repository.AppareilDeConfianceRepository
             depotDAppareilsVide() {
         var depot = org.mockito.Mockito.mock(
-                com.abdatytch.auth_service.repository.AppareilDeConfianceRepository.class);
+                com.restart.auth_service.repository.AppareilDeConfianceRepository.class);
         org.mockito.Mockito.when(depot.findByUserId(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(reactor.core.publisher.Flux.empty());
         return depot;
@@ -347,10 +347,10 @@ class AccountErasureServiceTest {
      * zip de l'effacement, et son contenu est mesure par les tests du service
      * des codes de secours.
      */
-    private static com.abdatytch.auth_service.repository.CodeDeSecoursRepository
+    private static com.restart.auth_service.repository.CodeDeSecoursRepository
             depotDeCodesVide() {
         var depot = org.mockito.Mockito.mock(
-                com.abdatytch.auth_service.repository.CodeDeSecoursRepository.class);
+                com.restart.auth_service.repository.CodeDeSecoursRepository.class);
         org.mockito.Mockito.when(depot.findByUserId(org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(reactor.core.publisher.Flux.empty());
         return depot;

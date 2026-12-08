@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.dto.response;
+package com.restart.order_service.dto.response;
 
 import java.util.List;
 import java.util.UUID;

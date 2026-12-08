@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.dto.request;
+package com.restart.user_service.dto.request;
 
-import com.abdatytch.user_service.constants.ValidationMessages;
-import com.abdatytch.user_service.enums.ActionType;
+import com.restart.user_service.constants.ValidationMessages;
+import com.restart.user_service.enums.ActionType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;

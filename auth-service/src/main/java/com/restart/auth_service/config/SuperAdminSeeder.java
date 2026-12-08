@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.entities.UserRoleAssignment;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.entities.UserRoleAssignment;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.commons.totp.TotpService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationRunner;

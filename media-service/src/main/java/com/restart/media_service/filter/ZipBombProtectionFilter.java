@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.filter;
+package com.restart.media_service.filter;
 
-import com.abdatytch.media_service.security.ZipBombProtection;
-import com.abdatytch.media_service.security.ZipBombProtection.ZipBombCheckResult;
+import com.restart.media_service.security.ZipBombProtection;
+import com.restart.media_service.security.ZipBombProtection.ZipBombCheckResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;

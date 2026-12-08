@@ -1,4 +1,4 @@
-package com.abdatytch.quotas_service.config;
+package com.restart.quotas_service.config;
 
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;

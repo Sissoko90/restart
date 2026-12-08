@@ -1,12 +1,12 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.abdatytch.notification_service.constants.ErrorCode;
-import com.abdatytch.notification_service.exception.NotificationException;
-import com.abdatytch.notification_service.service.sms.IAdministrationSms.SoldeParPays;
+import com.restart.notification_service.constants.ErrorCode;
+import com.restart.notification_service.exception.NotificationException;
+import com.restart.notification_service.service.sms.IAdministrationSms.SoldeParPays;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -1,4 +1,4 @@
-package com.abdatytch.setting_service.filters;
+package com.restart.setting_service.filters;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

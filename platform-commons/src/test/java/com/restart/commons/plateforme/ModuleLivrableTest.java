@@ -1,4 +1,4 @@
-package com.abdatytch.commons.plateforme;
+package com.restart.commons.plateforme;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -206,7 +206,7 @@ class ModuleLivrableTest {
         //
         // Ne reste donc que la seule preuve qui en soit une.
         String routeur = Files.readString(racine.resolve(
-                "gateway-service/src/main/java/com/abdatytch/gateway_service/"
+                "gateway-service/src/main/java/com/restart/gateway_service/"
                         + "config/GatewayRoutesConfig.java"));
 
         List<String> injoignables = new ArrayList<>();

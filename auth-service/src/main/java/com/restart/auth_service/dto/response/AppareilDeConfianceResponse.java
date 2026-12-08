@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto.response;
+package com.restart.auth_service.dto.response;
 
-import com.abdatytch.auth_service.entities.AppareilDeConfiance;
+import com.restart.auth_service.entities.AppareilDeConfiance;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

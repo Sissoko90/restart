@@ -1,4 +1,4 @@
-package com.abdatytch.commons.resilience;
+package com.restart.commons.resilience;
 
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;

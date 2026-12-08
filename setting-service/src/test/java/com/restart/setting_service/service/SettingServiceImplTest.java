@@ -1,15 +1,15 @@
-package com.abdatytch.setting_service.service;
+package com.restart.setting_service.service;
 
-import com.abdatytch.setting_service.config.SettingsProperties;
-import com.abdatytch.setting_service.constant.SettingsConstants;
-import com.abdatytch.setting_service.entities.SystemSetting;
-import com.abdatytch.setting_service.entities.UserSetting;
-import com.abdatytch.setting_service.enums.SettingCategory;
-import com.abdatytch.setting_service.exception.InvalidSettingValueException;
-import com.abdatytch.setting_service.exception.SettingNotFoundException;
-import com.abdatytch.setting_service.repositories.SystemSettingRepository;
-import com.abdatytch.setting_service.repositories.UserSettingRepository;
-import com.abdatytch.setting_service.service.impl.SettingServiceImpl;
+import com.restart.setting_service.config.SettingsProperties;
+import com.restart.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.entities.SystemSetting;
+import com.restart.setting_service.entities.UserSetting;
+import com.restart.setting_service.enums.SettingCategory;
+import com.restart.setting_service.exception.InvalidSettingValueException;
+import com.restart.setting_service.exception.SettingNotFoundException;
+import com.restart.setting_service.repositories.SystemSettingRepository;
+import com.restart.setting_service.repositories.UserSettingRepository;
+import com.restart.setting_service.service.impl.SettingServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

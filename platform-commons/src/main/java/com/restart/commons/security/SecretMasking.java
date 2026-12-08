@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

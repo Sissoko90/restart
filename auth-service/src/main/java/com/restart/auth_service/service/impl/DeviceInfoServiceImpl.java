@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.dto.response.DeviceInfo;
-import com.abdatytch.auth_service.service.IDeviceInfoService;
+import com.restart.auth_service.dto.response.DeviceInfo;
+import com.restart.auth_service.service.IDeviceInfoService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import ua_parser.Client;

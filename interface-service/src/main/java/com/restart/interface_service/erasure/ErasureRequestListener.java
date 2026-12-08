@@ -1,8 +1,8 @@
-package com.abdatytch.interface_service.erasure;
+package com.restart.interface_service.erasure;
 
-import com.abdatytch.commons.erasure.ErasureCompletedEvent;
-import com.abdatytch.commons.erasure.ErasureTopics;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent;
+import com.restart.commons.erasure.ErasureCompletedEvent;
+import com.restart.commons.erasure.ErasureTopics;
+import com.restart.commons.erasure.UserErasureRequestedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;

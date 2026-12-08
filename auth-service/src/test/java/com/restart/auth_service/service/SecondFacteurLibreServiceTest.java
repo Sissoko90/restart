@@ -1,14 +1,14 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl;
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.SecondFacteurServiceImpl;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
+import com.restart.commons.totp.TotpService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +20,7 @@ import reactor.test.StepVerifier;
 import java.util.HashSet;
 import java.util.Set;
 
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -106,8 +106,8 @@ class SecondFacteurLibreServiceTest {
 
         secondFacteur = new SecondFacteurServiceImpl(
                 userRepository, totpService, verrouillage,
-                com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
-                        .aucunCodeDeSecours(), metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                com.restart.auth_service.testutil.CodesDeSecoursDEssai
+                        .aucunCodeDeSecours(), metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
     }
 
     private static AuthMetrics metriques() {

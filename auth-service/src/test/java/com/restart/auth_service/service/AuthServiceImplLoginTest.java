@@ -1,22 +1,22 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.client.GatewayGeoLocationClient;
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.dto.request.LoginRequest;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.entities.RefreshToken;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.AuthResponseMapper;
-import com.abdatytch.auth_service.mappers.VerificationResponseMapper;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.AuthServiceImpl;
+import com.restart.auth_service.client.GatewayGeoLocationClient;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.request.LoginRequest;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.AuthResponseMapper;
+import com.restart.auth_service.mappers.VerificationResponseMapper;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.AuthServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -41,9 +41,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
-import static com.abdatytch.auth_service.testutil.ConfianceDEssai.aucunAppareilDeConfiance;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.ConfianceDEssai.aucunAppareilDeConfiance;
+import com.restart.commons.notification.IMessagerieSortante;
 
 /**
 
@@ -88,7 +88,7 @@ class AuthServiceImplLoginTest {
     private AuthMetrics authMetrics;
 
     @Mock
-    private com.abdatytch.commons.totp.TotpService totpService;
+    private com.restart.commons.totp.TotpService totpService;
 
     private AuthServiceImpl authService;
 
@@ -98,11 +98,11 @@ class AuthServiceImplLoginTest {
      * <p>L'inversion « ancienne / nouvelle coordonnee » vit dans ce service,
      * pas dans celui des alertes : c'est ici qu'on peut l'attraper.
      */
-    private com.abdatytch.auth_service.testutil.AlertesDEssai.Muettes alertes;
+    private com.restart.auth_service.testutil.AlertesDEssai.Muettes alertes;
 
     @BeforeEach
     void setUp() {
-        alertes = com.abdatytch.auth_service.testutil.AlertesDEssai.aucuneAlerte();
+        alertes = com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte();
         authService = new AuthServiceImpl(
                 userRepository, verificationCodeService, jwtService, refreshTokenService,
                 authenticationLogService, authResponseMapper, verificationResponseMapper,
@@ -120,7 +120,7 @@ class AuthServiceImplLoginTest {
         // Un mapper simule rend null par defaut, et `thenReturn(null)` leverait.
         when(verificationResponseMapper.toSuccessResponse(anyString(), anyInt()))
                 .thenAnswer(inv -> {
-                    var r = new com.abdatytch.auth_service.dto.response.VerificationResponse();
+                    var r = new com.restart.auth_service.dto.response.VerificationResponse();
                     r.setMessage(inv.getArgument(0));
                     r.setSuccess(true);
                     return r;
@@ -556,17 +556,17 @@ class AuthServiceImplLoginTest {
      * <p>{@code TotpService} est simule, et les tests qui ont besoin d'un code
      * valide posent leur propre stub.
      */
-    private com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl secondFacteurReel() {
-        return new com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl(
+    private com.restart.auth_service.service.impl.SecondFacteurServiceImpl secondFacteurReel() {
+        return new com.restart.auth_service.service.impl.SecondFacteurServiceImpl(
                 userRepository, totpService, serviceDeVerrouillage(),
-                com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
+                com.restart.auth_service.testutil.CodesDeSecoursDEssai
                         .aucunCodeDeSecours(),
-                metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
+                metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
     }
 
     private AccountLockoutServiceImpl serviceDeVerrouillage() {
         AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(), revocationQuiNeFaitRien(),
-                () -> Mono.just(new com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
+                () -> Mono.just(new com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
         return verrouillage;
     }
 
@@ -579,8 +579,8 @@ class AuthServiceImplLoginTest {
      * indistinguables. Avec {@code Mono<Boolean>}, un bouchon doit CHOISIR ce
      * qu'il simule, et celui-ci simule une remise reussie.
      */
-    private com.abdatytch.commons.notification.IMessagerieSortante messagerieSimulee() {
-        return new com.abdatytch.commons.notification.IMessagerieSortante() {
+    private com.restart.commons.notification.IMessagerieSortante messagerieSimulee() {
+        return new com.restart.commons.notification.IMessagerieSortante() {
             @Override
             public reactor.core.publisher.Mono<Boolean> envoyer(Demande demande) {
                 return reactor.core.publisher.Mono.just(true);
@@ -619,7 +619,7 @@ class AuthServiceImplLoginTest {
             when(userRepository.findByPhoneNumber("+22300000000")).thenReturn(Mono.empty());
 
             StepVerifier.create(authService.initiateForgotPassword(
-                    com.abdatytch.auth_service.dto.request.ForgotPasswordRequest.builder()
+                    com.restart.auth_service.dto.request.ForgotPasswordRequest.builder()
                             .phoneNumber("+22300000000").build()))
                     .assertNext(reponse -> assertThat(reponse.getMessage())
                             .withFailMessage("un compte inconnu doit rendre la MEME "
@@ -634,7 +634,7 @@ class AuthServiceImplLoginTest {
             when(userRepository.findByPhoneNumber("+22300000000")).thenReturn(Mono.empty());
 
             StepVerifier.create(authService.initiateForgotPassword(
-                    com.abdatytch.auth_service.dto.request.ForgotPasswordRequest.builder()
+                    com.restart.auth_service.dto.request.ForgotPasswordRequest.builder()
                             .phoneNumber("+22300000000").build()))
                     .expectNextCount(1)
                     .verifyComplete();
@@ -677,7 +677,7 @@ class AuthServiceImplLoginTest {
          * reponse. La methode privee a disparu avec son interrupteur.
          */
         private AuthServiceImpl serviceDontLEnvoiRend(boolean parti) {
-            var messagerie = new com.abdatytch.commons.notification.IMessagerieSortante() {
+            var messagerie = new com.restart.commons.notification.IMessagerieSortante() {
                 @Override
                 public Mono<Boolean> envoyer(Demande demande) {
                     return Mono.just(parti);
@@ -700,7 +700,7 @@ class AuthServiceImplLoginTest {
                     motDePasseReel(), eventPublisher, geoLocationClient, authMetrics,
                     serviceDeVerrouillage(), messagerie, secondFacteurReel(),
                     aucunAppareilDeConfiance(),
-                    com.abdatytch.auth_service.testutil.AlertesDEssai.aucuneAlerte());
+                    com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte());
         }
 
         /**
@@ -720,8 +720,8 @@ class AuthServiceImplLoginTest {
                             IVerificationCodeService.EnvoiDuCode.parSmsSeul(parti)));
         }
 
-        private com.abdatytch.auth_service.dto.request.PhoneAuthRequest phoneAuthRequest() {
-            return com.abdatytch.auth_service.dto.request.PhoneAuthRequest.builder()
+        private com.restart.auth_service.dto.request.PhoneAuthRequest phoneAuthRequest() {
+            return com.restart.auth_service.dto.request.PhoneAuthRequest.builder()
                     .phoneNumber(PHONE)
                     .build();
         }
@@ -779,8 +779,8 @@ class AuthServiceImplLoginTest {
     private static final io.micrometer.core.instrument.simple.SimpleMeterRegistry REGISTRE =
             new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
 
-    private static com.abdatytch.auth_service.metrics.AuthMetrics metriques() {
-        return new com.abdatytch.auth_service.metrics.AuthMetrics(REGISTRE);
+    private static com.restart.auth_service.metrics.AuthMetrics metriques() {
+        return new com.restart.auth_service.metrics.AuthMetrics(REGISTRE);
     }
 
     /**
@@ -793,8 +793,8 @@ class AuthServiceImplLoginTest {
      * Un bouchon rendrait le resultat sur le thread appelant et masquerait
      * tout defaut de changement de contexte.
      */
-    private com.abdatytch.auth_service.service.IMotDePasseService motDePasseReel() {
-        return new com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl(passwordEncoder);
+    private com.restart.auth_service.service.IMotDePasseService motDePasseReel() {
+        return new com.restart.auth_service.service.impl.MotDePasseServiceImpl(passwordEncoder);
     }
 
     // ==================================================================
@@ -822,12 +822,12 @@ class AuthServiceImplLoginTest {
             verrouille.setIsLocked(true);
             verrouille.setLockedUntil(java.time.LocalDateTime.now().plusMinutes(30));
 
-            var jeton = com.abdatytch.auth_service.entities.RefreshToken.builder()
+            var jeton = com.restart.auth_service.entities.RefreshToken.builder()
                     .userId(verrouille.getId())
                     // L'empreinte, comme la base la porte. Le rafraichissement
                     // renvoie au client le jeton qu'il a presente, pas celui de
                     // la ligne : cette valeur ne sert ici qu'a exister.
-                    .empreinte(com.abdatytch.commons.security.EmpreinteDeSecret
+                    .empreinte(com.restart.commons.security.EmpreinteDeSecret
                             .empreinte("jeton-encore-valable"))
                     .expiresAt(java.time.LocalDateTime.now().plusDays(7))
                     .build();
@@ -865,9 +865,9 @@ class AuthServiceImplLoginTest {
             // test, un garde-fou trop large passerait inapercu.
             User sain = activeUser();
 
-            var jeton = com.abdatytch.auth_service.entities.RefreshToken.builder()
+            var jeton = com.restart.auth_service.entities.RefreshToken.builder()
                     .userId(sain.getId())
-                    .empreinte(com.abdatytch.commons.security.EmpreinteDeSecret
+                    .empreinte(com.restart.commons.security.EmpreinteDeSecret
                             .empreinte("jeton-sain"))
                     .expiresAt(java.time.LocalDateTime.now().plusDays(7))
                     .build();
@@ -886,7 +886,7 @@ class AuthServiceImplLoginTest {
             when(jwtService.generateToken(any())).thenReturn(Mono.just("nouveau-jeton"));
             when(jwtService.getExpirationMs()).thenReturn(3_600_000L);
             when(authResponseMapper.toAuthResponse(anyString(), anyString(), org.mockito.ArgumentMatchers.anyLong(), any()))
-                    .thenReturn(new com.abdatytch.auth_service.dto.response.AuthResponse());
+                    .thenReturn(new com.restart.auth_service.dto.response.AuthResponse());
 
             StepVerifier.create(authService.refreshToken("jeton-sain", IP, USER_AGENT))
                     .expectNextCount(1)
@@ -920,11 +920,11 @@ class AuthServiceImplLoginTest {
             when(userRepository.save(any(User.class)))
                     .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
 
-            var requete = new com.abdatytch.auth_service.dto.request.UpdateProfileRequest();
+            var requete = new com.restart.auth_service.dto.request.UpdateProfileRequest();
             requete.setFirstName("Awa");
 
             authService.updateProfile("user-1", requete,
-                    com.abdatytch.auth_service.dto.ContexteDeSecurite.de(IP, USER_AGENT))
+                    com.restart.auth_service.dto.ContexteDeSecurite.de(IP, USER_AGENT))
                     .block();
 
             assertThat(alertes.evenements()).isEmpty();
@@ -945,12 +945,12 @@ class AuthServiceImplLoginTest {
             when(refreshTokenService.revokeAllUserTokens(any(User.class)))
                     .thenReturn(Mono.empty());
 
-            var requete = new com.abdatytch.auth_service.dto.request.ChangePasswordRequest();
+            var requete = new com.restart.auth_service.dto.request.ChangePasswordRequest();
             requete.setCurrentPassword(PASSWORD);
             requete.setNewPassword("AutreMotDePasse123!");
 
             StepVerifier.create(authService.changerMotDePasse("user-1", requete,
-                            com.abdatytch.auth_service.dto.ContexteDeSecurite.de(
+                            com.restart.auth_service.dto.ContexteDeSecurite.de(
                                     IP, USER_AGENT)))
                     .verifyComplete();
 
@@ -969,12 +969,12 @@ class AuthServiceImplLoginTest {
             when(userRepository.save(any(User.class)))
                     .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
 
-            var requete = new com.abdatytch.auth_service.dto.request.ChangePasswordRequest();
+            var requete = new com.restart.auth_service.dto.request.ChangePasswordRequest();
             requete.setCurrentPassword("PasLeBon123!");
             requete.setNewPassword("AutreMotDePasse123!");
 
             StepVerifier.create(authService.changerMotDePasse("user-1", requete,
-                            com.abdatytch.auth_service.dto.ContexteDeSecurite.de(
+                            com.restart.auth_service.dto.ContexteDeSecurite.de(
                                     IP, USER_AGENT)))
                     .verifyError();
 

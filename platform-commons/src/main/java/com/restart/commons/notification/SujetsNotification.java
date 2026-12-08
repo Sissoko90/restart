@@ -1,4 +1,4 @@
-package com.abdatytch.commons.notification;
+package com.restart.commons.notification;
 
 /**
  * Nom du sujet Kafka par lequel les services demandent une notification.

@@ -1,8 +1,8 @@
-package com.abdatytch.user_service.web;
+package com.restart.user_service.web;
 
-import com.abdatytch.user_service.constants.WebConstants;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.service.UserService;
+import com.restart.user_service.constants.WebConstants;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

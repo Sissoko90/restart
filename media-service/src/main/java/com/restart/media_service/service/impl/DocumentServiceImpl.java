@@ -1,23 +1,23 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.dto.request.DocumentUploadRequest;
-import com.abdatytch.media_service.dto.response.*;
-import com.abdatytch.media_service.entity.MediaAccessLog;
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.entity.UserDocumentRequirement;
-import com.abdatytch.media_service.service.DocumentService;
-import com.abdatytch.media_service.service.UnifiedEncryptionService;
-import com.abdatytch.media_service.enums.DocumentStatus;
-import com.abdatytch.media_service.enums.SecurityThreatType;
-import com.abdatytch.media_service.enums.UserRole;
-import com.abdatytch.media_service.exception.InvalidFileTypeException;
-import com.abdatytch.media_service.exception.MediaNotFoundException;
-import com.abdatytch.media_service.exception.StorageException;
-import com.abdatytch.media_service.exception.UnauthorizedAccessException;
-import com.abdatytch.media_service.repository.MediaAccessLogRepository;
-import com.abdatytch.media_service.repository.MediaFileRepository;
-import com.abdatytch.media_service.repository.UserDocumentRequirementRepository;
-import com.abdatytch.media_service.service.*;
+import com.restart.media_service.dto.request.DocumentUploadRequest;
+import com.restart.media_service.dto.response.*;
+import com.restart.media_service.entity.MediaAccessLog;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.entity.UserDocumentRequirement;
+import com.restart.media_service.service.DocumentService;
+import com.restart.media_service.service.UnifiedEncryptionService;
+import com.restart.media_service.enums.DocumentStatus;
+import com.restart.media_service.enums.SecurityThreatType;
+import com.restart.media_service.enums.UserRole;
+import com.restart.media_service.exception.InvalidFileTypeException;
+import com.restart.media_service.exception.MediaNotFoundException;
+import com.restart.media_service.exception.StorageException;
+import com.restart.media_service.exception.UnauthorizedAccessException;
+import com.restart.media_service.repository.MediaAccessLogRepository;
+import com.restart.media_service.repository.MediaFileRepository;
+import com.restart.media_service.repository.UserDocumentRequirementRepository;
+import com.restart.media_service.service.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -729,9 +729,9 @@ public class DocumentServiceImpl implements DocumentService {
     private boolean isAllowedMimeType(String mimeType) {
         if (mimeType == null) return false;
 
-        return com.abdatytch.media_service.constants.StorageConstants.ALLOWED_IMAGE_TYPES.contains(mimeType) ||
-               com.abdatytch.media_service.constants.StorageConstants.ALLOWED_DOCUMENT_TYPES.contains(mimeType) ||
-               com.abdatytch.media_service.constants.StorageConstants.ALLOWED_VIDEO_TYPES.contains(mimeType);
+        return com.restart.media_service.constants.StorageConstants.ALLOWED_IMAGE_TYPES.contains(mimeType) ||
+               com.restart.media_service.constants.StorageConstants.ALLOWED_DOCUMENT_TYPES.contains(mimeType) ||
+               com.restart.media_service.constants.StorageConstants.ALLOWED_VIDEO_TYPES.contains(mimeType);
     }
 
     private Mono<Void> incrementUploadAttempt(String userId, String documentTypeCode, int currentAttempts) {

@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.ContexteDeSecurite;
-import com.abdatytch.auth_service.entities.User;
+import com.restart.auth_service.dto.ContexteDeSecurite;
+import com.restart.auth_service.entities.User;
 import reactor.core.publisher.Mono;
 
 /**
@@ -179,7 +179,7 @@ public interface IAlerteDeSecuriteService {
     /**
      * Active ou désactive l'alerte de nouvelle connexion.
      *
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code VAL_6008} à l'activation si l'adresse n'est pas vérifiée —
      *         accepter silencieusement produirait un réglage affiché comme actif
      *         qui n'enverrait jamais rien, c'est-à-dire la pire des deux

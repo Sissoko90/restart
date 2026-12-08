@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.dto.response.VerificationResponse;
 import reactor.core.publisher.Mono;
 
 /**
@@ -37,7 +37,7 @@ public interface IConfirmationDeContactService {
      * Envoie un code a l'adresse du compte pour la confirmer.
      *
      * @param userId compte, pris du jeton et jamais d'un parametre
-     * @throws com.abdatytch.auth_service.exception.AuthException si le compte n'a
+     * @throws com.restart.auth_service.exception.AuthException si le compte n'a
      *         aucune adresse — il n'y a rien a confirmer — ou si elle est deja
      *         confirmee, auquel cas renvoyer un code ferait croire a un besoin
      *         qui n'existe pas
@@ -87,7 +87,7 @@ public interface IConfirmationDeContactService {
      * dans {@code changerMotDePasse} : sans frein, ce point d'entree devient un
      * oracle a eprouver les mots de passe.
      *
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code AUTH_1001} si le mot de passe est faux ;
      *         {@code VAL_6009} si le compte n'a aucun mot de passe a opposer —
      *         cree par OAuth2, voir la javadoc de l'implementation ;
@@ -107,13 +107,13 @@ public interface IConfirmationDeContactService {
      *
      * @param contexte circonstances transmises a l'alerte envoyee a l'ancien
      *        numero
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code VAL_6001} si aucune demande n'est en cours ou si elle a
      *         expire ; {@code AUTH_1004} si le numero a ete pris entre-temps
      */
     Mono<Void> confirmerChangementDeTelephone(
             String userId, String code,
-            com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
+            com.restart.auth_service.dto.ContexteDeSecurite contexte);
 
     /**
      * Demande le remplacement de l'adresse : le code part à la <b>NOUVELLE</b>.
@@ -124,7 +124,7 @@ public interface IConfirmationDeContactService {
      * de compte — une session volée ne peut donc pas suffire. L'échec de mot de
      * passe est compté comme un échec de connexion.
      *
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code AUTH_1001} si le mot de passe est faux ;
      *         {@code VAL_6009} si le compte n'a aucun mot de passe (créé par
      *         OAuth2) ; {@code EMAIL_ALREADY_EXISTS} si l'adresse est déjà
@@ -139,12 +139,12 @@ public interface IConfirmationDeContactService {
      * <p>L'unicité est revérifiée ici : une autre inscription a pu revendiquer
      * l'adresse entre la demande et la confirmation.
      *
-     * @throws com.abdatytch.auth_service.exception.AuthException
+     * @throws com.restart.auth_service.exception.AuthException
      *         {@code VAL_6001} si aucune demande n'est en cours ou si elle a
      *         expiré ; {@code EMAIL_ALREADY_EXISTS} si l'adresse a été prise
      *         entre-temps
      */
     Mono<Void> confirmerChangementDEmail(
             String userId, String code,
-            com.abdatytch.auth_service.dto.ContexteDeSecurite contexte);
+            com.restart.auth_service.dto.ContexteDeSecurite contexte);
 }

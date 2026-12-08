@@ -1,13 +1,13 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl;
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.SecondFacteurServiceImpl;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
+import com.restart.commons.totp.TotpService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -25,7 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
 
 /**
  * Le detenteur unique de la regle du second facteur.
@@ -61,8 +61,8 @@ class SecondFacteurServiceImplTest {
     void preparer() {
         service = new SecondFacteurServiceImpl(
                 userRepository, totpService, serviceDeVerrouillage(),
-                com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
-                        .aucunCodeDeSecours(), metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
+                com.restart.auth_service.testutil.CodesDeSecoursDEssai
+                        .aucunCodeDeSecours(), metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
 
         admin = new User();
         admin.setId("admin-1");
@@ -314,8 +314,8 @@ class SecondFacteurServiceImplTest {
      * pour instrumentes des chemins qui ne le sont pas. Avec un registre reel,
      * un test peut en outre LIRE la valeur produite.
      */
-    private static com.abdatytch.auth_service.metrics.AuthMetrics metriques() {
-        return new com.abdatytch.auth_service.metrics.AuthMetrics(
+    private static com.restart.auth_service.metrics.AuthMetrics metriques() {
+        return new com.restart.auth_service.metrics.AuthMetrics(
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 }

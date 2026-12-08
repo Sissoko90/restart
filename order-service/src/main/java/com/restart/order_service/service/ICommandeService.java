@@ -1,10 +1,10 @@
-package com.abdatytch.order_service.service;
+package com.restart.order_service.service;
 
-import com.abdatytch.order_service.dto.request.PassageEnCaisseRequest;
-import com.abdatytch.order_service.dto.response.CommandeResponse;
-import com.abdatytch.order_service.enums.RoleDeTransition;
-import com.abdatytch.order_service.enums.StatutCommande;
-import com.abdatytch.order_service.security.PorteeDeLAcheteur;
+import com.restart.order_service.dto.request.PassageEnCaisseRequest;
+import com.restart.order_service.dto.response.CommandeResponse;
+import com.restart.order_service.enums.RoleDeTransition;
+import com.restart.order_service.enums.StatutCommande;
+import com.restart.order_service.security.PorteeDeLAcheteur;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -24,7 +24,7 @@ public interface ICommandeService {
      * <p>Le stock est reserve chez market-service AVANT l'ecriture, en tout ou
      * rien. Si l'ecriture echoue ensuite, le stock est rendu par compensation.
      *
-     * @throws com.abdatytch.order_service.exception.OrderException 409 si un
+     * @throws com.restart.order_service.exception.OrderException 409 si un
      *         article n'est plus disponible, 503 si le pays de l'acheteur n'a
      *         pas pu etre resolu, 400 si le panier est vide
      */

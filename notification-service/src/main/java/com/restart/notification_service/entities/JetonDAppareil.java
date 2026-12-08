@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.entities;
+package com.restart.notification_service.entities;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Column;

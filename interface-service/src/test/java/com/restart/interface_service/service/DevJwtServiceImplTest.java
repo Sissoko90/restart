@@ -1,7 +1,7 @@
-package com.abdatytch.interface_service.service;
+package com.restart.interface_service.service;
 
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.service.impl.DevJwtServiceImpl;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.service.impl.DevJwtServiceImpl;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;

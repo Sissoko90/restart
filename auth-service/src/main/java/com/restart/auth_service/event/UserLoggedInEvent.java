@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.event;
+package com.restart.auth_service.event;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

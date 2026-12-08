@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.repositories;
+package com.restart.notification_service.repositories;
 
-import com.abdatytch.notification_service.entities.RemiseParCanal;
+import com.restart.notification_service.entities.RemiseParCanal;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;

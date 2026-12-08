@@ -1,4 +1,4 @@
-package com.abdatytch.commons.plateforme;
+package com.restart.commons.plateforme;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,11 +59,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ContratDesEvenementsTest {
 
     private static final Path PRODUCTEUR = Path.of(
-            "auth-service/src/main/java/com/abdatytch/auth_service/"
+            "auth-service/src/main/java/com/restart/auth_service/"
                     + "service/impl/EventPublisherImpl.java");
 
     private static final Path CONSOMMATEUR = Path.of(
-            "user-service/src/main/java/com/abdatytch/user_service/"
+            "user-service/src/main/java/com/restart/user_service/"
                     + "listener/UserEventListener.java");
 
     /**

@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.util;
+package com.restart.user_service.util;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

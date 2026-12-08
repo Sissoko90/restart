@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.service.impl;
+package com.restart.interface_service.service.impl;
 
-import com.abdatytch.interface_service.service.IDevKeyRotationService;
+import com.restart.interface_service.service.IDevKeyRotationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

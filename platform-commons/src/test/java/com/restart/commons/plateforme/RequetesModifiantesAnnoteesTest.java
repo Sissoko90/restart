@@ -1,4 +1,4 @@
-package com.abdatytch.commons.plateforme;
+package com.restart.commons.plateforme;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

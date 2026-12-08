@@ -1,7 +1,7 @@
-package com.abdatytch.order_service.client;
+package com.restart.order_service.client;
 
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.order_service.exception.OrderException;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.order_service.exception.OrderException;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

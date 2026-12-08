@@ -1,13 +1,13 @@
-package com.abdatytch.user_service.erasure;
+package com.restart.user_service.erasure;
 
-import com.abdatytch.user_service.cache.CacheDesComptes;
-import com.abdatytch.user_service.entities.User;
-import com.abdatytch.user_service.entities.UserProfile;
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.repository.AuditLogRepository;
-import com.abdatytch.user_service.repository.UserProfileRepository;
-import com.abdatytch.user_service.repository.UserRepository;
-import com.abdatytch.user_service.service.FileStorageService;
+import com.restart.user_service.cache.CacheDesComptes;
+import com.restart.user_service.entities.User;
+import com.restart.user_service.entities.UserProfile;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.repository.AuditLogRepository;
+import com.restart.user_service.repository.UserProfileRepository;
+import com.restart.user_service.repository.UserRepository;
+import com.restart.user_service.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

@@ -1,4 +1,4 @@
-package com.abdatytch.security_service.security;
+package com.restart.security_service.security;
 
 /*
  * Reprise du patron de quotas-service et setting-service, deliberement a
@@ -21,7 +21,7 @@ package com.abdatytch.security_service.security;
  * ecrit en base pour servir de preuve, n'aurait jamais pu etre renseigne.
  */
 
-import com.abdatytch.commons.security.JwksKeyProvider;
+import com.restart.commons.security.JwksKeyProvider;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import lombok.RequiredArgsConstructor;

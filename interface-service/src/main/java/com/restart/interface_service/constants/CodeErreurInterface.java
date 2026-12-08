@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.constants;
+package com.restart.interface_service.constants;
 
-import com.abdatytch.commons.erreur.CodeErreur;
+import com.restart.commons.erreur.CodeErreur;
 import org.springframework.http.HttpStatus;
 
 /**

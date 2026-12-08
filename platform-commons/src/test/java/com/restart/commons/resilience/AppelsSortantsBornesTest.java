@@ -1,4 +1,4 @@
-package com.abdatytch.commons.resilience;
+package com.restart.commons.resilience;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

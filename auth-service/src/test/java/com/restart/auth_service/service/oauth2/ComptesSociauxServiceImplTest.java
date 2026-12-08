@@ -1,12 +1,12 @@
-package com.abdatytch.auth_service.service.oauth2;
+package com.restart.auth_service.service.oauth2;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.OAuthAccount;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.OAuthProvider;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.OAuthAccountRepository;
-import com.abdatytch.auth_service.repository.UserRepository;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.OAuthAccount;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.OAuthProvider;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.OAuthAccountRepository;
+import com.restart.auth_service.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -105,7 +105,7 @@ class ComptesSociauxServiceImplTest {
             }
 
             @Override
-            public Mono<com.abdatytch.auth_service.dto.response.OAuth2UserInfo>
+            public Mono<com.restart.auth_service.dto.response.OAuth2UserInfo>
                     echangerLeCode(String code) {
                 return Mono.empty();
             }

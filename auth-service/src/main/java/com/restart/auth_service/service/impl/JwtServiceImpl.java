@@ -1,16 +1,16 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.commons.security.JwtClaimsReader;
+import com.restart.commons.security.JwtClaimsReader;
 
-import com.abdatytch.auth_service.client.InterfaceServiceClient;
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ServiceConstants;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.repository.UserRoleAssignmentRepository;
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.auth_service.service.IJwtService;
-import com.abdatytch.auth_service.service.ITokenBlacklistService;
+import com.restart.auth_service.client.InterfaceServiceClient;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ServiceConstants;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.auth_service.service.IJwtService;
+import com.restart.auth_service.service.ITokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtParser;
@@ -49,13 +49,13 @@ public class JwtServiceImpl implements IJwtService {
 
     private final ITokenBlacklistService tokenBlacklistService;
     private final UserRoleAssignmentRepository roleAssignmentRepository;
-    private final com.abdatytch.auth_service.metrics.AuthMetrics authMetrics;
+    private final com.restart.auth_service.metrics.AuthMetrics authMetrics;
     private final JwksKeyProvider jwksKeyProvider;
     private final InterfaceServiceClient interfaceServiceClient;
 
     public JwtServiceImpl(ITokenBlacklistService tokenBlacklistService,
                          UserRoleAssignmentRepository roleAssignmentRepository,
-                         com.abdatytch.auth_service.metrics.AuthMetrics authMetrics,
+                         com.restart.auth_service.metrics.AuthMetrics authMetrics,
                          JwksKeyProvider jwksKeyProvider,
                          InterfaceServiceClient interfaceServiceClient) {
         this.tokenBlacklistService = tokenBlacklistService;

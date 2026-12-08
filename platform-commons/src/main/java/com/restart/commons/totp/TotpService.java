@@ -1,4 +1,4 @@
-package com.abdatytch.commons.totp;
+package com.restart.commons.totp;
 
 import reactor.core.publisher.Mono;
 

@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.filter;
+package com.restart.auth_service.filter;
 
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.commons.security.CheminDeDecision;
-import com.abdatytch.commons.security.CheminInterne;
-import com.abdatytch.commons.security.CheminsPublics;
-import com.abdatytch.commons.security.HMACSignatureUtil;
-import com.abdatytch.commons.security.PrivateNetworks;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.commons.security.CheminDeDecision;
+import com.restart.commons.security.CheminInterne;
+import com.restart.commons.security.CheminsPublics;
+import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.commons.security.PrivateNetworks;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;

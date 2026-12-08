@@ -1,9 +1,9 @@
-package com.abdatytch.media_service;
+package com.restart.media_service;
 
-import com.abdatytch.media_service.service.impl.DocumentQualityServiceImpl;
-import com.abdatytch.media_service.service.impl.EncryptionServiceImpl;
-import com.abdatytch.media_service.service.impl.ImageCompressionServiceImpl;
-import com.abdatytch.media_service.service.impl.MalwareDetectionServiceImpl;
+import com.restart.media_service.service.impl.DocumentQualityServiceImpl;
+import com.restart.media_service.service.impl.EncryptionServiceImpl;
+import com.restart.media_service.service.impl.ImageCompressionServiceImpl;
+import com.restart.media_service.service.impl.MalwareDetectionServiceImpl;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

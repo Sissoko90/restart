@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
 /**
  * Service de métriques Prometheus pour monitoring.

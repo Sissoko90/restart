@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.util;
+package com.restart.order_service.util;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

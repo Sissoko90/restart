@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.scheduler;
+package com.restart.media_service.scheduler;
 
-import com.abdatytch.media_service.enums.DocumentStatus;
-import com.abdatytch.media_service.repository.MediaFileRepository;
+import com.restart.media_service.enums.DocumentStatus;
+import com.restart.media_service.repository.MediaFileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;

@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.entity;
+package com.restart.media_service.entity;
 
-import com.abdatytch.media_service.enums.DocumentStatus;
-import com.abdatytch.media_service.enums.UserRole;
+import com.restart.media_service.enums.DocumentStatus;
+import com.restart.media_service.enums.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

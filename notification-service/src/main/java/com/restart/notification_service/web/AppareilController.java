@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.notification_service.dto.request.EnregistrementDAppareilRequest;
-import com.abdatytch.notification_service.dto.response.AppareilResponse;
-import com.abdatytch.notification_service.entities.JetonDAppareil;
-import com.abdatytch.notification_service.repositories.JetonDAppareilRepository;
+import com.restart.notification_service.dto.request.EnregistrementDAppareilRequest;
+import com.restart.notification_service.dto.response.AppareilResponse;
+import com.restart.notification_service.entities.JetonDAppareil;
+import com.restart.notification_service.repositories.JetonDAppareilRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

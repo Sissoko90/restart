@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.exception;
+package com.restart.interface_service.exception;
 
-import com.abdatytch.commons.erreur.CodeErreur;
+import com.restart.commons.erreur.CodeErreur;
 
 /**
  * Exception métier de base pour interface-service.

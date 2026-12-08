@@ -76,7 +76,7 @@ server:
 # Configuration logging locale
 logging:
   level:
-    com.abdatytch.interface_service: DEBUG
+    com.restart.interface_service: DEBUG
 
 # Configuration Email
 # `app.email` A ETE RETIRE : quatre clefs, aucun lecteur.

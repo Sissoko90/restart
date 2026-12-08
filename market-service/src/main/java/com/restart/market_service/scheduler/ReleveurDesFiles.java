@@ -1,9 +1,9 @@
-package com.abdatytch.market_service.scheduler;
+package com.restart.market_service.scheduler;
 
-import com.abdatytch.market_service.metrics.MarketMetrics;
-import com.abdatytch.market_service.repository.AvisRepository;
-import com.abdatytch.market_service.repository.BoutiqueRepository;
-import com.abdatytch.market_service.repository.ProduitRepository;
+import com.restart.market_service.metrics.MarketMetrics;
+import com.restart.market_service.repository.AvisRepository;
+import com.restart.market_service.repository.BoutiqueRepository;
+import com.restart.market_service.repository.ProduitRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;

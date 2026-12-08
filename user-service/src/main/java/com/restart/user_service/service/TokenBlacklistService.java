@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.service;
+package com.restart.user_service.service;
 
 import reactor.core.publisher.Mono;
 

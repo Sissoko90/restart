@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.util;
+package com.restart.interface_service.util;
 
 import java.security.*;
 import java.util.Base64;

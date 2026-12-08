@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.repository;
+package com.restart.auth_service.repository;
 
-import com.abdatytch.auth_service.entities.UserRoleAssignment;
-import com.abdatytch.auth_service.enums.UserRole;
+import com.restart.auth_service.entities.UserRoleAssignment;
+import com.restart.auth_service.enums.UserRole;
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;

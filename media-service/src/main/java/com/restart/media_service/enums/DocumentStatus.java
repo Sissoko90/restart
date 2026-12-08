@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.enums;
+package com.restart.media_service.enums;
 
 /**
  * Statut de validation d'un document

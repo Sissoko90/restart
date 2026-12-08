@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.client;
+package com.restart.notification_service.client;
 
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

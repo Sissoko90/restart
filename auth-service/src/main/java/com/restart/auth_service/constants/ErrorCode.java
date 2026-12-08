@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.constants;
+package com.restart.auth_service.constants;
 
-import com.abdatytch.commons.erreur.CodeErreur;
+import com.restart.commons.erreur.CodeErreur;
 import org.springframework.http.HttpStatus;
 
 public enum ErrorCode implements CodeErreur {

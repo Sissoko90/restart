@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.exception;
+package com.restart.user_service.exception;
 
-import com.abdatytch.user_service.constants.ExceptionConstants;
-import com.abdatytch.user_service.dto.response.ErrorResponse;
+import com.restart.user_service.constants.ExceptionConstants;
+import com.restart.user_service.dto.response.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

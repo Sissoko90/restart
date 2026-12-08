@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.repository;
+package com.restart.user_service.repository;
 
-import com.abdatytch.user_service.entities.User;
-import com.abdatytch.user_service.enums.UserStatus;
+import com.restart.user_service.entities.User;
+import com.restart.user_service.enums.UserStatus;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;

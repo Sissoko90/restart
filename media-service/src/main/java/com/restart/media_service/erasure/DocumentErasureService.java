@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.erasure;
+package com.restart.media_service.erasure;
 
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.repository.MediaFileRepository;
-import com.abdatytch.media_service.service.StorageService;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.repository.MediaFileRepository;
+import com.restart.media_service.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.abdatytch.notification_service.service.sms.IRegistreDesEnvoisSms;
+import com.restart.notification_service.service.sms.IRegistreDesEnvoisSms;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -93,7 +93,7 @@ class AccuseDeReceptionSmsControllerTest {
         loggersEcoutes.clear();
         for (Class<?> source : java.util.List.of(
                 AccuseDeReceptionSmsController.class,
-                com.abdatytch.notification_service.service.sms.AccusesDeReceptionSmsService.class)) {
+                com.restart.notification_service.service.sms.AccusesDeReceptionSmsService.class)) {
             Logger logger = (Logger) LoggerFactory.getLogger(source);
             logger.addAppender(journaux);
             loggersEcoutes.add(logger);
@@ -121,7 +121,7 @@ class AccuseDeReceptionSmsControllerTest {
         // qu'il repond sur un identifiant inconnu : avec un
         // IAccusesDeReceptionSms simule, ces assertions ne porteraient plus sur
         // rien. L'interpretation a change de couche, pas de nature.
-        var accuses = new com.abdatytch.notification_service.service.sms
+        var accuses = new com.restart.notification_service.service.sms
                 .AccusesDeReceptionSmsService(registre);
         return WebTestClient.bindToController(
                         new AccuseDeReceptionSmsController(accuses, secretAttendu))
@@ -287,7 +287,7 @@ class AccuseDeReceptionSmsControllerTest {
         @Test
         @DisplayName("la comparaison du secret reste à temps constant")
         void comparaisonATempsConstant() throws java.io.IOException {
-            java.nio.file.Path source = java.nio.file.Path.of("src/main/java/com/abdatytch/"
+            java.nio.file.Path source = java.nio.file.Path.of("src/main/java/com/restart/"
                     + "notification_service/web/AccuseDeReceptionSmsController.java");
             assertThat(source)
                     .withFailMessage("source introuvable : ce garde-fou serait vert "

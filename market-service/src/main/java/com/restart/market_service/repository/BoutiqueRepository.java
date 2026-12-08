@@ -1,6 +1,6 @@
-package com.abdatytch.market_service.repository;
+package com.restart.market_service.repository;
 
-import com.abdatytch.market_service.entities.Boutique;
+import com.restart.market_service.entities.Boutique;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;

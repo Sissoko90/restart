@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.entities.AuthenticationLog;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
-import com.abdatytch.auth_service.service.IAuthenticationLogService;
+import com.restart.auth_service.entities.AuthenticationLog;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
+import com.restart.auth_service.service.IAuthenticationLogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

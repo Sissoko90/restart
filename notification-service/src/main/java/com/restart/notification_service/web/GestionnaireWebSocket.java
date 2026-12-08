@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.web;
+package com.restart.notification_service.web;
 
-import com.abdatytch.notification_service.service.RegistreDesSessions;
+import com.restart.notification_service.service.RegistreDesSessions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;

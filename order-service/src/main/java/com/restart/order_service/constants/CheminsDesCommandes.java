@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.constants;
+package com.restart.order_service.constants;
 
 /**
  * Les prefixes servis par ce module, nommes UNE fois.

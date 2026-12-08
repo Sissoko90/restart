@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.web;
+package com.restart.auth_service.web;
 
-import com.abdatytch.auth_service.dto.request.CreateUserWithRolesRequest;
-import com.abdatytch.auth_service.dto.request.ReinitialiserMotDePasseRequest;
-import com.abdatytch.auth_service.dto.response.ReinitialisationMotDePasseResponse;
-import com.abdatytch.auth_service.dto.response.UserWithRolesResponse;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.service.IUserRoleManagementService;
+import com.restart.auth_service.dto.request.CreateUserWithRolesRequest;
+import com.restart.auth_service.dto.request.ReinitialiserMotDePasseRequest;
+import com.restart.auth_service.dto.response.ReinitialisationMotDePasseResponse;
+import com.restart.auth_service.dto.response.UserWithRolesResponse;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.service.IUserRoleManagementService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

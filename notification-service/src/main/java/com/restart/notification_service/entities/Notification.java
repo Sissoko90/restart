@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.entities;
+package com.restart.notification_service.entities;
 
-import com.abdatytch.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.relational.core.mapping.Column;

@@ -1,7 +1,7 @@
-package com.abdatytch.interface_service.service.impl;
+package com.restart.interface_service.service.impl;
 
-import com.abdatytch.commons.security.RevocationGlobale;
-import com.abdatytch.interface_service.service.IDevTokenBlacklistService;
+import com.restart.commons.security.RevocationGlobale;
+import com.restart.interface_service.service.IDevTokenBlacklistService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;

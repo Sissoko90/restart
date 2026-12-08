@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.constants;
+package com.restart.notification_service.constants;
 
 /**
  * Les codes d'erreur de ce service.
@@ -23,7 +23,7 @@ package com.abdatytch.notification_service.constants;
  *
  * {@code UNAVAILABLE} dans le nom signifie <b>indisponibilite de la
  * dependance</b>, et deux mecanismes s'appuient dessus sans se connaitre :
- * {@link com.abdatytch.notification_service.exception.GlobalExceptionHandler}
+ * {@link com.restart.notification_service.exception.GlobalExceptionHandler}
  * pour rendre un 503 plutot qu'un 500, et
  * {@code DisjoncteurSortantConfig.estUneIndisponibilite} pour decider ce qui
  * compte comme un echec. Une seule regle, deux endroits qui s'y conforment.

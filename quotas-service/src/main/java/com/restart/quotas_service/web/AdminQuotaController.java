@@ -1,9 +1,9 @@
-package com.abdatytch.quotas_service.web;
+package com.restart.quotas_service.web;
 
-import com.abdatytch.quotas_service.constant.QuotasConstants;
-import com.abdatytch.quotas_service.dto.request.UpdateTierRequest;
-import com.abdatytch.quotas_service.dto.response.QuotaStatusResponse;
-import com.abdatytch.quotas_service.service.IQuotaService;
+import com.restart.quotas_service.constant.QuotasConstants;
+import com.restart.quotas_service.dto.request.UpdateTierRequest;
+import com.restart.quotas_service.dto.response.QuotaStatusResponse;
+import com.restart.quotas_service.service.IQuotaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

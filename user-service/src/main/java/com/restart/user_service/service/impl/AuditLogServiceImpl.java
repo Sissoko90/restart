@@ -1,13 +1,13 @@
-package com.abdatytch.user_service.service.impl;
+package com.restart.user_service.service.impl;
 
-import com.abdatytch.user_service.constants.AuditConstants;
-import com.abdatytch.user_service.dto.request.AuditLogCreateDTO;
-import com.abdatytch.user_service.dto.response.AuditLogDTO;
-import com.abdatytch.user_service.entities.AuditLog;
-import com.abdatytch.user_service.enums.ActionType;
-import com.abdatytch.user_service.mapper.AuditLogMapper;
-import com.abdatytch.user_service.repository.AuditLogRepository;
-import com.abdatytch.user_service.service.AuditLogService;
+import com.restart.user_service.constants.AuditConstants;
+import com.restart.user_service.dto.request.AuditLogCreateDTO;
+import com.restart.user_service.dto.response.AuditLogDTO;
+import com.restart.user_service.entities.AuditLog;
+import com.restart.user_service.enums.ActionType;
+import com.restart.user_service.mapper.AuditLogMapper;
+import com.restart.user_service.repository.AuditLogRepository;
+import com.restart.user_service.service.AuditLogService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

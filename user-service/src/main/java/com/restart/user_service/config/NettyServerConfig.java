@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;

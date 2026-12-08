@@ -1,14 +1,14 @@
-package com.abdatytch.user_service.listener;
+package com.restart.user_service.listener;
 
-import com.abdatytch.user_service.constants.ListenerConstants;
-import com.abdatytch.user_service.dto.request.UserCreationDTO;
-import com.abdatytch.user_service.event.OAuth2ProfileCompletedEvent;
-import com.abdatytch.user_service.event.UserCreatedEvent;
-import com.abdatytch.user_service.exception.ResourceNotFoundException;
-import com.abdatytch.user_service.metrics.UserMetrics;
-import com.abdatytch.user_service.service.UserProfileSyncService;
-import com.abdatytch.user_service.util.PaysDuNumero;
-import com.abdatytch.user_service.service.UserService;
+import com.restart.user_service.constants.ListenerConstants;
+import com.restart.user_service.dto.request.UserCreationDTO;
+import com.restart.user_service.event.OAuth2ProfileCompletedEvent;
+import com.restart.user_service.event.UserCreatedEvent;
+import com.restart.user_service.exception.ResourceNotFoundException;
+import com.restart.user_service.metrics.UserMetrics;
+import com.restart.user_service.service.UserProfileSyncService;
+import com.restart.user_service.util.PaysDuNumero;
+import com.restart.user_service.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;

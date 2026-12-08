@@ -1,18 +1,18 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.CodeDeSecours;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.CodeDeSecoursRepository;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.CodeDeSecoursServiceImpl;
-import com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl;
-import com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl;
-import com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.CodeDeSecours;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.CodeDeSecoursRepository;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.CodeDeSecoursServiceImpl;
+import com.restart.auth_service.service.impl.MotDePasseServiceImpl;
+import com.restart.auth_service.service.impl.SecondFacteurServiceImpl;
+import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
+import com.restart.commons.totp.TotpService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +26,7 @@ import reactor.test.StepVerifier;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -122,7 +122,7 @@ class SecondFacteurEtCodesDeSecoursTest {
 
         secondFacteur = new SecondFacteurServiceImpl(
                 userRepository, totpService, verrouillage, codesDeSecours,
-                metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
     }
 
     private List<CodeDeSecours> pourLeCompte(String userId) {
@@ -218,7 +218,7 @@ class SecondFacteurEtCodesDeSecoursTest {
                             () -> Mono.just(new PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30))),
                     new CodeDeSecoursServiceImpl(casse,
                             new MotDePasseServiceImpl(new BCryptPasswordEncoder(4)), 10),
-                    metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                    metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
 
             // Une panne sur la table des codes ne doit pas fermer la connexion
             // par TOTP : le TOTP est verifie AVANT, et n'en depend pas.
@@ -240,7 +240,7 @@ class SecondFacteurEtCodesDeSecoursTest {
                     userRepository, totpService, verrouillage,
                     new CodeDeSecoursServiceImpl(casse,
                             new MotDePasseServiceImpl(new BCryptPasswordEncoder(4)), 10),
-                    metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                    metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
             compte.setFailedLoginAttempts(0);
 
             StepVerifier.create(avecDepotCasse.verifier(compte, CODE_TOTP_FAUX, IP))

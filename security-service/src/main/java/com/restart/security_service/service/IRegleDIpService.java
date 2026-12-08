@@ -1,7 +1,7 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.dto.request.PoseDeRegleIpRequest;
-import com.abdatytch.security_service.dto.response.RegleDIpResponse;
+import com.restart.security_service.dto.request.PoseDeRegleIpRequest;
+import com.restart.security_service.dto.response.RegleDIpResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -63,7 +63,7 @@ public interface IRegleDIpService {
      * {@code 41.223.10.5} designent la meme machine, et en faire deux lignes
      * produirait deux regles dont une seule serait consultee.
      *
-     * @throws com.abdatytch.security_service.exception.SecurityPolicyException si
+     * @throws com.restart.security_service.exception.SecurityPolicyException si
      *         l'adresse n'est pas une adresse litterale, si c'est un prefixe
      *         CIDR — que l'applicateur ne sait pas evaluer —, si l'echeance est
      *         deja passee, ou si une regle active couvre deja cette adresse
@@ -77,7 +77,7 @@ public interface IRegleDIpService {
      * debloquee, par qui et quand, est exactement ce qu'un journal d'audit doit
      * montrer.
      *
-     * @throws com.abdatytch.security_service.exception.RessourceIntrouvableException
+     * @throws com.restart.security_service.exception.RessourceIntrouvableException
      *         si l'identifiant est inconnu — <b>404</b>, parce qu'un 403 sur un
      *         identifiant existant permettrait d'enumerer les regles en lisant
      *         le seul code de statut

@@ -1,4 +1,4 @@
-package com.abdatytch.quotas_service.event;
+package com.restart.quotas_service.event;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;

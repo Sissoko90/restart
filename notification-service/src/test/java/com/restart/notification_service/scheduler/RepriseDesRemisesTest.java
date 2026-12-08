@@ -1,10 +1,10 @@
-package com.abdatytch.notification_service.scheduler;
+package com.restart.notification_service.scheduler;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
-import com.abdatytch.notification_service.entities.RemiseParCanal;
-import com.abdatytch.notification_service.repositories.RemiseParCanalRepository;
-import com.abdatytch.notification_service.service.IServiceDeNotification;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.CompteRenduDeRemise;
+import com.restart.notification_service.entities.RemiseParCanal;
+import com.restart.notification_service.repositories.RemiseParCanalRepository;
+import com.restart.notification_service.service.IServiceDeNotification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

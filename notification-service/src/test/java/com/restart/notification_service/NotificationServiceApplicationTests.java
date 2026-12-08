@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service;
+package com.restart.notification_service;
 
-import com.abdatytch.notification_service.repositories.NotificationRepository;
-import com.abdatytch.notification_service.repositories.RemiseParCanalRepository;
-import com.abdatytch.notification_service.repositories.JetonDAppareilRepository;
-import com.abdatytch.notification_service.repositories.SurchargeDeModeleRepository;
+import com.restart.notification_service.repositories.NotificationRepository;
+import com.restart.notification_service.repositories.RemiseParCanalRepository;
+import com.restart.notification_service.repositories.JetonDAppareilRepository;
+import com.restart.notification_service.repositories.SurchargeDeModeleRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

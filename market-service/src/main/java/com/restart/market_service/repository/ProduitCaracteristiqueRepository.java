@@ -1,6 +1,6 @@
-package com.abdatytch.market_service.repository;
+package com.restart.market_service.repository;
 
-import com.abdatytch.market_service.entities.ProduitCaracteristique;
+import com.restart.market_service.entities.ProduitCaracteristique;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;

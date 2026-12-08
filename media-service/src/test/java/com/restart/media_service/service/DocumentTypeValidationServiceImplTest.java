@@ -1,11 +1,11 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
-import com.abdatytch.media_service.entity.DocumentRoleRequirement;
-import com.abdatytch.media_service.entity.DocumentTypeConfig;
-import com.abdatytch.media_service.enums.UserRole;
-import com.abdatytch.media_service.repository.DocumentRoleRequirementRepository;
-import com.abdatytch.media_service.repository.DocumentTypeConfigRepository;
-import com.abdatytch.media_service.service.impl.DocumentTypeValidationServiceImpl;
+import com.restart.media_service.entity.DocumentRoleRequirement;
+import com.restart.media_service.entity.DocumentTypeConfig;
+import com.restart.media_service.enums.UserRole;
+import com.restart.media_service.repository.DocumentRoleRequirementRepository;
+import com.restart.media_service.repository.DocumentTypeConfigRepository;
+import com.restart.media_service.service.impl.DocumentTypeValidationServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.repositories;
+package com.restart.notification_service.repositories;
 
-import com.abdatytch.notification_service.entities.JetonDAppareil;
+import com.restart.notification_service.entities.JetonDAppareil;
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;

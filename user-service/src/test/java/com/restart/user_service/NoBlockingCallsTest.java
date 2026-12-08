@@ -1,15 +1,15 @@
-package com.abdatytch.user_service;
+package com.restart.user_service;
 
-import com.abdatytch.user_service.cache.CacheDesComptes;
-import com.abdatytch.user_service.client.ClientIdentiteAuth;
-import com.abdatytch.user_service.entities.User;
-import com.abdatytch.user_service.entities.UserProfile;
-import com.abdatytch.user_service.enums.UserStatus;
-import com.abdatytch.user_service.mapper.UserMapper;
-import com.abdatytch.user_service.metrics.UserMetrics;
-import com.abdatytch.user_service.repository.UserProfileRepository;
-import com.abdatytch.user_service.repository.UserRepository;
-import com.abdatytch.user_service.service.impl.UserServiceReactiveImpl;
+import com.restart.user_service.cache.CacheDesComptes;
+import com.restart.user_service.client.ClientIdentiteAuth;
+import com.restart.user_service.entities.User;
+import com.restart.user_service.entities.UserProfile;
+import com.restart.user_service.enums.UserStatus;
+import com.restart.user_service.mapper.UserMapper;
+import com.restart.user_service.metrics.UserMetrics;
+import com.restart.user_service.repository.UserProfileRepository;
+import com.restart.user_service.repository.UserRepository;
+import com.restart.user_service.service.impl.UserServiceReactiveImpl;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,4 +1,4 @@
-package com.abdatytch.order_service.exception;
+package com.restart.order_service.exception;
 
 import org.springframework.http.HttpStatus;
 

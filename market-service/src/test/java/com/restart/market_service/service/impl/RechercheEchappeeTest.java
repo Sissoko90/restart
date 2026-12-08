@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.service.impl;
+package com.restart.market_service.service.impl;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -1,4 +1,4 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
 /**
  * Un type de document tiré du catalogue, déjà confronté au rôle de l'appelant.
@@ -85,7 +85,7 @@ public record TypeDeDocumentResolu(
         if (tailleMaxMo != null && tailleMaxMo > 0) {
             return tailleMaxMo * 1024L * 1024L;
         }
-        return com.abdatytch.media_service.constants.StorageConstants.MAX_FILE_SIZE;
+        return com.restart.media_service.constants.StorageConstants.MAX_FILE_SIZE;
     }
 
     /**

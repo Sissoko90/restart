@@ -52,7 +52,7 @@
     </root>
     
     <!-- Loggers spécifiques -->
-    <logger name="com.abdatytch" level="DEBUG"/>
+    <logger name="com.restart" level="DEBUG"/>
     <logger name="org.springframework.web" level="INFO"/>
     <logger name="org.springframework.security" level="DEBUG"/>
     <!--

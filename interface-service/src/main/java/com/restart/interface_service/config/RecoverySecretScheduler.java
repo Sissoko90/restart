@@ -1,9 +1,9 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.repository.UserRepository;
-import com.abdatytch.interface_service.service.EmailService;
-import com.abdatytch.interface_service.service.RecoverySecretService;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.repository.UserRepository;
+import com.restart.interface_service.service.EmailService;
+import com.restart.interface_service.service.RecoverySecretService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

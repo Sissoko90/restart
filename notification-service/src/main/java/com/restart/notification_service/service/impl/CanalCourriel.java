@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
-import com.abdatytch.notification_service.service.CanalDeRemise;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.service.CanalDeRemise;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,9 +12,9 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import com.abdatytch.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
 import org.springframework.beans.factory.annotation.Qualifier;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
+import com.restart.commons.resilience.IDisjoncteurSortant;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.stereotype.Component;

@@ -1,7 +1,7 @@
-package com.abdatytch.security_service;
+package com.restart.security_service;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
-import com.abdatytch.security_service.security.JwtAuthenticationWebFilter;
+import com.restart.commons.security.JwksKeyProvider;
+import com.restart.security_service.security.JwtAuthenticationWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

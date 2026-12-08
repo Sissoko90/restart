@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.dto.response;
+package com.restart.interface_service.dto.response;
 
 public class TotpConfigResponse {
     private String email;

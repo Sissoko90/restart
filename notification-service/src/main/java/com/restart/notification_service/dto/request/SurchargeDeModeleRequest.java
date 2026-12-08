@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.dto.request;
+package com.restart.notification_service.dto.request;
 
 /**
  * Pose ou remplace la surcharge d'un modele.

@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.mapper;
+package com.restart.market_service.mapper;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

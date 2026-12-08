@@ -1,11 +1,11 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.entity.User;
-import com.abdatytch.interface_service.repository.UserRepository;
-import com.abdatytch.interface_service.service.EmailService;
-import com.abdatytch.interface_service.service.GeoLocationService;
-import com.abdatytch.interface_service.service.IDevJwtService;
-import com.abdatytch.commons.totp.TotpService;
+import com.restart.interface_service.entity.User;
+import com.restart.interface_service.repository.UserRepository;
+import com.restart.interface_service.service.EmailService;
+import com.restart.interface_service.service.GeoLocationService;
+import com.restart.interface_service.service.IDevJwtService;
+import com.restart.commons.totp.TotpService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.dto.response;
+package com.restart.notification_service.dto.response;
 
-import com.abdatytch.notification_service.service.sms.IAdministrationSms.SoldeParPays;
+import com.restart.notification_service.service.sms.IAdministrationSms.SoldeParPays;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

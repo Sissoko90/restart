@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.repository;
+package com.restart.user_service.repository;
 
-import com.abdatytch.user_service.entities.UserProfile;
+import com.restart.user_service.entities.UserProfile;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;

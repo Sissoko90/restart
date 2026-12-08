@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.config;
+package com.restart.auth_service.config;
 
-import com.abdatytch.auth_service.client.config.FeignClientInterceptor;
+import com.restart.auth_service.client.config.FeignClientInterceptor;
 import feign.Logger;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;

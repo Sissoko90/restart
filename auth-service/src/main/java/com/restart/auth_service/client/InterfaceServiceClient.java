@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.client;
+package com.restart.auth_service.client;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.commons.resilience.IDisjoncteurSortant;
-import com.abdatytch.auth_service.service.ServiceTokenProvider;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.commons.resilience.IDisjoncteurSortant;
+import com.restart.auth_service.service.ServiceTokenProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;

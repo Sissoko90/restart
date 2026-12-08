@@ -1,4 +1,4 @@
-package com.abdatytch.geo_service;
+package com.restart.geo_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

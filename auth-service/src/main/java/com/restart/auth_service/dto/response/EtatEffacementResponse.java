@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.dto.response;
+package com.restart.auth_service.dto.response;
 
-import com.abdatytch.auth_service.entities.ErasureAcknowledgement;
-import com.abdatytch.auth_service.entities.ErasureRequest;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent.ErasureReason;
+import com.restart.auth_service.entities.ErasureAcknowledgement;
+import com.restart.auth_service.entities.ErasureRequest;
+import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

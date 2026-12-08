@@ -1,11 +1,11 @@
-package com.abdatytch.security_service.web;
+package com.restart.security_service.web;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.dto.request.BlocageDePaysRequest;
-import com.abdatytch.security_service.dto.response.PaysBloqueResponse;
-import com.abdatytch.security_service.service.IPaysBloqueService;
-import com.abdatytch.security_service.service.IPublicationDeLaPolitique;
-import com.abdatytch.security_service.utils.AppelantAdministrateur;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.dto.request.BlocageDePaysRequest;
+import com.restart.security_service.dto.response.PaysBloqueResponse;
+import com.restart.security_service.service.IPaysBloqueService;
+import com.restart.security_service.service.IPublicationDeLaPolitique;
+import com.restart.security_service.utils.AppelantAdministrateur;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

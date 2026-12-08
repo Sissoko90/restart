@@ -1,7 +1,7 @@
-package com.abdatytch.interface_service.controller;
+package com.restart.interface_service.controller;
 
-import com.abdatytch.interface_service.service.IDevKeyRotationService;
-import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.restart.interface_service.service.IDevKeyRotationService;
+import com.restart.interface_service.constants.CodeErreurInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;

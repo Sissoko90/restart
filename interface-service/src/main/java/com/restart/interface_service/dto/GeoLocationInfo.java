@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.dto;
+package com.restart.interface_service.dto;
 
 /**
  * DTO pour les informations de géolocalisation et de tentative de connexion

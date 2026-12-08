@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service;
+package com.restart.notification_service;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

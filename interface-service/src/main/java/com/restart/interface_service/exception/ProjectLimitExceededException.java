@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.exception;
+package com.restart.interface_service.exception;
 
-import com.abdatytch.interface_service.constants.CodeErreurInterface;
+import com.restart.interface_service.constants.CodeErreurInterface;
 
 /**
  * Exception levée quand l'utilisateur atteint sa limite de projets.

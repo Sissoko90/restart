@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.databind.ObjectMapper;

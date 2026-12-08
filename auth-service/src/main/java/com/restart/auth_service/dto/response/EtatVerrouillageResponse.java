@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.dto.response;
+package com.restart.auth_service.dto.response;
 
-import com.abdatytch.auth_service.entities.User;
+import com.restart.auth_service.entities.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

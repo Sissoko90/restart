@@ -1,9 +1,9 @@
-package com.abdatytch.gateway_service;
+package com.restart.gateway_service;
 
-import com.abdatytch.gateway_service.security.ClientIpResolver;
-import com.abdatytch.gateway_service.security.IpBlacklistWebFilter;
-import com.abdatytch.gateway_service.security.RedisRateLimitWebFilter;
-import com.abdatytch.gateway_service.security.SecurityViolationRecorder;
+import com.restart.gateway_service.security.ClientIpResolver;
+import com.restart.gateway_service.security.IpBlacklistWebFilter;
+import com.restart.gateway_service.security.RedisRateLimitWebFilter;
+import com.restart.gateway_service.security.SecurityViolationRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,7 +182,7 @@ class NoBlockingCallsTest {
         @DisplayName("le scan du corps ne bloque pas")
         void scanDuCorpsNeBloquePas() throws Exception {
             List<WebFilter> chaine = List.of(
-                    new com.abdatytch.gateway_service.security.BodyXssScannerWebFilter(
+                    new com.restart.gateway_service.security.BodyXssScannerWebFilter(
                             resolveurDIp));
 
             traverser(chaine, MockServerWebExchange.from(
@@ -199,7 +199,7 @@ class NoBlockingCallsTest {
             // moment pour immobiliser un EventLoop.
             var enregistreur = new SecurityViolationRecorder(redis, new SimpleMeterRegistry());
             List<WebFilter> chaine = List.of(
-                    new com.abdatytch.gateway_service.security.BodyXssScannerWebFilter(
+                    new com.restart.gateway_service.security.BodyXssScannerWebFilter(
                             resolveurDIp).avecEnregistreur(enregistreur));
 
             traverser(chaine, MockServerWebExchange.from(
@@ -212,7 +212,7 @@ class NoBlockingCallsTest {
         @DisplayName("la traversee d'un chemin public ne bloque pas")
         void cheminPublicNeBloquePas() throws Exception {
             List<WebFilter> chaine = List.of(
-                    new com.abdatytch.gateway_service.security.PathTraversalWebFilter(
+                    new com.restart.gateway_service.security.PathTraversalWebFilter(
                             resolveurDIp),
                     new IpBlacklistWebFilter(redis, resolveurDIp));
 

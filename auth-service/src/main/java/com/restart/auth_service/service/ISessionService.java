@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.SessionResponse;
+import com.restart.auth_service.dto.response.SessionResponse;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 

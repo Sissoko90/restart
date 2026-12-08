@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -77,9 +77,9 @@ class IpBlacklistFilterTest {
      * seconde définition du contrat, libre de diverger.
      */
     private static final String PREFIXE =
-            com.abdatytch.commons.security.ClesRedisSecurite.PREFIXE_IP_BLOQUEE;
+            com.restart.commons.security.ClesRedisSecurite.PREFIXE_IP_BLOQUEE;
     private static final String PREFIXE_VIOLATIONS =
-            com.abdatytch.commons.security.ClesRedisSecurite.PREFIXE_VIOLATIONS_IP;
+            com.restart.commons.security.ClesRedisSecurite.PREFIXE_VIOLATIONS_IP;
 
     private ReactiveStringRedisTemplate redis;
     private ReactiveValueOperations<String, String> valeurs;

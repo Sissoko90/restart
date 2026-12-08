@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.entities;
+package com.restart.auth_service.entities;
 
-import com.abdatytch.auth_service.enums.BiometricType;
+import com.restart.auth_service.enums.BiometricType;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 import lombok.AllArgsConstructor;

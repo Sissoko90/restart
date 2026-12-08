@@ -1,13 +1,13 @@
-package com.abdatytch.security_service.service;
+package com.restart.security_service.service;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
-import com.abdatytch.security_service.dto.request.PoseDeRegleIpRequest;
-import com.abdatytch.security_service.entities.RegleDIp;
-import com.abdatytch.security_service.enums.MotifDeRegleIp;
-import com.abdatytch.security_service.exception.RessourceIntrouvableException;
-import com.abdatytch.security_service.exception.SecurityPolicyException;
-import com.abdatytch.security_service.repositories.RegleDIpRepository;
-import com.abdatytch.security_service.service.impl.RegleDIpServiceImpl;
+import com.restart.security_service.constant.SecurityConstants;
+import com.restart.security_service.dto.request.PoseDeRegleIpRequest;
+import com.restart.security_service.entities.RegleDIp;
+import com.restart.security_service.enums.MotifDeRegleIp;
+import com.restart.security_service.exception.RessourceIntrouvableException;
+import com.restart.security_service.exception.SecurityPolicyException;
+import com.restart.security_service.repositories.RegleDIpRepository;
+import com.restart.security_service.service.impl.RegleDIpServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

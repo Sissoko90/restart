@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.DeviceInfo;
+import com.restart.auth_service.dto.response.DeviceInfo;
 
 /**
  * Service d'analyse des informations de l'appareil et du navigateur

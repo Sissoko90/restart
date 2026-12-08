@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.security.webauthn;
+package com.restart.auth_service.security.webauthn;
 
 /**
  * Refus d'une attestation ou d'une assertion WebAuthn.

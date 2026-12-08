@@ -1,11 +1,11 @@
-package com.abdatytch.media_service.config;
+package com.restart.media_service.config;
 
-import com.abdatytch.media_service.entity.DocumentRoleRequirement;
-import com.abdatytch.media_service.entity.DocumentTypeConfig;
-import com.abdatytch.media_service.enums.DocumentCategory;
-import com.abdatytch.media_service.enums.UserRole;
-import com.abdatytch.media_service.repository.DocumentRoleRequirementRepository;
-import com.abdatytch.media_service.repository.DocumentTypeConfigRepository;
+import com.restart.media_service.entity.DocumentRoleRequirement;
+import com.restart.media_service.entity.DocumentTypeConfig;
+import com.restart.media_service.enums.DocumentCategory;
+import com.restart.media_service.enums.UserRole;
+import com.restart.media_service.repository.DocumentRoleRequirementRepository;
+import com.restart.media_service.repository.DocumentTypeConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;

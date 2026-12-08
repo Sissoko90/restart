@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.entities;
+package com.restart.user_service.entities;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Column;

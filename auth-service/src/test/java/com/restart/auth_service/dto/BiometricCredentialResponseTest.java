@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.dto;
+package com.restart.auth_service.dto;
 
-import com.abdatytch.auth_service.dto.response.BiometricCredentialResponse;
-import com.abdatytch.auth_service.entities.BiometricCredential;
-import com.abdatytch.auth_service.enums.BiometricType;
+import com.restart.auth_service.dto.response.BiometricCredentialResponse;
+import com.restart.auth_service.entities.BiometricCredential;
+import com.restart.auth_service.enums.BiometricType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

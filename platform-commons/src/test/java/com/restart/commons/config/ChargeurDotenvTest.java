@@ -1,4 +1,4 @@
-package com.abdatytch.commons.config;
+package com.restart.commons.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

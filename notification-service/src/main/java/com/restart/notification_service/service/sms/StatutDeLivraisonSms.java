@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.service.sms;
+package com.restart.notification_service.service.sms;
 
 /**
  * Codes de livraison rendus par AfrikSMS dans ses accusés de réception.

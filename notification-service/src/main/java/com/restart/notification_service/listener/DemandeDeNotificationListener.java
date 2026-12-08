@@ -1,9 +1,9 @@
-package com.abdatytch.notification_service.listener;
+package com.restart.notification_service.listener;
 
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.commons.notification.SujetsNotification;
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
-import com.abdatytch.notification_service.service.IServiceDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.commons.notification.SujetsNotification;
+import com.restart.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.service.IServiceDeNotification;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;

@@ -1,9 +1,9 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
-import com.abdatytch.user_service.dto.response.AuthUserDTO;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.enums.UserRole;
-import com.abdatytch.user_service.enums.UserStatus;
+import com.restart.user_service.dto.response.AuthUserDTO;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.enums.UserRole;
+import com.restart.user_service.enums.UserStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.serializer.RedisSerializationContext;

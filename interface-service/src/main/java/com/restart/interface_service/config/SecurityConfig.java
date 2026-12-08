@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +19,7 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 import java.util.List;
-import com.abdatytch.commons.security.CheminsPublics;
+import com.restart.commons.security.CheminsPublics;
 
 /**
  * Configuration de sécurité complète pour l'interface-service

@@ -1,7 +1,7 @@
-package com.abdatytch.user_service.scheduler;
+package com.restart.user_service.scheduler;
 
-import com.abdatytch.user_service.entities.AuditLog;
-import com.abdatytch.user_service.repository.AuditLogRepository;
+import com.restart.user_service.entities.AuditLog;
+import com.restart.user_service.repository.AuditLogRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

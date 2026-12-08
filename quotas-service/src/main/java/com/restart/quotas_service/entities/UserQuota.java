@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.entities;
+package com.restart.quotas_service.entities;
 
-import com.abdatytch.quotas_service.enums.QuotaTier;
+import com.restart.quotas_service.enums.QuotaTier;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

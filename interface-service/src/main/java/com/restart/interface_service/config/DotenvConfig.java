@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.config;
+package com.restart.interface_service.config;
 
 import io.github.cdimascio.dotenv.Dotenv;
 import org.apache.commons.logging.Log;

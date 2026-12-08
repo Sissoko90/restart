@@ -1,4 +1,4 @@
-package com.abdatytch.commons.notification;
+package com.restart.commons.notification;
 
 import java.time.Instant;
 import java.util.List;

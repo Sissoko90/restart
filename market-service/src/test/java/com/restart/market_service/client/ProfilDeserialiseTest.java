@@ -1,6 +1,6 @@
-package com.abdatytch.market_service.client;
+package com.restart.market_service.client;
 
-import com.abdatytch.market_service.config.JacksonConfig;
+import com.restart.market_service.config.JacksonConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

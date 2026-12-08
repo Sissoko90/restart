@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.enums;
+package com.restart.user_service.enums;
 
 public enum UserRole {
     USER,

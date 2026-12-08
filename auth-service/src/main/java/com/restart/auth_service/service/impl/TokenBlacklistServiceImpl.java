@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.service.ITokenBlacklistService;
+import com.restart.auth_service.service.ITokenBlacklistService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
@@ -19,7 +19,7 @@ import java.time.Duration;
 public class TokenBlacklistServiceImpl implements ITokenBlacklistService {
     
     private final ReactiveRedisTemplate<String, String> reactiveRedisTemplate;
-    private final com.abdatytch.auth_service.metrics.AuthMetrics authMetrics;
+    private final com.restart.auth_service.metrics.AuthMetrics authMetrics;
     
     /** Portee de la revocation, pour la metrique. Valeurs BORNEES. */
     static final String PORTEE_JETON = "jeton";

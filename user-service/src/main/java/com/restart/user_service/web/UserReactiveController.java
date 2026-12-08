@@ -1,13 +1,13 @@
-package com.abdatytch.user_service.web;
+package com.restart.user_service.web;
 
-import com.abdatytch.user_service.constants.WebConstants;
-import com.abdatytch.user_service.dto.request.UserUpdateDTO;
-import com.abdatytch.user_service.dto.response.UserDetailDTO;
-import com.abdatytch.user_service.exception.FileStorageException;
-import com.abdatytch.user_service.metrics.UserMetrics;
-import com.abdatytch.user_service.service.FileStorageService;
-import com.abdatytch.user_service.service.UserProfileUpdateService;
-import com.abdatytch.user_service.service.UserService;
+import com.restart.user_service.constants.WebConstants;
+import com.restart.user_service.dto.request.UserUpdateDTO;
+import com.restart.user_service.dto.response.UserDetailDTO;
+import com.restart.user_service.exception.FileStorageException;
+import com.restart.user_service.metrics.UserMetrics;
+import com.restart.user_service.service.FileStorageService;
+import com.restart.user_service.service.UserProfileUpdateService;
+import com.restart.user_service.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

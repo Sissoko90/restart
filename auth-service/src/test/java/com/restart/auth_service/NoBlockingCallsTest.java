@@ -1,19 +1,19 @@
-package com.abdatytch.auth_service;
+package com.restart.auth_service;
 
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.AuthResponseMapper;
-import com.abdatytch.auth_service.mappers.VerificationResponseMapper;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.*;
-import com.abdatytch.auth_service.service.impl.AccountLockoutServiceImpl;
-import com.abdatytch.auth_service.service.impl.SecondFacteurServiceImpl;
-import com.abdatytch.auth_service.service.impl.AuthServiceImpl;
-import com.abdatytch.auth_service.client.GatewayGeoLocationClient;
-import com.abdatytch.auth_service.dto.request.LoginRequest;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.AuthResponseMapper;
+import com.restart.auth_service.mappers.VerificationResponseMapper;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.*;
+import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.SecondFacteurServiceImpl;
+import com.restart.auth_service.service.impl.AuthServiceImpl;
+import com.restart.auth_service.client.GatewayGeoLocationClient;
+import com.restart.auth_service.dto.request.LoginRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,9 +38,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
-import static com.abdatytch.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
-import static com.abdatytch.auth_service.testutil.ConfianceDEssai.aucunAppareilDeConfiance;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import static com.restart.auth_service.testutil.RevocationDEssai.revocationQuiNeFaitRien;
+import static com.restart.auth_service.testutil.ConfianceDEssai.aucunAppareilDeConfiance;
+import com.restart.commons.notification.IMessagerieSortante;
 
 /**
  * Vérifie qu'aucun appel bloquant ne s'exécute sur un thread non bloquant.
@@ -167,10 +167,10 @@ class NoBlockingCallsTest {
                 any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         when(jwtService.generateToken(any(User.class))).thenReturn(Mono.just("token"));
         when(refreshTokenService.createRefreshToken(any(), anyString(), anyString(), any()))
-                .thenReturn(Mono.just(new com.abdatytch.auth_service.entities.RefreshToken()));
+                .thenReturn(Mono.just(new com.restart.auth_service.entities.RefreshToken()));
         when(authResponseMapper.toAuthResponse(anyString(),
-                any(com.abdatytch.auth_service.entities.RefreshToken.class), any(Long.class), any(User.class)))
-                .thenReturn(new com.abdatytch.auth_service.dto.response.AuthResponse());
+                any(com.restart.auth_service.entities.RefreshToken.class), any(Long.class), any(User.class)))
+                .thenReturn(new com.restart.auth_service.dto.response.AuthResponse());
 
         AuthServiceImpl authService = new AuthServiceImpl(
                 userRepository, verificationCodeService, jwtService, refreshTokenService,
@@ -178,7 +178,7 @@ class NoBlockingCallsTest {
                 motDePasseReel(), eventPublisher, geoLocationClient, authMetrics,
                 serviceDeVerrouillage(), messagerieSimulee(), secondFacteurReel(),
                 aucunAppareilDeConfiance(),
-                com.abdatytch.auth_service.testutil.AlertesDEssai.aucuneAlerte());
+                com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte());
 
         LoginRequest request = new LoginRequest();
         request.setPhoneNumber(PHONE);
@@ -208,7 +208,7 @@ class NoBlockingCallsTest {
                 motDePasseReel(), eventPublisher, geoLocationClient, authMetrics,
                 serviceDeVerrouillage(), messagerieSimulee(), secondFacteurReel(),
                 aucunAppareilDeConfiance(),
-                com.abdatytch.auth_service.testutil.AlertesDEssai.aucuneAlerte());
+                com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte());
 
         LoginRequest request = new LoginRequest();
         request.setPhoneNumber(PHONE);
@@ -249,16 +249,16 @@ class NoBlockingCallsTest {
     private SecondFacteurServiceImpl secondFacteurReel() {
         return new SecondFacteurServiceImpl(
                 userRepository,
-                org.mockito.Mockito.mock(com.abdatytch.commons.totp.TotpService.class),
+                org.mockito.Mockito.mock(com.restart.commons.totp.TotpService.class),
                 serviceDeVerrouillage(),
-                com.abdatytch.auth_service.testutil.CodesDeSecoursDEssai
+                com.restart.auth_service.testutil.CodesDeSecoursDEssai
                         .aucunCodeDeSecours(),
-                metriques(), org.mockito.Mockito.mock(com.abdatytch.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
+                metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart Test");
     }
 
     private AccountLockoutServiceImpl serviceDeVerrouillage() {
         AccountLockoutServiceImpl verrouillage = new AccountLockoutServiceImpl(userRepository, metriques(), revocationQuiNeFaitRien(),
-                () -> Mono.just(new com.abdatytch.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
+                () -> Mono.just(new com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30)));
         return verrouillage;
     }
 
@@ -271,8 +271,8 @@ class NoBlockingCallsTest {
      * indistinguables. Avec {@code Mono<Boolean>}, un bouchon doit CHOISIR ce
      * qu'il simule, et celui-ci simule une remise reussie.
      */
-    private com.abdatytch.commons.notification.IMessagerieSortante messagerieSimulee() {
-        return new com.abdatytch.commons.notification.IMessagerieSortante() {
+    private com.restart.commons.notification.IMessagerieSortante messagerieSimulee() {
+        return new com.restart.commons.notification.IMessagerieSortante() {
             @Override
             public reactor.core.publisher.Mono<Boolean> envoyer(Demande demande) {
                 return reactor.core.publisher.Mono.just(true);
@@ -293,8 +293,8 @@ class NoBlockingCallsTest {
      * pour instrumentes des chemins qui ne le sont pas. Avec un registre reel,
      * un test peut en outre LIRE la valeur produite.
      */
-    private static com.abdatytch.auth_service.metrics.AuthMetrics metriques() {
-        return new com.abdatytch.auth_service.metrics.AuthMetrics(
+    private static com.restart.auth_service.metrics.AuthMetrics metriques() {
+        return new com.restart.auth_service.metrics.AuthMetrics(
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
@@ -308,7 +308,7 @@ class NoBlockingCallsTest {
      * Un bouchon rendrait le resultat sur le thread appelant et masquerait
      * tout defaut de changement de contexte.
      */
-    private com.abdatytch.auth_service.service.IMotDePasseService motDePasseReel() {
-        return new com.abdatytch.auth_service.service.impl.MotDePasseServiceImpl(passwordEncoder);
+    private com.restart.auth_service.service.IMotDePasseService motDePasseReel() {
+        return new com.restart.auth_service.service.impl.MotDePasseServiceImpl(passwordEncoder);
     }
 }

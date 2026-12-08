@@ -1,6 +1,6 @@
-package com.abdatytch.notification_service.health;
+package com.restart.notification_service.health;
 
-import com.abdatytch.notification_service.service.impl.MoteurDeModeles;
+import com.restart.notification_service.service.impl.MoteurDeModeles;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.ReactiveHealthIndicator;

@@ -1,8 +1,8 @@
-package com.abdatytch.market_service.security;
+package com.restart.market_service.security;
 
-import com.abdatytch.market_service.entities.Produit;
-import com.abdatytch.market_service.enums.StatutModeration;
-import com.abdatytch.market_service.enums.Visibilite;
+import com.restart.market_service.entities.Produit;
+import com.restart.market_service.enums.StatutModeration;
+import com.restart.market_service.enums.Visibilite;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

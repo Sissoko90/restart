@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.filter;
+package com.restart.user_service.filter;
 
-import com.abdatytch.user_service.constants.RateLimitConstants;
+import com.restart.user_service.constants.RateLimitConstants;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import lombok.RequiredArgsConstructor;

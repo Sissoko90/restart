@@ -1,4 +1,4 @@
-package com.abdatytch.notification_service.dto.response;
+package com.restart.notification_service.dto.response;
 
 /**
  * Un modele tel qu'il s'applique REELLEMENT, et d'ou il vient.

@@ -1,13 +1,13 @@
-package com.abdatytch.media_service.service.impl;
+package com.restart.media_service.service.impl;
 
-import com.abdatytch.media_service.dto.request.DocumentUploadRequest;
-import com.abdatytch.media_service.entity.DocumentRoleRequirement;
-import com.abdatytch.media_service.entity.DocumentTypeConfig;
-import com.abdatytch.media_service.enums.UserRole;
-import com.abdatytch.media_service.repository.DocumentRoleRequirementRepository;
-import com.abdatytch.media_service.repository.DocumentTypeConfigRepository;
-import com.abdatytch.media_service.service.DocumentTypeValidationService;
-import com.abdatytch.media_service.service.TypeDeDocumentResolu;
+import com.restart.media_service.dto.request.DocumentUploadRequest;
+import com.restart.media_service.entity.DocumentRoleRequirement;
+import com.restart.media_service.entity.DocumentTypeConfig;
+import com.restart.media_service.enums.UserRole;
+import com.restart.media_service.repository.DocumentRoleRequirementRepository;
+import com.restart.media_service.repository.DocumentTypeConfigRepository;
+import com.restart.media_service.service.DocumentTypeValidationService;
+import com.restart.media_service.service.TypeDeDocumentResolu;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

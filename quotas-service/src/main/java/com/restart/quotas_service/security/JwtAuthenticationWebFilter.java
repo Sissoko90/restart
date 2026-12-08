@@ -1,6 +1,6 @@
-package com.abdatytch.quotas_service.security;
+package com.restart.quotas_service.security;
 
-import com.abdatytch.commons.security.JwksKeyProvider;
+import com.restart.commons.security.JwksKeyProvider;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import lombok.RequiredArgsConstructor;

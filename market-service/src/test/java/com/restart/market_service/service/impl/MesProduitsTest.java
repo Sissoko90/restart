@@ -1,4 +1,4 @@
-package com.abdatytch.market_service.service.impl;
+package com.restart.market_service.service.impl;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MesProduitsTest {
 
     private static final Path SOURCE = Path.of(
-            "src/main/java/com/abdatytch/market_service/service/impl/ProduitServiceImpl.java");
+            "src/main/java/com/restart/market_service/service/impl/ProduitServiceImpl.java");
 
     /** Le corps de {@code mesProduits}, commentaires retires. */
     private static String corpsDeMesProduits() throws IOException {

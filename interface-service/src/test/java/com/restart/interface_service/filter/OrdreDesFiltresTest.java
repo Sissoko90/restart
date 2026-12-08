@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,12 +71,12 @@ class OrdreDesFiltresTest {
         Path courant = Path.of("").toAbsolutePath();
         for (int i = 0; i < 5 && courant != null; i++) {
             Path candidat = courant.resolve(
-                    "interface-service/src/main/java/com/abdatytch/interface_service/filter");
+                    "interface-service/src/main/java/com/restart/interface_service/filter");
             if (Files.isDirectory(candidat)) {
                 return candidat;
             }
             candidat = courant.resolve(
-                    "src/main/java/com/abdatytch/interface_service/filter");
+                    "src/main/java/com/restart/interface_service/filter");
             if (Files.isDirectory(candidat)) {
                 return candidat;
             }
@@ -101,7 +101,7 @@ class OrdreDesFiltresTest {
                 Class<?> classe;
                 try {
                     classe = Class.forName(
-                            "com.abdatytch.interface_service.filter." + nom);
+                            "com.restart.interface_service.filter." + nom);
                 } catch (ClassNotFoundException e) {
                     throw new AssertionError("Classe non compilée : " + nom, e);
                 }
@@ -230,7 +230,7 @@ class OrdreDesFiltresTest {
         // @Component + addFilterAt faisait s'executer les filtres deux fois.
         for (Filtre f : filtresDeclares()) {
             Class<?> classe = Class.forName(
-                    "com.abdatytch.interface_service.filter." + f.nom());
+                    "com.restart.interface_service.filter." + f.nom());
             assertThat(AnnotationUtils.findAnnotation(classe, Component.class))
                     .withFailMessage("%s n'est pas un bean : il ne s'exécutera "
                             + "jamais", f.nom())

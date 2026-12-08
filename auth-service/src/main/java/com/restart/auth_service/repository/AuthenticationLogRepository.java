@@ -1,8 +1,8 @@
-package com.abdatytch.auth_service.repository;
+package com.restart.auth_service.repository;
 
-import com.abdatytch.auth_service.entities.AuthenticationLog;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
+import com.restart.auth_service.entities.AuthenticationLog;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;

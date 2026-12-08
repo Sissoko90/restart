@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.config;
+package com.restart.gateway_service.config;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;

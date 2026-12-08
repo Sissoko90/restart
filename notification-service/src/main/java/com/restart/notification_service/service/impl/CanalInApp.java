@@ -1,7 +1,7 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CanalDeNotification;
-import com.abdatytch.notification_service.service.CanalDeRemise;
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.notification_service.service.CanalDeRemise;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 

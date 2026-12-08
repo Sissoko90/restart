@@ -1,28 +1,28 @@
-package com.abdatytch.auth_service.service.impl;
+package com.restart.auth_service.service.impl;
 
-import com.abdatytch.auth_service.util.IdentifiantDeCompte;
-import com.abdatytch.auth_service.util.PhoneNumbers;
-import com.abdatytch.auth_service.client.GatewayGeoLocationClient;
-import com.abdatytch.commons.security.SecretMasking;
-import com.abdatytch.auth_service.constants.AppConstants;
-import com.abdatytch.auth_service.constants.ErrorCode;
-import com.abdatytch.auth_service.constants.ServiceConstants;
-import com.abdatytch.auth_service.dto.request.*;
-import com.abdatytch.auth_service.dto.response.AuthResponse;
-import com.abdatytch.auth_service.dto.response.VerificationResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.enums.EventType;
-import com.abdatytch.auth_service.enums.Status;
-import com.abdatytch.auth_service.enums.UserRole;
-import com.abdatytch.auth_service.enums.VerificationCodeType;
-import com.abdatytch.auth_service.event.UserCreatedEvent;
-import com.abdatytch.auth_service.event.UserLoggedInEvent;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.mappers.AuthResponseMapper;
-import com.abdatytch.auth_service.mappers.VerificationResponseMapper;
-import com.abdatytch.auth_service.metrics.AuthMetrics;
-import com.abdatytch.auth_service.repository.UserRepository;
-import com.abdatytch.auth_service.service.*;
+import com.restart.auth_service.util.IdentifiantDeCompte;
+import com.restart.auth_service.util.PhoneNumbers;
+import com.restart.auth_service.client.GatewayGeoLocationClient;
+import com.restart.commons.security.SecretMasking;
+import com.restart.auth_service.constants.AppConstants;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.constants.ServiceConstants;
+import com.restart.auth_service.dto.request.*;
+import com.restart.auth_service.dto.response.AuthResponse;
+import com.restart.auth_service.dto.response.VerificationResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.enums.EventType;
+import com.restart.auth_service.enums.Status;
+import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.enums.VerificationCodeType;
+import com.restart.auth_service.event.UserCreatedEvent;
+import com.restart.auth_service.event.UserLoggedInEvent;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.mappers.AuthResponseMapper;
+import com.restart.auth_service.mappers.VerificationResponseMapper;
+import com.restart.auth_service.metrics.AuthMetrics;
+import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.service.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,7 +32,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import com.abdatytch.commons.notification.IMessagerieSortante;
+import com.restart.commons.notification.IMessagerieSortante;
 
 /**
  * Authentification, en réactif de bout en bout.
@@ -209,7 +209,7 @@ public class AuthServiceImpl implements IAuthService {
                 .flatMap(saved -> journaliserEtRendreLaGeo(saved, EventType.LOGIN, ipAddress, userAgent)
                         .flatMap(geo -> publishLoginEvent(saved, ipAddress, userAgent)
                                 .then(alerterConnexion(saved,
-                                        com.abdatytch.auth_service.dto.ContexteDeSecurite.de(
+                                        com.restart.auth_service.dto.ContexteDeSecurite.de(
                                                 ipAddress, userAgent, geo.orElse(null))))
                                 .then(Mono.fromRunnable(
                                         () -> authMetrics.recordLoginSuccess("credentials")))
@@ -227,10 +227,10 @@ public class AuthServiceImpl implements IAuthService {
      * préférence du compte.
      */
     private Mono<Void> alerterConnexion(User user,
-            com.abdatytch.auth_service.dto.ContexteDeSecurite contexte) {
+            com.restart.auth_service.dto.ContexteDeSecurite contexte) {
         return Mono.deferContextual(vue -> {
             String deviceId = vue
-                    .getOrEmpty(com.abdatytch.auth_service.util.ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID)
+                    .getOrEmpty(com.restart.auth_service.util.ReactiveRequestUtil.CLE_CONTEXTE_DEVICE_ID)
                     .map(Object::toString)
                     .orElse(null);
             if (deviceId == null || deviceId.isBlank()) {
@@ -498,7 +498,7 @@ public class AuthServiceImpl implements IAuthService {
      * <p>Emet TOUJOURS, {@code Optional.empty()} quand la recherche a echoue :
      * un Mono vide ici ferait se terminer la connexion sans reponse.
      */
-    private Mono<java.util.Optional<com.abdatytch.auth_service.dto.request.GeoLocationData>>
+    private Mono<java.util.Optional<com.restart.auth_service.dto.request.GeoLocationData>>
             journaliserEtRendreLaGeo(User user, EventType eventType,
                                      String ipAddress, String userAgent) {
         return geoLocationClient.getGeoLocation(ipAddress)
@@ -582,14 +582,14 @@ public class AuthServiceImpl implements IAuthService {
 
     @Override
     public Mono<VerificationResponse> renvoyerLeCode(
-            com.abdatytch.auth_service.dto.request.ResendCodeRequest request) {
+            com.restart.auth_service.dto.request.ResendCodeRequest request) {
         boolean parAdresse = request.getEmail() != null && !request.getEmail().isBlank();
 
         // Un canal, et un seul : le DTO le garantit par @AssertTrue. Le test
         // porte donc sur « lequel » et non sur « combien ».
         if (parAdresse) {
             return initiateEmailRegister(
-                    com.abdatytch.auth_service.dto.request.EmailOtpRequest.builder()
+                    com.restart.auth_service.dto.request.EmailOtpRequest.builder()
                             .email(request.getEmail())
                             .build());
         }
@@ -602,9 +602,9 @@ public class AuthServiceImpl implements IAuthService {
     @Override
     @Transactional
     public Mono<Void> changerMotDePasse(String userId,
-                                        com.abdatytch.auth_service.dto.request
+                                        com.restart.auth_service.dto.request
                                                 .ChangePasswordRequest request,
-                                        com.abdatytch.auth_service.dto
+                                        com.restart.auth_service.dto
                                                 .ContexteDeSecurite contexte) {
         // L'identifiant vient du jeton, jamais du corps : voir la javadoc du DTO.
         log.info("Changement de mot de passe demande par {}", userId);
@@ -654,7 +654,7 @@ public class AuthServiceImpl implements IAuthService {
 
     @Override
     public Mono<Void> resetPassword(ResetPasswordRequest request,
-                                    com.abdatytch.auth_service.dto
+                                    com.restart.auth_service.dto
                                             .ContexteDeSecurite contexte) {
         // UN canal, garanti par le @AssertTrue du DTO.
         boolean parAdresse = request.getEmail() != null && !request.getEmail().isBlank();
@@ -781,7 +781,7 @@ public class AuthServiceImpl implements IAuthService {
     @Override
     @Transactional
     public Mono<User> updateProfile(String userId, UpdateProfileRequest request,
-                                    com.abdatytch.auth_service.dto
+                                    com.restart.auth_service.dto
                                             .ContexteDeSecurite contexte) {
         log.info(ServiceConstants.LOG_INFO_UPDATE_PROFILE, userId);
 

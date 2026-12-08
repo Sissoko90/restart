@@ -1,4 +1,4 @@
-package com.abdatytch.commons.security;
+package com.restart.commons.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;

@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.service.impl;
+package com.restart.user_service.service.impl;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

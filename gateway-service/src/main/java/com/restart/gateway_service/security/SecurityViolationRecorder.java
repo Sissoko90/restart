@@ -1,4 +1,4 @@
-package com.abdatytch.gateway_service.security;
+package com.restart.gateway_service.security;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;

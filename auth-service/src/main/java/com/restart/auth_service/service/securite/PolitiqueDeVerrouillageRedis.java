@@ -1,6 +1,6 @@
-package com.abdatytch.auth_service.service.securite;
+package com.restart.auth_service.service.securite;
 
-import com.abdatytch.commons.security.ClesRedisSecurite;
+import com.restart.commons.security.ClesRedisSecurite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -24,7 +24,7 @@ import java.util.List;
  * <p>La lecture passe par {@code securityPublishedRedisTemplate}, epingle sur
  * DB0 ou security ECRIT — et non par le template par defaut d'auth-service,
  * pour ne pas rendre ce controle dependant de la base propre d'auth
- * (voir {@link com.abdatytch.auth_service.config.PolitiquePublieeRedisConfig}).
+ * (voir {@link com.restart.auth_service.config.PolitiquePublieeRedisConfig}).
  */
 @Component
 public class PolitiqueDeVerrouillageRedis implements PolitiqueDeVerrouillage {

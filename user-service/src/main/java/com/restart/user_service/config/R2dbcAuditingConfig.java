@@ -1,6 +1,6 @@
-package com.abdatytch.user_service.config;
+package com.restart.user_service.config;
 
-import com.abdatytch.user_service.entities.BaseEntity;
+import com.restart.user_service.entities.BaseEntity;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.r2dbc.mapping.event.BeforeConvertCallback;

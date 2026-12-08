@@ -1,6 +1,6 @@
-package com.abdatytch.interface_service.filter;
+package com.restart.interface_service.filter;
 
-import com.abdatytch.interface_service.service.IDevJwtService;
+import com.restart.interface_service.service.IDevJwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

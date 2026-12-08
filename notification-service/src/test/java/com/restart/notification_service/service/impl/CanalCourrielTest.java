@@ -1,8 +1,8 @@
-package com.abdatytch.notification_service.service.impl;
+package com.restart.notification_service.service.impl;
 
-import com.abdatytch.commons.notification.CompteRenduDeRemise;
-import com.abdatytch.commons.notification.DemandeDeNotification;
-import com.abdatytch.notification_service.service.CanalDeRemise;
+import com.restart.commons.notification.CompteRenduDeRemise;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.service.CanalDeRemise;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import com.abdatytch.notification_service.metrics.NotificationMetrics;
+import com.restart.notification_service.metrics.NotificationMetrics;
 
 @DisplayName("Remise par courriel")
 class CanalCourrielTest {
@@ -254,8 +254,8 @@ class CanalCourrielTest {
      * canal, pas sur le disjoncteur. Il ne s'ouvre donc jamais ici et ne masque
      * aucune assertion.
      */
-    private static com.abdatytch.commons.resilience.IDisjoncteurSortant disjoncteurReel() {
-        return com.abdatytch.notification_service.config.DisjoncteurSortantConfig.pour(
+    private static com.restart.commons.resilience.IDisjoncteurSortant disjoncteurReel() {
+        return com.restart.notification_service.config.DisjoncteurSortantConfig.pour(
                 io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry.ofDefaults(),
                 50f, 100, 100, 30L);
     }

@@ -1,7 +1,7 @@
-package com.abdatytch.quotas_service.erasure;
+package com.restart.quotas_service.erasure;
 
-import com.abdatytch.quotas_service.repositories.UserConsumptionRepository;
-import com.abdatytch.quotas_service.repositories.UserQuotaRepository;
+import com.restart.quotas_service.repositories.UserConsumptionRepository;
+import com.restart.quotas_service.repositories.UserQuotaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.dto.request;
+package com.restart.security_service.dto.request;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
+import com.restart.security_service.constant.SecurityConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -162,7 +162,7 @@ public class OuvertureDeMaintenanceRequest {
     public boolean isCheminSurServiceConcret() {
         boolean aChemin = chemin != null && !chemin.isBlank();
         boolean surPlateforme = service != null
-                && com.abdatytch.commons.security.ClesRedisSecurite
+                && com.restart.commons.security.ClesRedisSecurite
                         .MAINTENANCE_TOUTE_PLATEFORME.equals(service.trim());
         return !(aChemin && surPlateforme);
     }

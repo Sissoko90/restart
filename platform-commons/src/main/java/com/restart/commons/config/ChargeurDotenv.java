@@ -1,4 +1,4 @@
-package com.abdatytch.commons.config;
+package com.restart.commons.config;
 
 import io.github.cdimascio.dotenv.Dotenv;
 import org.apache.commons.logging.Log;

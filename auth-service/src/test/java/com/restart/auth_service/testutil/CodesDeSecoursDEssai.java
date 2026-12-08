@@ -1,9 +1,9 @@
-package com.abdatytch.auth_service.testutil;
+package com.restart.auth_service.testutil;
 
-import com.abdatytch.auth_service.dto.response.EtatDesCodesResponse;
-import com.abdatytch.auth_service.dto.response.LotDeCodesResponse;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.service.ICodeDeSecoursService;
+import com.restart.auth_service.dto.response.EtatDesCodesResponse;
+import com.restart.auth_service.dto.response.LotDeCodesResponse;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.service.ICodeDeSecoursService;
 import reactor.core.publisher.Mono;
 
 import java.util.List;

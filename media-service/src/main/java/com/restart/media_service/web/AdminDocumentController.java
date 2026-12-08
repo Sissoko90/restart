@@ -1,8 +1,8 @@
-package com.abdatytch.media_service.web;
+package com.restart.media_service.web;
 
-import com.abdatytch.media_service.dto.response.DocumentDetailResponse;
-import com.abdatytch.media_service.dto.response.DocumentListResponse;
-import com.abdatytch.media_service.service.DocumentService;
+import com.restart.media_service.dto.response.DocumentDetailResponse;
+import com.restart.media_service.dto.response.DocumentListResponse;
+import com.restart.media_service.service.DocumentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;

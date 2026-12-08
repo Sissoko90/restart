@@ -1,7 +1,7 @@
-package com.abdatytch.auth_service.erasure;
+package com.restart.auth_service.erasure;
 
-import com.abdatytch.commons.erasure.ErasureTopics;
-import com.abdatytch.commons.erasure.UserErasureRequestedEvent;
+import com.restart.commons.erasure.ErasureTopics;
+import com.restart.commons.erasure.UserErasureRequestedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;

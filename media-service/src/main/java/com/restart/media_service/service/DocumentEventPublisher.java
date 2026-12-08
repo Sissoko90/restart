@@ -1,7 +1,7 @@
-package com.abdatytch.media_service.service;
+package com.restart.media_service.service;
 
-import com.abdatytch.media_service.entity.MediaFile;
-import com.abdatytch.media_service.event.DocumentEvent;
+import com.restart.media_service.entity.MediaFile;
+import com.restart.media_service.event.DocumentEvent;
 import reactor.core.publisher.Mono;
 
 /**

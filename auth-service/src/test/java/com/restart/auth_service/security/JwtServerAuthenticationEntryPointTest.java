@@ -1,4 +1,4 @@
-package com.abdatytch.auth_service.security;
+package com.restart.auth_service.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;

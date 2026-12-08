@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.dto.response;
+package com.restart.interface_service.dto.response;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

@@ -1,6 +1,6 @@
-package com.abdatytch.media_service.constants;
+package com.restart.media_service.constants;
 
-import com.abdatytch.commons.security.CheminsPublics;
+import com.restart.commons.security.CheminsPublics;
 
 /**
  * Constantes de sécurité

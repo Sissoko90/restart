@@ -1,4 +1,4 @@
-package com.abdatytch.interface_service.entity;
+package com.restart.interface_service.entity;
 
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;

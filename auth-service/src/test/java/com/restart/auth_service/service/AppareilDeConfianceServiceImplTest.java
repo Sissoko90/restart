@@ -1,11 +1,11 @@
-package com.abdatytch.auth_service.service;
+package com.restart.auth_service.service;
 
-import com.abdatytch.auth_service.dto.response.DeviceInfo;
-import com.abdatytch.auth_service.entities.AppareilDeConfiance;
-import com.abdatytch.auth_service.entities.User;
-import com.abdatytch.auth_service.exception.AuthException;
-import com.abdatytch.auth_service.repository.AppareilDeConfianceRepository;
-import com.abdatytch.auth_service.service.impl.AppareilDeConfianceServiceImpl;
+import com.restart.auth_service.dto.response.DeviceInfo;
+import com.restart.auth_service.entities.AppareilDeConfiance;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
+import com.restart.auth_service.repository.AppareilDeConfianceRepository;
+import com.restart.auth_service.service.impl.AppareilDeConfianceServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -92,7 +92,7 @@ class AppareilDeConfianceServiceImplTest {
         // service dans le journal d'authentification, et c'est lui qui remplit
         // le nom par defaut. Un bouchon masquerait un nom vide.
         IDeviceInfoService analyseur =
-                new com.abdatytch.auth_service.service.impl.DeviceInfoServiceImpl();
+                new com.restart.auth_service.service.impl.DeviceInfoServiceImpl();
 
         service = new AppareilDeConfianceServiceImpl(depot, analyseur, VALIDITE_JOURS);
     }
@@ -313,7 +313,7 @@ class AppareilDeConfianceServiceImplTest {
                     .thenReturn(Mono.error(new IllegalStateException("base injoignable")));
 
             var fragile = new AppareilDeConfianceServiceImpl(casse,
-                    new com.abdatytch.auth_service.service.impl.DeviceInfoServiceImpl(),
+                    new com.restart.auth_service.service.impl.DeviceInfoServiceImpl(),
                     VALIDITE_JOURS);
 
             StepVerifier.create(fragile.estDeConfiance(UTILISATEUR, "un-jeton"))

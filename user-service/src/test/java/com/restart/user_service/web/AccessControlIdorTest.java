@@ -1,4 +1,4 @@
-package com.abdatytch.user_service.web;
+package com.restart.user_service.web;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -1,6 +1,6 @@
-package com.abdatytch.security_service.dto.request;
+package com.restart.security_service.dto.request;
 
-import com.abdatytch.security_service.constant.SecurityConstants;
+import com.restart.security_service.constant.SecurityConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
