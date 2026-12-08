@@ -84,6 +84,14 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
      */
     private final IEventPublisher eventPublisher;
 
+    /**
+     * Révocation des sessions ouvertes quand un administrateur réinitialise un
+     * mot de passe : poser {@code must_change_password} bloque les connexions et
+     * les renouvellements FUTURS, mais un jeton d'accès déjà émis vivrait encore
+     * jusqu'à son échéance. On ferme donc les sessions au moment du reset.
+     */
+    private final com.restart.auth_service.service.IRefreshTokenService refreshTokenService;
+
     /** Longueur, en octets, du mot de passe aleatoire INUTILISABLE du mode invitation. */
     private static final int OCTETS_MOT_DE_PASSE_ALEATOIRE = 32;
     private static final SecureRandom ALEA = new SecureRandom();
@@ -493,7 +501,12 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
             user.setFailedLoginAttempts(0);
             user.setIsLocked(false);
             user.setLockedUntil(null);
-            return userRepository.save(user);
+            // Sessions fermées : un jeton d'accès déjà émis ne doit pas survivre
+            // à une réinitialisation administrative (compte potentiellement
+            // compromis). must_change bloque le FUTUR ; ceci coupe le PRÉSENT.
+            return userRepository.save(user)
+                    .flatMap(enregistre -> refreshTokenService.revokeAllUserTokens(enregistre)
+                            .thenReturn(enregistre));
         }).then();
     }
 

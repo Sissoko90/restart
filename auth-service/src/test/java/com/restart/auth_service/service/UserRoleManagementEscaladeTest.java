@@ -67,7 +67,7 @@ class UserRoleManagementEscaladeTest {
         // deux modes) n'interviennent qu'APRES la creation, donc jamais sur un
         // chemin de refus d'escalade. Six parametres desormais.
         return new UserRoleManagementServiceImpl(
-                userRepository, roleAssignmentRepository, null, null, null, null, null);
+                userRepository, roleAssignmentRepository, null, null, null, null, null, null);
     }
 
     private CreateUserWithRolesRequest requete(UserRole... roles) {

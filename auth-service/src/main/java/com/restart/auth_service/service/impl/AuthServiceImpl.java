@@ -228,17 +228,10 @@ public class AuthServiceImpl implements IAuthService {
 
     /** Finalise une connexion réussie : remet le compteur, journalise, géo, alerte, jetons. */
     private Mono<AuthResponse> finaliserConnexion(User user, String ipAddress, String userAgent) {
-        // Changement de mot de passe obligatoire : point de convergence de TOUTES
-        // les fins de connexion (mot de passe, 2FA, vérification SMS/e-mail), donc
-        // le seul endroit où bloquer couvre tous les chemins. Le mot de passe reste
-        // valide, mais aucun jeton n'est émis tant que l'utilisateur n'a pas posé
-        // un nouveau mot de passe via « mot de passe oublié » (qui efface le
-        // drapeau). C'est la réponse à une fuite de base, et à la réinitialisation
-        // par un administrateur.
-        if (Boolean.TRUE.equals(user.getMustChangePassword())) {
-            authMetrics.recordTentativeBloquee("mot_de_passe_a_changer");
-            return Mono.error(new AuthException(ErrorCode.MOT_DE_PASSE_A_CHANGER));
-        }
+        // Le changement de mot de passe obligatoire est opposé dans
+        // generateAuthResponse (le point qui draine TOUS les chemins d'émission
+        // de jeton, refreshToken compris), pas ici : finaliserConnexion n'est
+        // qu'un de ces chemins.
         user.setFailedLoginAttempts(0);
         user.setLastLogin(LocalDateTime.now());
         return userRepository.save(user)
@@ -494,15 +487,21 @@ public class AuthServiceImpl implements IAuthService {
      * Émet l'access token et le refresh token de la session.
      */
     private Mono<AuthResponse> generateAuthResponse(User user, String ipAddress, String userAgent) {
-        // GARDE-FOU FINAL : aucun compte verrouillé n'obtient de jeton, quel que
-        // soit le chemin de connexion.
+        // GARDE-FOU FINAL : ce point est le SEUL qu'empruntent tous les chemins
+        // d'émission de jeton (login mot de passe, OTP téléphone/e-mail,
+        // inscription) avant de rendre un jeton. Deux refus y convergent, une
+        // fois pour toutes :
         //
-        // `login` (mot de passe) vérifie déjà le verrou en amont — mais les
-        // parcours OTP (téléphone/e-mail) ne le faisaient PAS : un compte
-        // verrouillé par « ce n'est pas moi » pouvait se reconnecter par OTP.
-        // Ce point est le SEUL qu'empruntent tous ces chemins (login, OTP,
-        // inscription) avant d'émettre le jeton ; le verrou s'y oppose une fois
-        // pour toutes. `ensureNotLocked` lève ACCOUNT_LOCKED si le verrou court.
+        //  1. CHANGEMENT DE MOT DE PASSE OBLIGATOIRE (fuite de base, compte
+        //     réinitialisé par un administrateur). Placé ICI et non dans
+        //     finaliserConnexion : finaliserConnexion ne couvre pas tous les
+        //     chemins (ex. refreshToken l'évite), alors que ce point les draine.
+        //  2. COMPTE VERROUILLÉ (« ce n'est pas moi ») : les parcours OTP ne le
+        //     vérifiaient pas en amont, seul ce point les couvre tous.
+        if (Boolean.TRUE.equals(user.getMustChangePassword())) {
+            authMetrics.recordTentativeBloquee("mot_de_passe_a_changer");
+            return Mono.error(new AuthException(ErrorCode.MOT_DE_PASSE_A_CHANGER));
+        }
         return ensureNotLocked(user)
                 .flatMap(compte -> jwtService.generateToken(compte)
                         .flatMap(accessToken -> refreshTokenService.createRefreshToken(compte, ipAddress, userAgent,
@@ -787,6 +786,15 @@ public class AuthServiceImpl implements IAuthService {
                         // La protection existait, elle n'était simplement pas atteinte
                         // sur ce chemin.
                         .flatMap(this::ensureNotLocked)
+                        // Changement de mot de passe obligatoire : ce chemin ne
+                        // passe pas par generateAuthResponse (il émet le jeton
+                        // directement), donc la garde doit être posée ICI aussi —
+                        // sinon un refresh token vivant renouvelle l'accès
+                        // indéfiniment et contourne le forçage (le trou exact que
+                        // le verrou avait déjà connu sur ce chemin).
+                        .flatMap(user -> Boolean.TRUE.equals(user.getMustChangePassword())
+                                ? Mono.<User>error(new AuthException(ErrorCode.MOT_DE_PASSE_A_CHANGER))
+                                : Mono.just(user))
                         .flatMap(user -> jwtService.generateToken(user)
                                 .flatMap(newAccessToken -> refreshTokenService
                                         // Nouveau jeton d'accès = nouveau jti : on le réécrit
