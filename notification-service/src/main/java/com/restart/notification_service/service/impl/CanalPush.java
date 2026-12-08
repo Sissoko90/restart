@@ -178,7 +178,7 @@ public class CanalPush implements CanalDeRemise {
     private Mono<Resultat> pousserPuisPurger(List<String> jetons,
                                              MessageARemettre message) {
         return disjoncteur.proteger(DISJONCTEUR,
-                        client.pousser(jetons, message.sujet(), message.corps()))
+                        client.pousser(jetons, message.sujet(), message.corps(), message.lien()))
                 .flatMap(resultat -> purger(resultat.jetonsInvalides())
                         .thenReturn(resultat))
                 .map(resultat -> resultat.aAbouti()

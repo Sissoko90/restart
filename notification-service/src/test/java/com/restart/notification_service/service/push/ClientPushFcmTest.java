@@ -223,7 +223,7 @@ class ClientPushFcmTest {
             var client = clientSansFirebase();
 
             assertThat(client.estConfigure()).isFalse();
-            StepVerifier.create(client.pousser(List.of(VIVANT), "s", "c"))
+            StepVerifier.create(client.pousser(List.of(VIVANT), "s", "c", null))
                     .expectNextMatches(r -> !r.aAbouti()
                             && r.motif().contains("non configure"))
                     .verifyComplete();
@@ -238,7 +238,7 @@ class ClientPushFcmTest {
         @Test
         @DisplayName("aucun jeton : refus sans appel réseau")
         void refuseSansJeton() {
-            StepVerifier.create(clientAvecFirebase().pousser(List.of(), "s", "c"))
+            StepVerifier.create(clientAvecFirebase().pousser(List.of(), "s", "c", null))
                     .expectNextMatches(r -> !r.aAbouti()
                             && r.motif().contains("aucun jeton"))
                     .verifyComplete();

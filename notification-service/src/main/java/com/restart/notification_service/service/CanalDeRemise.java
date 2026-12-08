@@ -81,21 +81,36 @@ public interface CanalDeRemise {
             String corps,
             String corpsHtml,
             DemandeDeNotification.Urgence urgence,
-            java.util.UUID notificationId
+            java.util.UUID notificationId,
+            String lien
     ) {
 
         /**
-         * Sans variante HTML.
+         * Sans lien de navigation.
          *
-         * <p>La forme de tous les canaux sauf le courriel : un SMS, une boite
-         * de reception et un flux WebSocket ne lisent que {@code corps}. Ce
-         * constructeur existe pour que l'ajout de {@code corpsHtml} n'oblige
-         * pas chaque appelant a passer un {@code null} qui n'apprend rien.
+         * <p>La forme des canaux qui ne transportent pas de destination
+         * cliquable (courriel, SMS, boite REST, WebSocket) : {@code lien} vaut
+         * {@code null}. Seul le canal PUSH le joint a son payload, pour que le
+         * clic sur la notification mene a la bonne page.
+         */
+        public MessageARemettre(String destinataireId, String coordonnee, String sujet,
+                                String corps, String corpsHtml,
+                                DemandeDeNotification.Urgence urgence,
+                                java.util.UUID notificationId) {
+            this(destinataireId, coordonnee, sujet, corps, corpsHtml, urgence, notificationId, null);
+        }
+
+        /**
+         * Sans variante HTML ni lien.
+         *
+         * <p>Un SMS, un flux WebSocket, une boite de reception ne lisent que
+         * {@code corps}. Ce constructeur evite de leur imposer deux {@code null}
+         * qui n'apprennent rien.
          */
         public MessageARemettre(String destinataireId, String coordonnee, String sujet,
                                 String corps, DemandeDeNotification.Urgence urgence,
                                 java.util.UUID notificationId) {
-            this(destinataireId, coordonnee, sujet, corps, null, urgence, notificationId);
+            this(destinataireId, coordonnee, sujet, corps, null, urgence, notificationId, null);
         }
     }
 

@@ -89,7 +89,7 @@ class CanalPushTest {
                     .verifyComplete();
 
             verify(appareils, never()).parDestinataire(anyString());
-            verify(client, never()).pousser(any(), any(), any());
+            verify(client, never()).pousser(any(), any(), any(), any());
         }
 
         @Test
@@ -123,7 +123,7 @@ class CanalPushTest {
                             && r.motif().contains("aucun appareil"))
                     .verifyComplete();
 
-            verify(client, never()).pousser(any(), any(), any());
+            verify(client, never()).pousser(any(), any(), any(), any());
         }
 
         /**
@@ -163,7 +163,7 @@ class CanalPushTest {
         @DisplayName("un seul appareil joint suffit à dire REMIS")
         void unSeulSuffit() {
             appareilsEnregistres("jeton-a", "jeton-b", "jeton-c");
-            when(client.pousser(any(), any(), any())).thenReturn(Mono.just(
+            when(client.pousser(any(), any(), any(), any())).thenReturn(Mono.just(
                     new IClientPush.Resultat(1, List.of("jeton-b"), null)));
 
             StepVerifier.create(canal(true).remettre(message()))
@@ -175,7 +175,7 @@ class CanalPushTest {
         @DisplayName("tous les jetons du porteur sont poussés en un seul appel")
         void tousLesJetonsEnUnAppel() {
             appareilsEnregistres("jeton-a", "jeton-b");
-            when(client.pousser(any(), any(), any())).thenReturn(Mono.just(
+            when(client.pousser(any(), any(), any(), any())).thenReturn(Mono.just(
                     new IClientPush.Resultat(2, List.of(), null)));
 
             canal(true).remettre(message()).block();
@@ -183,7 +183,7 @@ class CanalPushTest {
             // Un seul appel, avec les deux jetons : pousser appareil par
             // appareil multiplierait les allers-retours reseau pour un message
             // identique, et FCM offre precisement un envoi multiple.
-            verify(client).pousser(List.of("jeton-a", "jeton-b"), "Un sujet", "Un corps");
+            verify(client).pousser(List.of("jeton-a", "jeton-b"), "Un sujet", "Un corps", null);
         }
 
         /**
@@ -197,7 +197,7 @@ class CanalPushTest {
         @DisplayName("rien n'aboutit : ECHOUE, donc rejouable")
         void rienNAboutitDonneEchoue() {
             appareilsEnregistres("jeton-a");
-            when(client.pousser(any(), any(), any())).thenReturn(Mono.just(
+            when(client.pousser(any(), any(), any(), any())).thenReturn(Mono.just(
                     IClientPush.Resultat.refuse("FCM : UNAVAILABLE")));
 
             StepVerifier.create(canal(true).remettre(message()))
@@ -240,7 +240,7 @@ class CanalPushTest {
         @DisplayName("les jetons déclarés morts sont retirés")
         void jetonsMortsRetires() {
             appareilsEnregistres("vivant", "mort-1", "mort-2");
-            when(client.pousser(any(), any(), any())).thenReturn(Mono.just(
+            when(client.pousser(any(), any(), any(), any())).thenReturn(Mono.just(
                     new IClientPush.Resultat(1, List.of("mort-1", "mort-2"), null)));
 
             canal(true).remettre(message()).block();
@@ -262,7 +262,7 @@ class CanalPushTest {
         @DisplayName("aucun jeton mort : aucune suppression")
         void aucuneSuppressionSansJetonMort() {
             appareilsEnregistres("vivant");
-            when(client.pousser(any(), any(), any())).thenReturn(Mono.just(
+            when(client.pousser(any(), any(), any(), any())).thenReturn(Mono.just(
                     new IClientPush.Resultat(1, List.of(), null)));
 
             canal(true).remettre(message()).block();
@@ -281,7 +281,7 @@ class CanalPushTest {
         @DisplayName("une purge en échec ne casse pas une remise réussie")
         void purgeEnEchecNeCassePasLaRemise() {
             appareilsEnregistres("vivant", "mort");
-            when(client.pousser(any(), any(), any())).thenReturn(Mono.just(
+            when(client.pousser(any(), any(), any(), any())).thenReturn(Mono.just(
                     new IClientPush.Resultat(1, List.of("mort"), null)));
             when(appareils.retirerJetonInvalide("mort"))
                     .thenReturn(Mono.error(new IllegalStateException("base injoignable")));

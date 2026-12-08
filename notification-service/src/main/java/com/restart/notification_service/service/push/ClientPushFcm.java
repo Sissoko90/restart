@@ -88,7 +88,7 @@ public class ClientPushFcm implements IClientPush {
     }
 
     @Override
-    public Mono<Resultat> pousser(List<String> jetons, String titre, String corps) {
+    public Mono<Resultat> pousser(List<String> jetons, String titre, String corps, String lien) {
         FirebaseMessaging client = messagerie.getIfAvailable();
         if (client == null) {
             return Mono.just(Resultat.refuse("client FCM non configure"));
@@ -110,13 +110,19 @@ public class ClientPushFcm implements IClientPush {
 
         return Mono.fromCallable(() -> {
                     // TOUT est construit ici, dans le scope boundedElastic.
-                    MulticastMessage message = MulticastMessage.builder()
+                    MulticastMessage.Builder constructeur = MulticastMessage.builder()
                             .setNotification(Notification.builder()
                                     .setTitle(titre == null ? "" : titre)
                                     .setBody(corps)
                                     .build())
-                            .addAllTokens(envoyes)
-                            .build();
+                            .addAllTokens(envoyes);
+                    // Le lien voyage en DONNEE (et non dans la notification) : le
+                    // service worker le lit au clic pour naviguer vers la bonne
+                    // page. Absent, le worker retombe sur l'accueil.
+                    if (lien != null && !lien.isBlank()) {
+                        constructeur.putData("lien", lien);
+                    }
+                    MulticastMessage message = constructeur.build();
 
                     return depouiller(client.sendEachForMulticast(message), envoyes);
                 })

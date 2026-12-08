@@ -8,6 +8,7 @@ import com.restart.notification_service.entities.RemiseParCanal;
 import com.restart.notification_service.metrics.NotificationMetrics;
 import com.restart.notification_service.repositories.NotificationRepository;
 import com.restart.notification_service.repositories.RemiseParCanalRepository;
+import com.restart.notification_service.service.CalculateurDeLien;
 import com.restart.notification_service.service.CanalDeRemise;
 import com.restart.notification_service.service.IServiceDeNotification;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -363,7 +364,11 @@ public class ServiceDeNotificationImpl implements IServiceDeNotification {
                 // preferable a une forme de message par canal.
                 contenu.get().corpsHtml(),
                 demande.urgence(),
-                enregistree.getId());
+                enregistree.getId(),
+                // Où mène le clic sur cette notification (transporté au canal
+                // PUSH). Même règle que la boîte REST : calculé au serveur
+                // depuis le modèle, une seule source.
+                CalculateurDeLien.lienPour(demande.modele(), demande.variables()));
 
         return implementation.remettre(message)
                 // Un canal ne devrait jamais signaler d'erreur ; s'il le fait,

@@ -42,7 +42,7 @@ public interface IClientPush {
      *         doit pas interrompre la remise des AUTRES canaux de la meme
      *         notification
      */
-    Mono<Resultat> pousser(List<String> jetons, String titre, String corps);
+    Mono<Resultat> pousser(List<String> jetons, String titre, String corps, String lien);
 
     /**
      * Ce que l'envoi a produit.
