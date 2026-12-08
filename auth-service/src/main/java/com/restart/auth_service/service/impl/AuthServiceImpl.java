@@ -91,6 +91,12 @@ public class AuthServiceImpl implements IAuthService {
      */
     private final IAlerteDeSecuriteService alerteDeSecuriteService;
 
+    /**
+     * Politique de sécurité publiée (console d'administration). Décide ici si la
+     * vérification du contact est <b>obligatoire</b> avant connexion.
+     */
+    private final com.restart.auth_service.service.securite.CachePolitiqueAuth politiqueAuth;
+
     // ==========================================================
     // Connexion par mot de passe
     // ==========================================================
@@ -355,10 +361,18 @@ public class AuthServiceImpl implements IAuthService {
         // verifie. L'appareil de confiance n'y change rien : il ne dispense que
         // du second facteur, en aval.
         boolean parAdresse = identifiant != null && identifiant.contains("@");
+        // La politique de securite decide si la verification du canal est
+        // OBLIGATOIRE avant connexion (console d'administration). Quand elle ne
+        // l'exige pas, un compte peut se connecter par un canal non encore
+        // verifie. Repli SUR : si la politique est illisible, on exige la
+        // verification (comportement strict precedent), jamais l'inverse.
+        boolean obligatoire = parAdresse
+                ? politiqueAuth.emailConfirmeObligatoire()
+                : politiqueAuth.telephoneConfirmeObligatoire();
         boolean canalVerifie = parAdresse
                 ? Boolean.TRUE.equals(user.getIsEmailVerified())
                 : Boolean.TRUE.equals(user.getIsPhoneVerified());
-        if (!canalVerifie) {
+        if (obligatoire && !canalVerifie) {
             return Mono.error(new AuthException(
                     parAdresse ? ErrorCode.EMAIL_NOT_VERIFIED : ErrorCode.PHONE_NOT_VERIFIED));
         }
