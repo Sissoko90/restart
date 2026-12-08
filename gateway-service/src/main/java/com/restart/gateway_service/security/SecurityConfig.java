@@ -337,7 +337,8 @@ public class SecurityConfig {
                 // de violations ci-dessus ET que security-service, qui y publie
                 // les regles d'IP posees depuis la console. Lire DB3 ici rendait
                 // ces regles inertes (ecrites en DB0, jamais lues).
-                .addFilterAfter(new IpBlacklistWebFilter(securityPublishedRedis, clientIpResolver), SecurityWebFiltersOrder.FIRST)
+                .addFilterAfter(new IpBlacklistWebFilter(securityPublishedRedis, clientIpResolver)
+                        .avecCors(corsConfigurationSource()), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new GeoLocationWebFilter(geoLocationService, clientIpResolver), SecurityWebFiltersOrder.FIRST)
                 // Maintenance : APRES la liste noire et la geolocalisation,
                 // AVANT l'authentification.

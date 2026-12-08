@@ -3,8 +3,11 @@ package com.restart.gateway_service.security;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
@@ -57,10 +60,25 @@ public class IpBlacklistWebFilter implements WebFilter {
     private final ReactiveRedisTemplate<String, String> sharedSecurityRedis;
     private final ClientIpResolver clientIpResolver;
 
+    /**
+     * Source CORS, pour que le refus 403 porte les mêmes en-têtes que la chaîne
+     * CORS normale — ce filtre court-circuite AVANT elle. Posée par
+     * {@link #avecCors}. Sans elle, un bannissement d'IP se lit dans le
+     * navigateur comme une erreur CORS (403 sans {@code Access-Control-Allow-Origin}),
+     * ce qui masque la vraie cause.
+     */
+    private CorsConfigurationSource corsSource;
+
     public IpBlacklistWebFilter(ReactiveRedisTemplate<String, String> sharedSecurityRedis,
                                 ClientIpResolver clientIpResolver) {
         this.sharedSecurityRedis = sharedSecurityRedis;
         this.clientIpResolver = clientIpResolver;
+    }
+
+    /** Branche la source CORS, comme {@code MaintenanceWebFilter}. */
+    public IpBlacklistWebFilter avecCors(CorsConfigurationSource source) {
+        this.corsSource = source;
+        return this;
     }
 
     @Override
@@ -119,8 +137,43 @@ public class IpBlacklistWebFilter implements WebFilter {
     private Mono<Void> forbidden(ServerWebExchange exchange) {
         exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        // Ce filtre court-circuite AVANT la chaîne CORS : il doit poser lui-même
+        // les en-têtes CORS, sinon le navigateur bloque la réponse 403 et la
+        // signale comme une erreur CORS plutôt qu'un refus d'accès lisible.
+        appliquerCors(exchange);
         byte[] body = "{\"error\":\"Access denied\"}".getBytes(StandardCharsets.UTF_8);
         return exchange.getResponse()
                 .writeWith(Mono.just(exchange.getResponse().bufferFactory().wrap(body)));
+    }
+
+    /**
+     * Pose les en-têtes CORS sur le refus, depuis la MÊME source que la chaîne
+     * CORS normale (pas de seconde liste d'origines). Repris à l'identique de
+     * {@code MaintenanceWebFilter} / {@code RedisRateLimitWebFilter}.
+     */
+    private void appliquerCors(ServerWebExchange exchange) {
+        String origine = exchange.getRequest().getHeaders().getOrigin();
+        if (origine == null || corsSource == null) {
+            // Pas d'origine : appel serveur à serveur. Rien à autoriser.
+            return;
+        }
+        CorsConfiguration configuration = corsSource.getCorsConfiguration(exchange);
+        if (configuration == null) {
+            return;
+        }
+        String autorisee = configuration.checkOrigin(origine);
+        if (autorisee == null) {
+            return;
+        }
+        HttpHeaders entetes = exchange.getResponse().getHeaders();
+        entetes.setAccessControlAllowOrigin(autorisee);
+        if (Boolean.TRUE.equals(configuration.getAllowCredentials())) {
+            entetes.setAccessControlAllowCredentials(true);
+        }
+        if (configuration.getExposedHeaders() != null
+                && !configuration.getExposedHeaders().isEmpty()) {
+            entetes.setAccessControlExposeHeaders(configuration.getExposedHeaders());
+        }
+        entetes.add(HttpHeaders.VARY, HttpHeaders.ORIGIN);
     }
 }
