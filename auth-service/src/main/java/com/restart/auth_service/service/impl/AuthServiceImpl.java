@@ -178,10 +178,20 @@ public class AuthServiceImpl implements IAuthService {
             // change pas soi-même (SUPER_ADMIN vient du seeder, ADMIN d'une
             // attribution), donc le contournement par changement de rôle ne tient
             // pas pour la part admin.
+            boolean estSuperAdmin = UserRole.SUPER_ADMIN.equals(user.getRole());
             boolean estAdmin = user.getRole() != null && user.getRole().estRoleDAdministration();
-            boolean obligatoire = estAdmin
-                    ? politiqueAuth.deuxiemeFacteurObligatoireAdmin()
-                    : politiqueAuth.deuxiemeFacteurObligatoireUtilisateur();
+            // PLANCHER NON NÉGOCIABLE : le SUPER_ADMIN exige TOUJOURS un second
+            // facteur, quelle que soit la politique publiée. C'est l'autorité de
+            // secours (elle seule débloque les autres administrateurs) ; laisser
+            // une valeur de politique la faire tomber sous le 2FA rendrait le
+            // mot de passe seul suffisant sur le compte le plus sensible —
+            // précisément la régression que ce plancher interdit. La politique ne
+            // pilote donc que l'ADMIN ordinaire (repli true) et le CLIENT (repli
+            // false).
+            boolean obligatoire = estSuperAdmin
+                    || (estAdmin
+                        ? politiqueAuth.deuxiemeFacteurObligatoireAdmin()
+                        : politiqueAuth.deuxiemeFacteurObligatoireUtilisateur());
             if (obligatoire) {
                 return Mono.error(new AuthException(estAdmin
                         ? ErrorCode.ADMIN_2FA_REQUIS
