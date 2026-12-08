@@ -70,7 +70,6 @@ public class SecurityConfig {
             ClientIpResolver clientIpResolver,
             GeoLocationService geoLocationService,
             @Qualifier("reactiveRedisTemplate") ReactiveRedisTemplate<String, String> gatewayRedis,
-            @Qualifier("sharedSecurityRedisTemplate") ReactiveRedisTemplate<String, String> sharedSecurityRedis,
             @Qualifier("securityPublishedRedisTemplate") ReactiveRedisTemplate<String, String> securityPublishedRedis,
             @Value("${jwt.issuer:interface-service}") String jwtIssuer,
             @Value("${jwt.audience:}") String jwtAudience,
@@ -85,8 +84,16 @@ public class SecurityConfig {
         // Compter les violations separement par filtre les rendrait invisibles
         // les unes aux autres : dix traversees et dix tentatives XSS depuis la
         // meme adresse doivent s'additionner.
+        //
+        // DB0 (securityPublishedRedis), PAS DB3 (sharedSecurity). La liste noire
+        // d'IP a DEUX ecrivains : cet enregistreur (abus detecte par la
+        // passerelle) ET security-service (regles posees depuis la console, qui
+        // publie en DB0 comme la geo et la maintenance). Les faire ecrire dans
+        // des bases differentes laissait IpBlacklistWebFilter ne lire qu'une
+        // source : un blocage d'IP depuis la console, ecrit en DB0, n'etait
+        // jamais lu (le filtre lisait DB3). On unifie les deux sources en DB0.
         SecurityViolationRecorder violationRecorder =
-                new SecurityViolationRecorder(sharedSecurityRedis, meterRegistry, cachePolitiqueGateway);
+                new SecurityViolationRecorder(securityPublishedRedis, meterRegistry, cachePolitiqueGateway);
 
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)  // API sans cookie de session : le jeton porte l'authentification
@@ -326,7 +333,11 @@ public class SecurityConfig {
                 // requete prise isolement.
                 .addFilterBefore(new PathTraversalWebFilter(clientIpResolver)
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
-                .addFilterAfter(new IpBlacklistWebFilter(sharedSecurityRedis, clientIpResolver), SecurityWebFiltersOrder.FIRST)
+                // DB0 (securityPublishedRedis) : la meme base que l'enregistreur
+                // de violations ci-dessus ET que security-service, qui y publie
+                // les regles d'IP posees depuis la console. Lire DB3 ici rendait
+                // ces regles inertes (ecrites en DB0, jamais lues).
+                .addFilterAfter(new IpBlacklistWebFilter(securityPublishedRedis, clientIpResolver), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new GeoLocationWebFilter(geoLocationService, clientIpResolver), SecurityWebFiltersOrder.FIRST)
                 // Maintenance : APRES la liste noire et la geolocalisation,
                 // AVANT l'authentification.
