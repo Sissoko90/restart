@@ -74,6 +74,7 @@ public class MarketErasureService {
     private void effacerContact(Boutique boutique) {
         boutique.setAdresse(null);
         boutique.setTelephone(null);
+        boutique.setEmail(null);
         boutique.setRccm(null);
         boutique.setNif(null);
         // Une boutique sans propriétaire ne doit plus être visible ni vendre.

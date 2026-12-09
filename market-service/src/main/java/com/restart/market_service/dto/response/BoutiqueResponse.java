@@ -29,6 +29,7 @@ public record BoutiqueResponse(
         String ville,
         String adresse,
         String telephone,
+        String email,
         String logoDocumentId,
         String couvertureDocumentId,
         StatutBoutique statut,
@@ -39,7 +40,7 @@ public record BoutiqueResponse(
     public static BoutiqueResponse publique(BoutiqueResponse complete) {
         return new BoutiqueResponse(complete.id(), complete.nom(), complete.description(),
                 null, null, complete.pays(), complete.ville(), complete.adresse(),
-                complete.telephone(), complete.logoDocumentId(),
+                complete.telephone(), complete.email(), complete.logoDocumentId(),
                 complete.couvertureDocumentId(), complete.statut(), null,
                 complete.createdAt());
     }

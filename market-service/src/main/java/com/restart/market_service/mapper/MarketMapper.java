@@ -37,7 +37,7 @@ public final class MarketMapper {
                 boutique.getId(), boutique.getNom(), boutique.getDescription(),
                 boutique.getRccm(), boutique.getNif(), boutique.getPays(),
                 boutique.getVille(), boutique.getAdresse(), boutique.getTelephone(),
-                boutique.getLogoDocumentId(), boutique.getCouvertureDocumentId(),
+                boutique.getEmail(), boutique.getLogoDocumentId(), boutique.getCouvertureDocumentId(),
                 boutique.getStatut(), boutique.getMotifDecision(), boutique.getCreatedAt());
     }
 

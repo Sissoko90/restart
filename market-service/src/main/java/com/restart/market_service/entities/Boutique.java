@@ -51,6 +51,9 @@ public class Boutique extends BaseEntity {
     @Column("telephone")
     private String telephone;
 
+    @Column("email")
+    private String email;
+
     @Column("logo_document_id")
     private String logoDocumentId;
 
@@ -100,6 +103,9 @@ public class Boutique extends BaseEntity {
 
     public String getTelephone() { return telephone; }
     public void setTelephone(String telephone) { this.telephone = telephone; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 
     public String getLogoDocumentId() { return logoDocumentId; }
     public void setLogoDocumentId(String logoDocumentId) { this.logoDocumentId = logoDocumentId; }

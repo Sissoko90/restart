@@ -1,5 +1,6 @@
 package com.restart.market_service.dto.request;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -35,5 +36,9 @@ public record CreationBoutiqueRequest(
 
         @Size(max = 120) String ville,
         @Size(max = 500) String adresse,
-        @Size(max = 32) String telephone) {
+        @Size(max = 32) String telephone,
+
+        @Email(message = "L'adresse e-mail n'est pas valide")
+        @Size(max = 160, message = "L'e-mail ne peut depasser 160 caracteres")
+        String email) {
 }

@@ -262,5 +262,6 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
         boutique.setVille(demande.ville());
         boutique.setAdresse(demande.adresse());
         boutique.setTelephone(demande.telephone());
+        boutique.setEmail(demande.email());
     }
 }
