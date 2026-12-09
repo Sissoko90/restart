@@ -71,6 +71,10 @@ class StockInterneImplTest {
         produit.setNom("Bazin");
         produit.setPays("ML");
         produit.setDevise("XOF");
+        // Par defaut : vendu au detail, dans son pays. Les tests de gros
+        // surchargent ces drapeaux et posent un prix de gros sur la variante.
+        produit.setAccessibleParticulier(Boolean.TRUE);
+        produit.setAccessiblePro(Boolean.FALSE);
 
         variante = new ProduitVariante();
         variante.setId(UUID.randomUUID());
@@ -389,6 +393,76 @@ class StockInterneImplTest {
 
             verify(variantes).rendre(eq(a), anyInt());
             verify(variantes).rendre(eq(b), anyInt());
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Le prix applique : gros ou detail")
+    class GrosEtDetail {
+
+        private void acheteurPro(String pays) {
+            when(portees.pourLeCompte(ACHETEUR)).thenReturn(Mono.just(
+                    new PorteeDuCatalogue(ACHETEUR, pays, UUID.randomUUID(), true, false)));
+        }
+
+        @Test
+        @DisplayName("un pro d'un autre pays, au-dessus du minimum, paie le prix de GROS")
+        void proPayeLeGros() {
+            produit.setAccessiblePro(Boolean.TRUE);
+            variante.setPrixGros(3000L);
+            variante.setQuantiteMiniGros(5);
+            acheteurPro("SN");                         // gros transfrontalier
+            leProduitEstVisible();
+            when(variantes.findById(any(UUID.class))).thenReturn(Mono.just(variante));
+            when(variantes.reserver(any(UUID.class), anyInt())).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.reserver(demande(produit.getId(), variante.getId(), 5)))
+                    .assertNext(lignes -> assertThat(lignes.get(0).prixUnitaire())
+                            .withFailMessage("Un pro au-dessus du minimum ne paie pas le prix de gros.")
+                            .isEqualTo(3000L))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("un pro SOUS le minimum, sans acces au detail, rend 409 sans toucher au stock")
+        void proSousLeMinimumRend409() {
+            produit.setAccessibleParticulier(Boolean.FALSE);  // gros seulement
+            produit.setAccessiblePro(Boolean.TRUE);
+            variante.setPrixGros(3000L);
+            variante.setQuantiteMiniGros(10);
+            acheteurPro("SN");
+            leProduitEstVisible();
+            when(variantes.findById(any(UUID.class))).thenReturn(Mono.just(variante));
+
+            StepVerifier.create(service.reserver(demande(produit.getId(), variante.getId(), 3)))
+                    .expectErrorSatisfies(e -> assertThat(((MarketException) e).getStatusCode())
+                            .withFailMessage("""
+                                    Un pro sous le minimum de gros, sans detail possible, \
+                                    ne rend pas 409.""")
+                            .isEqualTo(HttpStatus.CONFLICT))
+                    .verify();
+
+            verify(variantes, never()).reserver(any(), anyInt());
+        }
+
+        @Test
+        @DisplayName("un pro chez lui, sous le minimum de gros, paie le DETAIL")
+        void proChezLuiPaieLeDetail() {
+            produit.setAccessibleParticulier(Boolean.TRUE);   // detail dispo dans son pays
+            produit.setAccessiblePro(Boolean.TRUE);
+            variante.setPrixGros(3000L);
+            variante.setQuantiteMiniGros(10);
+            acheteurPro("ML");                         // meme pays que le produit
+            leProduitEstVisible();
+            when(variantes.findById(any(UUID.class))).thenReturn(Mono.just(variante));
+            when(variantes.reserver(any(UUID.class), anyInt())).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.reserver(demande(produit.getId(), variante.getId(), 2)))
+                    .assertNext(lignes -> assertThat(lignes.get(0).prixUnitaire())
+                            .withFailMessage("Un pro sous le minimum, chez lui, devrait payer le detail.")
+                            .isEqualTo(5000L))
+                    .verifyComplete();
         }
     }
 }

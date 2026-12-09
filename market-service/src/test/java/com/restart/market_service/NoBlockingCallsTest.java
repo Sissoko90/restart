@@ -3,7 +3,6 @@ package com.restart.market_service;
 import com.restart.commons.security.HMACSignatureUtil;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.enums.StatutModeration;
-import com.restart.market_service.enums.Visibilite;
 import com.restart.market_service.mapper.MarketMapper;
 import com.restart.market_service.security.GatewayAccessWebFilter;
 import com.restart.market_service.security.PorteeDuCatalogue;
@@ -139,7 +138,8 @@ class NoBlockingCallsTest {
         produit.setPrix(25_000L);
         produit.setDevise("XOF");
         produit.setPays("ML");
-        produit.setVisibilite(Visibilite.PUBLIQUE);
+        produit.setAccessibleParticulier(Boolean.TRUE);
+        produit.setAccessiblePro(Boolean.FALSE);
         produit.setStatutModeration(StatutModeration.APPROUVE);
         produit.setActif(Boolean.TRUE);
         return produit;

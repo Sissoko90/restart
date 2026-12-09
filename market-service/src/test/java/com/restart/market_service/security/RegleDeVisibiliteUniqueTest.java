@@ -164,11 +164,12 @@ class RegleDeVisibiliteUniqueTest {
                         %s
 
                         Attendu : le statut de la boutique, le statut de moderation du \
-                        produit, son activation, son pays et sa visibilite.""", clause)
+                        produit, son activation, son pays et ses canaux (particulier/pro).""", clause)
                 .contains("b.statut")
                 .contains("p.statut_moderation")
                 .contains("p.actif")
                 .contains("p.pays")
-                .contains("p.visibilite");
+                .contains("p.accessible_particulier")
+                .contains("p.accessible_pro");
     }
 }

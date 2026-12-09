@@ -1,11 +1,18 @@
 package com.restart.market_service.dto.request;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 
-/** Une declinaison : couleur, taille, prix et stock propres. */
+/**
+ * Une declinaison : couleur, taille, prix et stock propres.
+ *
+ * <p>{@code prix} est le prix de DETAIL. {@code prixGros} (optionnel) est le
+ * prix du canal GROS, et {@code quantiteMiniGros} la quantite a partir de
+ * laquelle il s'applique (defaut 1 si absent). Cocher le canal pro sur le
+ * produit EXIGE un {@code prixGros} sur ses variantes — verifie au service.
+ */
 public record VarianteRequest(
         @Size(max = 64) String sku,
         @Size(max = 60) String couleur,
@@ -14,6 +21,12 @@ public record VarianteRequest(
         @NotNull(message = "Le prix de la variante est requis")
         @PositiveOrZero(message = "Le prix ne peut etre negatif")
         Long prix,
+
+        @PositiveOrZero(message = "Le prix de gros ne peut etre negatif")
+        Long prixGros,
+
+        @Min(value = 1, message = "La quantite minimale de gros est au moins 1")
+        Integer quantiteMiniGros,
 
         @NotNull(message = "Le stock est requis")
         @PositiveOrZero(message = "Le stock ne peut etre negatif")

@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
-import com.restart.market_service.enums.Visibilite;
 
 import java.util.UUID;
 
@@ -37,6 +36,11 @@ public record CreationProduitRequest(
 
         UUID categorieId,
 
-        @NotNull(message = "La visibilite est requise")
-        Visibilite visibilite) {
+        // Les deux CANAUX de vente, independants. Au moins un doit etre vrai —
+        // verifie dans le service, pas par annotation (deux champs lies).
+        @NotNull(message = "Le canal particulier est requis (true/false)")
+        Boolean accessibleParticulier,
+
+        @NotNull(message = "Le canal professionnel est requis (true/false)")
+        Boolean accessiblePro) {
 }

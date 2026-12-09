@@ -2,12 +2,12 @@ package com.restart.market_service.security;
 
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.enums.StatutModeration;
-import com.restart.market_service.enums.Visibilite;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.UUID;
 
@@ -18,15 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <h2>Pourquoi une table de verite et non quelques exemples</h2>
  *
- * Quatre conditions se combinent, et c'est le genre de regle ou l'on teste le
- * cas evident — un particulier ne voit pas un prix de gros — en oubliant celui
- * qui coute : un article APPROUVE dont la BOUTIQUE est suspendue, ou un article
- * desactive par son vendeur mais toujours approuve.
+ * Les conditions se combinent, et c'est le genre de regle ou l'on teste le cas
+ * evident — un particulier ne voit pas un produit reserve aux pros — en oubliant
+ * celui qui coute : un article APPROUVE dont la BOUTIQUE est suspendue, ou un
+ * article de DETAIL d'un autre pays face a un professionnel (le gros est
+ * transfrontalier, le detail ne l'est pas).
  *
- * <p>Cette classe double {@code RegleDeVisibiliteUniqueTest}, qui verifie que
- * la clause SQL existe en un seul endroit. Celle-ci verifie ce que la regle
- * DECIDE. Les deux sont necessaires : une clause unique et fausse reste fausse
- * partout a la fois.
+ * <p>Cette classe double {@code RegleDeVisibiliteUniqueTest}, qui verifie que la
+ * clause SQL existe en un seul endroit. Celle-ci verifie ce que la regle DECIDE.
  */
 @DisplayName("PorteeDuCatalogue — qui voit quoi")
 class PorteeDuCatalogueTest {
@@ -34,11 +33,12 @@ class PorteeDuCatalogueTest {
     private static final UUID MA_BOUTIQUE = UUID.randomUUID();
     private static final UUID AUTRE_BOUTIQUE = UUID.randomUUID();
 
-    private static Produit produit(UUID boutique, Visibilite visibilite,
+    private static Produit produit(UUID boutique, boolean accParticulier, boolean accPro,
                                    StatutModeration statut, boolean actif, String pays) {
         Produit produit = new Produit();
         produit.setBoutiqueId(boutique);
-        produit.setVisibilite(visibilite);
+        produit.setAccessibleParticulier(accParticulier);
+        produit.setAccessiblePro(accPro);
         produit.setStatutModeration(statut);
         produit.setActif(actif);
         produit.setPays(pays);
@@ -62,75 +62,61 @@ class PorteeDuCatalogueTest {
     @DisplayName("Un particulier")
     class Particulier {
 
-        @ParameterizedTest(name = "pays {0}, visibilite {1} -> {2}")
+        @ParameterizedTest(name = "pays {0}, accessibleParticulier {1} -> {2}")
         @CsvSource({
-                "ML, PUBLIQUE,         true",
-                "SN, PUBLIQUE,         false",
-                "ML, RESERVEE_AUX_PRO, false",
-                "SN, RESERVEE_AUX_PRO, false"})
-        @DisplayName("ne voit que le PUBLIC de SON pays")
-        void sonPaysEtLePublic(String paysDuProduit, Visibilite visibilite, boolean attendu) {
-            var produit = produit(AUTRE_BOUTIQUE, visibilite, StatutModeration.APPROUVE,
-                    true, paysDuProduit);
+                "ML, true,  true",   // detail de SON pays -> voit
+                "SN, true,  false",  // detail d'un autre pays -> pays ne correspond pas
+                "ML, false, false",  // pas de canal detail (gros seulement) -> invisible
+                "SN, false, false"})
+        @DisplayName("ne voit que le DETAIL de SON pays")
+        void sonPaysEtLeDetail(String paysDuProduit, boolean accParticulier, boolean attendu) {
+            // accessiblePro=true : sans effet pour un particulier, qui n'est pas pro.
+            var produit = produit(AUTRE_BOUTIQUE, accParticulier, true,
+                    StatutModeration.APPROUVE, true, paysDuProduit);
             assertThat(particulier("ML").voit(produit, true))
                     .withFailMessage("""
-                            Un particulier de ML face a un article %s du pays %s.
+                            Un particulier de ML face a un article (detail=%s) du pays %s.
                             Attendu : %s.
 
-                            La regle : son pays ET une visibilite publique. Les deux, \
-                            pas l'une ou l'autre.""", visibilite, paysDuProduit, attendu)
+                            La regle : canal particulier ET son pays. Les deux, pas \
+                            l'une ou l'autre.""", accParticulier, paysDuProduit, attendu)
                     .isEqualTo(attendu);
         }
 
         /**
-         * LE CAS QU'ON OUBLIE.
-         *
-         * <p>Un article approuve, actif, public et du bon pays — mais dont la
-         * boutique a ete suspendue. Rien dans le produit ne le dit : l'etat
-         * vit sur la boutique, et c'est la jointure qui le porte en SQL.
+         * LE CAS QU'ON OUBLIE : un article parfait d'une boutique suspendue.
+         * L'etat vit sur la boutique, c'est la jointure qui le porte en SQL.
          */
         @Test
         @DisplayName("ne voit rien d'une boutique NON approuvee, meme un article parfait")
         void boutiqueNonApprouvee() {
-            var parfait = produit(AUTRE_BOUTIQUE, Visibilite.PUBLIQUE,
+            var parfait = produit(AUTRE_BOUTIQUE, true, true,
                     StatutModeration.APPROUVE, true, "ML");
-            assertThat(particulier("ML").voit(parfait, false))
-                    .withFailMessage("""
-                            Un article irreprochable d'une boutique suspendue reste \
-                            visible.
-
-                            Suspendre une boutique doit retirer ses articles de la \
-                            vitrine a l'instant meme, sans toucher aux articles — \
-                            sans quoi lever la suspension ne les rendrait pas tels \
-                            qu'ils etaient.""")
-                    .isFalse();
+            assertThat(particulier("ML").voit(parfait, false)).isFalse();
         }
 
         @Test
         @DisplayName("ne voit pas un article EN ATTENTE de moderation")
         void enAttente() {
-            assertThat(particulier("ML").voit(produit(AUTRE_BOUTIQUE, Visibilite.PUBLIQUE,
+            assertThat(particulier("ML").voit(produit(AUTRE_BOUTIQUE, true, true,
                     StatutModeration.EN_ATTENTE, true, "ML"), true)).isFalse();
         }
 
         @Test
         @DisplayName("ne voit pas un article retire de la vitrine par son vendeur")
         void inactif() {
-            assertThat(particulier("ML").voit(produit(AUTRE_BOUTIQUE, Visibilite.PUBLIQUE,
+            assertThat(particulier("ML").voit(produit(AUTRE_BOUTIQUE, true, true,
                     StatutModeration.APPROUVE, false, "ML"), true)).isFalse();
         }
 
         /**
-         * Sans pays connu, un particulier ne voit RIEN.
-         *
-         * <p>C'est la degradation voulue quand user-service est injoignable :
-         * il voit moins, jamais plus. Supposer un pays par defaut montrerait a
-         * quelqu'un un catalogue qui ne le concerne pas.
+         * Sans pays connu (user-service injoignable), un particulier ne voit
+         * RIEN : il voit moins, jamais plus.
          */
         @Test
         @DisplayName("sans pays connu, ne voit rien")
         void sansPays() {
-            assertThat(particulier(null).voit(produit(AUTRE_BOUTIQUE, Visibilite.PUBLIQUE,
+            assertThat(particulier(null).voit(produit(AUTRE_BOUTIQUE, true, true,
                     StatutModeration.APPROUVE, true, "ML"), true)).isFalse();
         }
     }
@@ -140,29 +126,50 @@ class PorteeDuCatalogueTest {
     @DisplayName("Un professionnel")
     class Professionnel {
 
-        @ParameterizedTest(name = "pays {0}, visibilite {1}")
-        @CsvSource({
-                "ML, PUBLIQUE", "SN, PUBLIQUE",
-                "ML, RESERVEE_AUX_PRO", "SN, RESERVEE_AUX_PRO"})
-        @DisplayName("voit tous les pays et les deux visibilites")
-        void toutCeQuiEstPublie(String pays, Visibilite visibilite) {
-            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, visibilite,
-                    StatutModeration.APPROUVE, true, pays), true)).isTrue();
+        @ParameterizedTest(name = "pays du produit {0}")
+        @ValueSource(strings = {"ML", "SN"})
+        @DisplayName("voit le GROS de tous les pays (transfrontalier)")
+        void grosTransfrontalier(String paysDuProduit) {
+            // Produit de GROS seulement (pas de canal detail), un autre pays.
+            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, false, true,
+                    StatutModeration.APPROUVE, true, paysDuProduit), true))
+                    .withFailMessage("Un pro de ML ne voit pas le gros du pays %s.", paysDuProduit)
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("peut aussi acheter au DETAIL, dans son pays")
+        void detailChezLui() {
+            // Detail seulement (pas de canal pro), meme pays que le pro.
+            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, true, false,
+                    StatutModeration.APPROUVE, true, "ML"), true)).isTrue();
+        }
+
+        @Test
+        @DisplayName("ne voit PAS le detail-seul d'un autre pays (le detail n'est pas transfrontalier)")
+        void pasLeDetailDUnAutrePays() {
+            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, true, false,
+                    StatutModeration.APPROUVE, true, "SN"), true))
+                    .withFailMessage("""
+                            Un pro de ML voit le DETAIL-seul d'un article du SN.
+
+                            Seul le GROS est transfrontalier. Un article vendu seulement \
+                            au detail reste limite a son pays, meme pour un pro.""")
+                    .isFalse();
         }
 
         @Test
         @DisplayName("ne voit pas l'article NON APPROUVE d'un confrere")
         void pasLeNonApprouveDesAutres() {
-            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, Visibilite.PUBLIQUE,
+            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, true, true,
                     StatutModeration.EN_ATTENTE, true, "ML"), true)).isFalse();
         }
 
         @Test
         @DisplayName("ne voit rien d'une boutique suspendue, fut-elle professionnelle")
         void pasLesBoutiquesSuspendues() {
-            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE,
-                    Visibilite.RESERVEE_AUX_PRO, StatutModeration.APPROUVE, true, "SN"),
-                    false)).isFalse();
+            assertThat(professionnel("ML").voit(produit(AUTRE_BOUTIQUE, false, true,
+                    StatutModeration.APPROUVE, true, "SN"), false)).isFalse();
         }
     }
 
@@ -171,32 +178,20 @@ class PorteeDuCatalogueTest {
     @DisplayName("Un vendeur face a SES articles")
     class SesPropresArticles {
 
-        /**
-         * La deuxieme branche de la clause, et le coeur du cycle de validation.
-         *
-         * <p>Un vendeur dont la boutique est encore EN ATTENTE doit voir ses
-         * articles pour les corriger. Sans cela, il depose un dossier et ne
-         * revoit plus rien jusqu'a l'approbation.
-         */
         @Test
         @DisplayName("les voit meme si la boutique n'est pas encore approuvee")
         void sesArticlesAvantApprobation() {
-            assertThat(vendeurNonApprouve().voit(produit(MA_BOUTIQUE, Visibilite.PUBLIQUE,
+            assertThat(vendeurNonApprouve().voit(produit(MA_BOUTIQUE, true, true,
                     StatutModeration.EN_ATTENTE, false, "SN"), false))
-                    .withFailMessage("""
-                            Un vendeur ne voit pas ses propres articles.
-
-                            Il ne peut alors ni les corriger, ni comprendre pourquoi \
-                            ils ont ete refuses.""")
+                    .withFailMessage("Un vendeur ne voit pas ses propres articles.")
                     .isTrue();
         }
 
         @Test
         @DisplayName("ne voit pas pour autant ceux des autres")
         void pasCeuxDesAutres() {
-            assertThat(vendeurNonApprouve().voit(produit(AUTRE_BOUTIQUE,
-                    Visibilite.RESERVEE_AUX_PRO, StatutModeration.APPROUVE, true, "ML"),
-                    true)).isFalse();
+            assertThat(vendeurNonApprouve().voit(produit(AUTRE_BOUTIQUE, false, true,
+                    StatutModeration.APPROUVE, true, "ML"), true)).isFalse();
         }
     }
 
@@ -209,7 +204,7 @@ class PorteeDuCatalogueTest {
         @DisplayName("voit tout, y compris ce qui n'est pas publie")
         void voitTout() {
             var portee = PorteeDuCatalogue.administrateur("admin");
-            assertThat(portee.voit(produit(AUTRE_BOUTIQUE, Visibilite.RESERVEE_AUX_PRO,
+            assertThat(portee.voit(produit(AUTRE_BOUTIQUE, false, true,
                     StatutModeration.EN_ATTENTE, false, "SN"), false)).isTrue();
         }
 
@@ -235,17 +230,14 @@ class PorteeDuCatalogueTest {
         }
 
         /**
-         * Une portee vide est celle d'un contexte de securite absent.
-         *
-         * <p>Elle ne doit rien montrer. L'inverse — une portee par defaut qui
-         * montre le public — ferait d'une panne d'authentification une
-         * ouverture.
+         * Une portee vide (contexte de securite absent) ne doit rien montrer :
+         * l'inverse ferait d'une panne d'authentification une ouverture.
          */
         @Test
         @DisplayName("une portee vide ne voit rien")
         void porteeVide() {
             var vide = new PorteeDuCatalogue(null, null, null, false, false);
-            assertThat(vide.voit(produit(AUTRE_BOUTIQUE, Visibilite.PUBLIQUE,
+            assertThat(vide.voit(produit(AUTRE_BOUTIQUE, true, true,
                     StatutModeration.APPROUVE, true, "ML"), true)).isFalse();
         }
     }

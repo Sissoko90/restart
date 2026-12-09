@@ -49,7 +49,8 @@ public final class MarketMapper {
                 produit.getId(), produit.getBoutiqueId(), nomDeLaBoutique,
                 produit.getCategorieId(), produit.getNom(), produit.getDescription(),
                 produit.getPrix(), produit.getDevise(), produit.getPays(),
-                produit.getVisibilite(), produit.getStatutModeration(),
+                produit.getAccessibleParticulier(), produit.getAccessiblePro(),
+                produit.getStatutModeration(),
                 produit.getMotifDecision(), produit.getActif(),
                 produit.getNoteMoyenne(), produit.getNombreAvis(),
                 photos == null ? List.of() : photos,
@@ -61,6 +62,7 @@ public final class MarketMapper {
     public static VarianteResponse versReponse(ProduitVariante variante) {
         return new VarianteResponse(variante.getId(), variante.getSku(),
                 variante.getCouleur(), variante.getTaille(), variante.getPrix(),
+                variante.getPrixGros(), variante.getQuantiteMiniGros(),
                 variante.getStock(), variante.getActif());
     }
 

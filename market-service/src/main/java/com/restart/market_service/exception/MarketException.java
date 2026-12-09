@@ -63,4 +63,15 @@ public class MarketException extends ResponseStatusException {
         return new MarketException(HttpStatus.CONFLICT,
                 "Stock insuffisant ou variante inactive : " + varianteId);
     }
+
+    /**
+     * Un professionnel commande SOUS la quantite minimale de gros, et cet
+     * article ne lui est ouvert QU'en gros (pas de detail dans son pays). Un
+     * 409 et non un 404 : l'article existe et lui est destine, c'est la
+     * quantite qui ne convient pas — un message sur lequel l'acheteur peut agir.
+     */
+    public static MarketException quantiteMiniGros(java.util.UUID varianteId, int mini) {
+        return new MarketException(HttpStatus.CONFLICT,
+                "Quantite minimale de gros non atteinte (" + mini + ") : " + varianteId);
+    }
 }

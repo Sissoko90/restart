@@ -32,6 +32,14 @@ public class ProduitVariante extends BaseEntity {
     @Column("stock")
     private Integer stock;
 
+    /** Prix de GROS, en plus petite unité monétaire. {@code null} = pas d'offre de gros sur cette variante. */
+    @Column("prix_gros")
+    private Long prixGros;
+
+    /** Quantité minimale pour bénéficier du prix de gros (≥ 1). */
+    @Column("quantite_mini_gros")
+    private Integer quantiteMiniGros;
+
     @Column("actif")
     private Boolean actif;
 
@@ -52,6 +60,12 @@ public class ProduitVariante extends BaseEntity {
 
     public Integer getStock() { return stock; }
     public void setStock(Integer stock) { this.stock = stock; }
+
+    public Long getPrixGros() { return prixGros; }
+    public void setPrixGros(Long prixGros) { this.prixGros = prixGros; }
+
+    public Integer getQuantiteMiniGros() { return quantiteMiniGros; }
+    public void setQuantiteMiniGros(Integer quantiteMiniGros) { this.quantiteMiniGros = quantiteMiniGros; }
 
     public Boolean getActif() { return actif; }
     public void setActif(Boolean actif) { this.actif = actif; }

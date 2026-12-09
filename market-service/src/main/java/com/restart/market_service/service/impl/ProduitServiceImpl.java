@@ -196,6 +196,10 @@ public class ProduitServiceImpl implements IProduitService {
 
     @Override
     public Mono<ProduitResponse> creer(String authUserId, CreationProduitRequest demande) {
+        if (aucunCanal(demande)) {
+            return Mono.error(RefusExplique.demandeInvalide(
+                    "Un article doit etre vendu au moins a un canal : particuliers ou professionnels."));
+        }
         return maBoutiqueApprouvee(authUserId)
                 .flatMap(boutique -> {
                     Produit produit = new Produit();
@@ -217,6 +221,10 @@ public class ProduitServiceImpl implements IProduitService {
     @Override
     public Mono<ProduitResponse> modifier(String authUserId, UUID produitId,
                                           CreationProduitRequest demande) {
+        if (aucunCanal(demande)) {
+            return Mono.error(RefusExplique.demandeInvalide(
+                    "Un article doit etre vendu au moins a un canal : particuliers ou professionnels."));
+        }
         return mien(authUserId, produitId)
                 .flatMap(produit -> {
                     appliquer(produit, demande);
@@ -271,12 +279,29 @@ public class ProduitServiceImpl implements IProduitService {
                             variante.setCouleur(demande.couleur());
                             variante.setTaille(demande.taille());
                             variante.setPrix(demande.prix());
+                            variante.setPrixGros(demande.prixGros());
+                            // Defaut 1 quand le client ne precise rien : le prix
+                            // de gros s'applique alors des la premiere unite.
+                            variante.setQuantiteMiniGros(
+                                    demande.quantiteMiniGros() == null ? 1 : demande.quantiteMiniGros());
                             variante.setStock(demande.stock());
                             variante.setActif(Boolean.TRUE);
                             return variante;
                         })
                         .collectList()
-                        .flatMapMany(variantes::saveAll)
+                        .flatMap(liste -> {
+                            // Pros ⇒ une offre de gros reelle : au moins une
+                            // variante doit porter un prix de gros, sinon cocher
+                            // « professionnels » ne veut rien dire.
+                            if (Boolean.TRUE.equals(produit.getAccessiblePro())
+                                    && !liste.isEmpty()
+                                    && liste.stream().noneMatch(v -> v.getPrixGros() != null)) {
+                                return Mono.<Void>error(RefusExplique.demandeInvalide(
+                                        "Cet article est propose aux professionnels : definissez "
+                                        + "un prix de gros sur au moins une variante."));
+                            }
+                            return variantes.saveAll(liste).then();
+                        })
                         .then(renvoyerEnModeration(produit)))
                 .then();
     }
@@ -379,7 +404,17 @@ public class ProduitServiceImpl implements IProduitService {
         produit.setDevise(demande.devise() == null || demande.devise().isBlank()
                 ? DEVISE_PAR_DEFAUT : demande.devise().toUpperCase());
         produit.setCategorieId(demande.categorieId());
-        produit.setVisibilite(demande.visibilite());
+        produit.setAccessibleParticulier(demande.accessibleParticulier());
+        produit.setAccessiblePro(demande.accessiblePro());
+    }
+
+    /**
+     * Un article doit etre vendu a AU MOINS un canal. Les deux faux, c'est un
+     * article que personne ne verrait — un refus explique, pas un article muet.
+     */
+    private static boolean aucunCanal(CreationProduitRequest demande) {
+        return !Boolean.TRUE.equals(demande.accessibleParticulier())
+                && !Boolean.TRUE.equals(demande.accessiblePro());
     }
 
     /** La boutique du compte, ou introuvable. */

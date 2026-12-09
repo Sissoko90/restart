@@ -8,7 +8,6 @@ import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitPhoto;
 import com.restart.market_service.enums.StatutBoutique;
 import com.restart.market_service.enums.StatutModeration;
-import com.restart.market_service.enums.Visibilite;
 import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.exception.RefusExplique;
 import com.restart.market_service.repository.BoutiqueRepository;
@@ -125,7 +124,7 @@ class ProduitServiceImplTest {
 
     private static CreationProduitRequest demande() {
         return new CreationProduitRequest("Bazin riche", "Qualite superieure",
-                25_000L, null, null, Visibilite.PUBLIQUE);
+                25_000L, null, null, true, false);
     }
 
     private static Produit approuve() {
@@ -135,7 +134,8 @@ class ProduitServiceImplTest {
         produit.setNom("Bazin");
         produit.setPrix(1000L);
         produit.setPays("ML");
-        produit.setVisibilite(Visibilite.PUBLIQUE);
+        produit.setAccessibleParticulier(Boolean.TRUE);
+        produit.setAccessiblePro(Boolean.FALSE);
         produit.setStatutModeration(StatutModeration.APPROUVE);
         produit.setMotifDecision("ancien motif");
         produit.setActif(Boolean.TRUE);

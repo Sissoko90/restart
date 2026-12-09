@@ -129,13 +129,23 @@ public class StockInterneImpl implements IStockInterne {
                         // article bon marche en citant un produit visible, et
                         // la ligne de commande porterait le nom du mauvais.
                         .flatMap(variante -> produit.getId().equals(variante.getProduitId())
-                                ? prendreLeStock(produit, variante, ligne.quantite())
+                                ? prendreLeStock(portee, produit, variante, ligne.quantite())
                                 : Mono.error(MarketException.introuvable())));
     }
 
     private Mono<LigneReserveeResponse> prendreLeStock(
-            Produit produit, ProduitVariante variante, int quantite) {
+            PorteeDuCatalogue portee, Produit produit, ProduitVariante variante, int quantite) {
 
+        Tarif tarif = tarifer(portee, produit, variante, quantite);
+        if (tarif.prixUnitaire() == null) {
+            // Aucun prix applicable pour cet acheteur : soit sa quantite est
+            // sous le minimum de gros et il n'a pas acces au detail (pro d'un
+            // autre pays sur un article de gros), soit la variante ne lui est
+            // pas offerte. On NE reserve aucun stock dans ce cas.
+            return Mono.error(tarif.grosSousMini()
+                    ? MarketException.quantiteMiniGros(variante.getId(), tarif.mini())
+                    : MarketException.introuvable());
+        }
         return variantes.reserver(variante.getId(), quantite)
                 // defaultIfEmpty(0) : un UPDATE R2DBC qui ne touche AUCUNE ligne
                 // emet un Mono VIDE, et non zero. Sans cette ligne, le flatMap
@@ -156,8 +166,51 @@ public class StockInterneImpl implements IStockInterne {
                                 variante.getId(), quantite);
                         return Mono.error(MarketException.stockInsuffisant(variante.getId()));
                     }
-                    return Mono.just(instantane(produit, variante, quantite));
+                    return Mono.just(instantane(produit, variante, quantite, tarif.prixUnitaire()));
                 });
+    }
+
+    /**
+     * Le prix applicable a CET acheteur pour CETTE quantite — le seul endroit
+     * qui en decide, pour la reservation comme pour l'affichage du panier.
+     *
+     * <ul>
+     *   <li>un professionnel paie le prix de GROS si l'article lui est ouvert en
+     *       gros, que la variante porte un prix de gros, et que la quantite
+     *       atteint le minimum ;</li>
+     *   <li>sinon, s'il a acces au DETAIL (article ouvert aux particuliers, dans
+     *       son pays), il paie le prix de detail — un pro achete donc au detail
+     *       chez lui quand il prend moins que le minimum de gros ;</li>
+     *   <li>sinon, si seul le gros lui etait ouvert mais sous le minimum, aucun
+     *       prix ne s'applique ({@code grosSousMini}) — la reservation refuse en
+     *       409, l'affichage marque la ligne indisponible ;</li>
+     *   <li>sinon rien ne s'applique (cas degenere : variante sans prix de gros
+     *       sur un article de gros, achetee hors du pays).</li>
+     * </ul>
+     */
+    private Tarif tarifer(PorteeDuCatalogue portee, Produit produit,
+                          ProduitVariante variante, int quantite) {
+        boolean grosEligible = portee.professionnel()
+                && Boolean.TRUE.equals(produit.getAccessiblePro())
+                && variante.getPrixGros() != null;
+        boolean detailEligible = Boolean.TRUE.equals(produit.getAccessibleParticulier())
+                && portee.pays() != null && portee.pays().equals(produit.getPays());
+        int mini = variante.getQuantiteMiniGros() == null ? 1 : variante.getQuantiteMiniGros();
+
+        if (grosEligible && quantite >= mini) {
+            return new Tarif(variante.getPrixGros(), false, mini);
+        }
+        if (detailEligible) {
+            return new Tarif(variante.getPrix(), false, mini);
+        }
+        if (grosEligible) {
+            return new Tarif(null, true, mini);
+        }
+        return new Tarif(null, false, mini);
+    }
+
+    /** Le prix applicable, et pourquoi il manque le cas echeant. */
+    private record Tarif(Long prixUnitaire, boolean grosSousMini, int mini) {
     }
 
     /**
@@ -168,7 +221,7 @@ public class StockInterneImpl implements IStockInterne {
      * le meme prix. Le produit ne porte qu'un prix d'affichage.
      */
     private LigneReserveeResponse instantane(Produit produit, ProduitVariante variante,
-                                             int quantite) {
+                                             int quantite, long prixUnitaire) {
         return new LigneReserveeResponse(
                 produit.getId(),
                 variante.getId(),
@@ -178,7 +231,10 @@ public class StockInterneImpl implements IStockInterne {
                 variante.getCouleur(),
                 variante.getTaille(),
                 variante.getSku(),
-                variante.getPrix(),
+                // Le prix APPLIQUE (gros ou detail), decide par `tarifer`, et non
+                // le prix brut de la variante : c'est ce montant que order-service
+                // fige sur la ligne de commande.
+                prixUnitaire,
                 produit.getDevise(),
                 quantite);
     }
@@ -210,7 +266,7 @@ public class StockInterneImpl implements IStockInterne {
                         portee.boutiqueId(), portee.professionnel(), portee.pays())
                 .flatMap(produit -> variantes.findById(ligne.varianteId())
                         .filter(variante -> produit.getId().equals(variante.getProduitId()))
-                        .map(variante -> decrite(produit, variante, ligne.quantite())))
+                        .map(variante -> decrite(portee, produit, variante, ligne.quantite())))
                 // Invisible, inexistant, ou variante d'un autre produit : la
                 // ligne est rendue INDISPONIBLE et non omise. Omettre ferait
                 // disparaitre une ligne du panier sans explication, et
@@ -221,27 +277,44 @@ public class StockInterneImpl implements IStockInterne {
                         false, "Article indisponible")));
     }
 
-    private LigneDecriteResponse decrite(Produit produit, ProduitVariante variante,
-                                         int quantiteDemandee) {
+    private LigneDecriteResponse decrite(PorteeDuCatalogue portee, Produit produit,
+                                         ProduitVariante variante, int quantiteDemandee) {
+        Tarif tarif = tarifer(portee, produit, variante, quantiteDemandee);
         boolean actif = Boolean.TRUE.equals(variante.getActif());
         int stock = variante.getStock() == null ? 0 : variante.getStock();
         boolean assez = stock >= quantiteDemandee;
 
         String motif = null;
-        if (!actif) {
+        boolean disponible;
+        if (tarif.prixUnitaire() == null) {
+            // Aucun prix applicable : quantite sous le minimum de gros (sans
+            // acces au detail), ou variante non offerte a cet acheteur.
+            disponible = false;
+            motif = tarif.grosSousMini()
+                    ? "Quantite minimale de gros non atteinte (" + tarif.mini() + ")"
+                    : "Article indisponible";
+        } else if (!actif) {
+            disponible = false;
             motif = "Declinaison desactivee par la boutique";
         } else if (!assez) {
             // Le stock EXACT n'est pas rendu, et c'est delibere : il renseigne
             // un concurrent sur le volume de ventes d'une boutique. « Il n'en
             // reste pas assez » suffit a l'acheteur pour reduire sa quantite.
+            disponible = false;
             motif = "Quantite demandee superieure au stock disponible";
+        } else {
+            disponible = true;
         }
+
+        // Prix de reference quand aucun n'est applicable : le detail, a titre
+        // indicatif — la ligne est de toute facon marquee indisponible.
+        long prixAffiche = tarif.prixUnitaire() != null ? tarif.prixUnitaire() : variante.getPrix();
 
         return new LigneDecriteResponse(
                 produit.getId(), variante.getId(), produit.getBoutiqueId(),
                 produit.getPays(), produit.getNom(), variante.getCouleur(),
-                variante.getTaille(), variante.getSku(), variante.getPrix(),
-                produit.getDevise(), quantiteDemandee, actif && assez, motif);
+                variante.getTaille(), variante.getSku(), prixAffiche,
+                produit.getDevise(), quantiteDemandee, disponible, motif);
     }
 
     @Override

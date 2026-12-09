@@ -3,7 +3,6 @@ package com.restart.market_service.entities;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 import com.restart.market_service.enums.StatutModeration;
-import com.restart.market_service.enums.Visibilite;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -14,7 +13,8 @@ import java.util.UUID;
  *
  * <h2>Quatre champs decident de qui le voit</h2>
  *
- * {@code statutModeration}, {@code actif}, {@code visibilite} et {@code pays}.
+ * {@code statutModeration}, {@code actif}, les deux canaux
+ * ({@code accessibleParticulier}, {@code accessiblePro}) et {@code pays}.
  * Aucun code ne doit les comparer a la main : {@code PorteeDuCatalogue} est le
  * seul detenteur de la regle, et les requetes la recoivent en parametre.
  *
@@ -54,8 +54,17 @@ public class Produit extends BaseEntity {
     @Column("pays")
     private String pays;
 
-    @Column("visibilite")
-    private Visibilite visibilite;
+    // La colonne `visibilite` (enum PUBLIQUE/RESERVEE_AUX_PRO) n'est plus mappee :
+    // remplacee par les deux canaux ci-dessous. R2DBC ne l'ecrit donc plus, et
+    // son defaut en base la couvre jusqu'a son retrait en V3.
+
+    /** Canal DÉTAIL : visible et achetable par les particuliers, dans le pays. */
+    @Column("accessible_particulier")
+    private Boolean accessibleParticulier;
+
+    /** Canal GROS : visible et achetable par les pros, tous pays confondus. */
+    @Column("accessible_pro")
+    private Boolean accessiblePro;
 
     @Column("statut_moderation")
     private StatutModeration statutModeration;
@@ -105,8 +114,11 @@ public class Produit extends BaseEntity {
     public String getPays() { return pays; }
     public void setPays(String pays) { this.pays = pays; }
 
-    public Visibilite getVisibilite() { return visibilite; }
-    public void setVisibilite(Visibilite visibilite) { this.visibilite = visibilite; }
+    public Boolean getAccessibleParticulier() { return accessibleParticulier; }
+    public void setAccessibleParticulier(Boolean accessibleParticulier) { this.accessibleParticulier = accessibleParticulier; }
+
+    public Boolean getAccessiblePro() { return accessiblePro; }
+    public void setAccessiblePro(Boolean accessiblePro) { this.accessiblePro = accessiblePro; }
 
     public StatutModeration getStatutModeration() { return statutModeration; }
     public void setStatutModeration(StatutModeration statutModeration) { this.statutModeration = statutModeration; }

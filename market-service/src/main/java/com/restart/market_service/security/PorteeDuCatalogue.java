@@ -1,7 +1,6 @@
 package com.restart.market_service.security;
 
 import com.restart.market_service.entities.Produit;
-import com.restart.market_service.enums.Visibilite;
 
 import java.util.UUID;
 
@@ -16,9 +15,10 @@ import java.util.UUID;
  * <ul>
  *   <li>la boutique qui le vend est APPROUVEE ;</li>
  *   <li>le produit est approuve par la moderation et actif ;</li>
- *   <li>un professionnel voit tous les pays et les deux visibilites ;</li>
- *   <li>un particulier ne voit que SON pays, et seulement ce qui est
- *       {@link Visibilite#PUBLIQUE}.</li>
+ *   <li>un produit ouvert aux particuliers est visible dans SON pays (detail) ;</li>
+ *   <li>un professionnel voit EN PLUS le gros — les produits ouverts aux pros —
+ *       quel que soit le pays : la vente en gros est transfrontaliere ;</li>
+ *   <li>un professionnel peut donc aussi acheter au detail, dans son pays.</li>
  * </ul>
  *
  * <p>Recopier ces conditions dans chaque requete serait la facon la plus sure
@@ -79,8 +79,8 @@ public record PorteeDuCatalogue(
              OR (b.statut = 'APPROUVEE'
                  AND p.statut_moderation = 'APPROUVE'
                  AND p.actif = TRUE
-                 AND (:professionnel = TRUE
-                      OR (p.pays = :pays AND p.visibilite = 'PUBLIQUE'))))
+                 AND ((p.accessible_particulier = TRUE AND p.pays = :pays)
+                      OR (:professionnel = TRUE AND p.accessible_pro = TRUE))))
             """;
 
     /**
@@ -107,11 +107,13 @@ public record PorteeDuCatalogue(
         if (!statutBoutiqueApprouve || !produit.estPublie()) {
             return false;
         }
-        if (professionnel) {
-            return true;
-        }
-        return Visibilite.PUBLIQUE == produit.getVisibilite()
+        // Detail : ouvert aux particuliers, dans SON pays. Un professionnel y a
+        // droit aussi (il peut acheter au detail chez lui).
+        boolean detailDansLePays = Boolean.TRUE.equals(produit.getAccessibleParticulier())
                 && pays != null && pays.equals(produit.getPays());
+        // Gros : un professionnel voit les produits ouverts aux pros, tous pays.
+        boolean grosPourPro = professionnel && Boolean.TRUE.equals(produit.getAccessiblePro());
+        return detailDansLePays || grosPourPro;
     }
 
     /** La portee d'un administrateur, qui ne depend d'aucune boutique. */

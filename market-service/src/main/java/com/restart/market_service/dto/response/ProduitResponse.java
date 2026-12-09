@@ -1,7 +1,6 @@
 package com.restart.market_service.dto.response;
 
 import com.restart.market_service.enums.StatutModeration;
-import com.restart.market_service.enums.Visibilite;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -31,7 +30,8 @@ public record ProduitResponse(
         Long prix,
         String devise,
         String pays,
-        Visibilite visibilite,
+        Boolean accessibleParticulier,
+        Boolean accessiblePro,
         StatutModeration statutModeration,
         String motifDecision,
         Boolean actif,
