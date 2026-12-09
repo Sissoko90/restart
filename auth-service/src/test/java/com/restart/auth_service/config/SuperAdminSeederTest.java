@@ -3,8 +3,10 @@ package com.restart.auth_service.config;
 import com.restart.auth_service.entities.User;
 import com.restart.auth_service.entities.UserRoleAssignment;
 import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.event.UserCreatedEvent;
 import com.restart.auth_service.repository.UserRepository;
 import com.restart.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.service.IEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -46,13 +48,14 @@ class SuperAdminSeederTest {
     @Mock private UserRoleAssignmentRepository roleAssignmentRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private TotpService totpService;
+    @Mock private IEventPublisher eventPublisher;
 
     private SuperAdminSeeder seeder;
 
     @BeforeEach
     void setUp() {
         seeder = new SuperAdminSeeder(userRepository, roleAssignmentRepository,
-                passwordEncoder, totpService);
+                passwordEncoder, totpService, eventPublisher);
 
         when(passwordEncoder.encode(any())).thenAnswer(inv -> "chiffre:" + inv.getArgument(0));
         when(totpService.generateTotpSecret()).thenReturn("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
@@ -158,6 +161,20 @@ class SuperAdminSeederTest {
             assertThat(affectation.getIsActive()).isTrue();
             assertThat(affectation.getIsPrimary()).isTrue();
         }
+
+        @Test
+        @DisplayName("l'evenement user.created est publie — sans quoi user-service ne cree pas le profil")
+        void evenementPublie() throws Exception {
+            executer(proprietesCompletes());
+
+            // Sans cette publication, le compte existe dans auth-service mais n'a
+            // aucun profil cote user-service, et GET /users/me rend 404.
+            ArgumentCaptor<UserCreatedEvent> capture =
+                    ArgumentCaptor.forClass(UserCreatedEvent.class);
+            verify(eventPublisher).publishUserCreated(capture.capture());
+            assertThat(capture.getValue().getEmail()).isEqualTo(EMAIL);
+            assertThat(capture.getValue().getRole()).isEqualTo(UserRole.SUPER_ADMIN);
+        }
     }
 
     // ==================================================================
@@ -239,6 +256,34 @@ class SuperAdminSeederTest {
             verify(roleAssignmentRepository).save(capture.capture());
             assertThat(capture.getValue().getRole()).isEqualTo(UserRole.SUPER_ADMIN);
             verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("l'evenement est REPUBLIE pour un compte existant — repare un profil manquant")
+        void evenementRepublieSiCompteExistant() throws Exception {
+            // Le SUPER_ADMIN cree avant que le seeder ne publie l'evenement n'a
+            // jamais eu de profil user-service. La republication a chaque demarrage
+            // le provisionne, et le consommateur idempotent evite tout doublon.
+            User existant = new User();
+            existant.setId("super-admin-1");
+            existant.setEmail(EMAIL);
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Mono.just(existant));
+
+            UserRoleAssignment affectation = new UserRoleAssignment();
+            affectation.setRole(UserRole.SUPER_ADMIN);
+            when(roleAssignmentRepository.findByUserId("super-admin-1"))
+                    .thenReturn(Flux.just(affectation));
+
+            executer(proprietesCompletes());
+
+            // Ni recreation du compte, ni reaffectation — mais l'evenement, lui,
+            // est bien republie.
+            verify(userRepository, never()).save(any());
+            ArgumentCaptor<UserCreatedEvent> capture =
+                    ArgumentCaptor.forClass(UserCreatedEvent.class);
+            verify(eventPublisher).publishUserCreated(capture.capture());
+            assertThat(capture.getValue().getAuthUserId()).isEqualTo("super-admin-1");
+            assertThat(capture.getValue().getEmail()).isEqualTo(EMAIL);
         }
     }
 

@@ -3,8 +3,10 @@ package com.restart.auth_service.config;
 import com.restart.auth_service.entities.User;
 import com.restart.auth_service.entities.UserRoleAssignment;
 import com.restart.auth_service.enums.UserRole;
+import com.restart.auth_service.event.UserCreatedEvent;
 import com.restart.auth_service.repository.UserRepository;
 import com.restart.auth_service.repository.UserRoleAssignmentRepository;
+import com.restart.auth_service.service.IEventPublisher;
 import com.restart.commons.totp.TotpService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +60,7 @@ public class SuperAdminSeeder {
     private final UserRoleAssignmentRepository roleAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final TotpService totpService;
+    private final IEventPublisher eventPublisher;
 
     /**
      * Ordre 1 : avant tout autre seeder, pour qu'un responsable technique existe
@@ -110,7 +113,19 @@ public class SuperAdminSeeder {
                     // Le role peut avoir ete retire a la main : on le retablit,
                     // sans quoi le compte existe sans ses pouvoirs et personne ne
                     // peut plus rien administrer.
-                    return garantirRole(existant).thenReturn(Boolean.TRUE);
+                    //
+                    // On republie AUSSI l'evenement de creation pour un compte deja
+                    // present : le profil applicatif (user-service) est cree par le
+                    // listener Kafka sur `user.created`, or ce seeder ecrit en direct
+                    // en base et n'avait JAMAIS publie cet evenement. Le SUPER_ADMIN
+                    // existant se retrouvait donc sans profil, et GET /users/me rendait
+                    // 404. La publication est idempotente cote consommateur
+                    // (existsByAuthUserId + UNIQUE sur auth_user_id), donc la rejouer a
+                    // chaque demarrage repare un compte ancien sans jamais creer de
+                    // doublon.
+                    return garantirRole(existant)
+                            .doOnSuccess(v -> publierCompteCree(existant))
+                            .thenReturn(Boolean.TRUE);
                 })
                 .defaultIfEmpty(Boolean.FALSE)
                 .flatMap(existeDeja -> Boolean.TRUE.equals(existeDeja)
@@ -160,6 +175,9 @@ public class SuperAdminSeeder {
                     log.info("Second facteur : enroler via POST /auth/admin/totp/enroll "
                             + "avec l'identifiant et le mot de passe. Le secret n'est "
                             + "remis qu'une fois.");
+                    // Fait naitre le profil applicatif cote user-service (voir
+                    // publierCompteCree).
+                    publierCompteCree(superAdmin);
                 })
                 .then();
     }
@@ -236,5 +254,37 @@ public class SuperAdminSeeder {
                 .doOnError(e -> log.error("Affectation SUPER_ADMIN impossible pour {} : {}",
                         user.getId(), e.getMessage()))
                 .then();
+    }
+
+    /**
+     * Publie {@code user.created} pour le SUPER_ADMIN, afin que user-service en
+     * cree le profil applicatif.
+     *
+     * <h3>Pourquoi le seeder doit publier, comme l'inscription</h3>
+     *
+     * La creation d'un compte par le parcours normal passe par
+     * {@code AuthServiceImpl.publishUserCreatedEvent}, qu'{@code UserEventListener}
+     * (user-service) consomme pour creer la ligne locale et son profil. Ce seeder,
+     * lui, ecrivait le SUPER_ADMIN <b>directement</b> en base sans publier
+     * l'evenement : le compte existait dans auth-service mais n'avait aucun profil
+     * cote user-service, et {@code GET /users/me} rendait 404.
+     *
+     * <p>La charge utile est identique a celle de l'inscription (memes champs,
+     * meme en-tete {@code event-type=user.created} pose par
+     * {@code EventPublisherImpl}). L'envoi Kafka est « au mieux » : un echec est
+     * journalise, pas propage — le demarrage ne doit pas dependre de la
+     * disponibilite du broker, et l'evenement sera de toute facon republie au
+     * prochain demarrage.
+     */
+    private void publierCompteCree(User user) {
+        eventPublisher.publishUserCreated(UserCreatedEvent.builder()
+                .authUserId(user.getId())
+                .email(user.getEmail())
+                .phoneNumber(user.getPhoneNumber())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .role(user.getRole())
+                .createdAt(LocalDateTime.now())
+                .build());
     }
 }

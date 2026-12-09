@@ -478,7 +478,13 @@ resilience4j:
 # CORS CONFIGURATION
 # ==========================================
 cors:
-  allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:4200
+  # LE FRONTEND EST VITE (5173, previsualisation 4173), en localhost ET 127.0.0.1
+  # (Safari epingle localhost en HTTPS, le frontend bascule alors sur 127.0.0.1).
+  # Ce defaut GLOBAL doit lister ces origines : quand une config de service ne
+  # surcharge pas `cors.allowed-origins`, c'est cette valeur qui s'applique, et
+  # sans :5173 le preflight du navigateur est refuse en 403 sans en-tete CORS
+  # (le navigateur n'y lit qu'une panne reseau). Aligne sur gateway-service-dev.yml.
+  allowed-origins: http://localhost:5173,http://localhost:4173,http://localhost:3000,http://localhost:4200,http://localhost:8080,http://127.0.0.1:5173,http://127.0.0.1:4173
   allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
   allowed-headers: "*"
   exposed-headers: Authorization,X-Auth-User-Id,X-Service-Token

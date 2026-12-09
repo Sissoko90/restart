@@ -1,5 +1,6 @@
 package com.restart.user_service.config;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -71,7 +72,21 @@ public class ReactiveKafkaConsumerConfig {
 
     @Bean
     public ObjectMapper kafkaObjectMapper() {
-        return new ObjectMapper();
+        // findAndRegisterModules() : symetrie avec le producteur
+        // (ReactiveKafkaProducerConfig), notamment JavaTimeModule pour le champ
+        // createdAt (LocalDateTime) des evenements.
+        //
+        // READ_UNKNOWN_ENUM_VALUES_AS_NULL : auth-service porte des roles que
+        // l'enum UserRole de CE service ne connait pas — SUPER_ADMIN, et tout
+        // futur role metier ajoute cote auth. Or le role est auth-owned et N'EST
+        // PAS persiste ici (UserCreationDTO l'accepte sans l'ecrire). Un role
+        // inconnu doit donc donner null, jamais faire echouer la creation du
+        // profil. Sans ce reglage, l'evenement user.created du SUPER_ADMIN etait
+        // « illisible, acquitte et abandonne » par UserEventListener, et le compte
+        // restait sans profil applicatif : GET /users/me rendait 404.
+        return new ObjectMapper()
+                .findAndRegisterModules()
+                .configure(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL, true);
     }
 
     @Bean
