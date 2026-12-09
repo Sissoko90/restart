@@ -126,7 +126,7 @@ public class ProduitServiceImpl implements IProduitService {
         // reintroduit dans l'enrichissement.
         long debut = System.nanoTime();
         return trouves.collectList()
-                .flatMap(liste -> enrichir(liste, false))
+                .flatMap(liste -> enrichir(liste, false, portee))
                 .zipWith(total)
                 .map(paire -> PageResponse.de(paire.getT1(), paire.getT2(), page, taille))
                 .doFinally(fin -> metriques.dureeDuCatalogue().record(
@@ -149,7 +149,9 @@ public class ProduitServiceImpl implements IProduitService {
                     metriques.horsPortee();
                     return Mono.error(MarketException.introuvable());
                 }))
-                .flatMap(produit -> enrichir(List.of(produit), true))
+                // La portee est passee a l'enrichissement : elle decide si le
+                // prix de gros est montre (un particulier ne doit pas le lire).
+                .flatMap(produit -> enrichir(List.of(produit), true, portee))
                 .map(liste -> liste.get(0));
     }
 
@@ -465,6 +467,14 @@ public class ProduitServiceImpl implements IProduitService {
      * defaut donnerait au client un lien qu'il ne peut pas suivre.
      */
     private Mono<List<ProduitResponse>> enrichir(List<Produit> liste, boolean fiche) {
+        // Contextes PROPRIETAIRE/ADMIN (mes articles, creation, modification,
+        // moderation) : portee nulle = visibilite PLEINE, le prix de gros est
+        // montre. Les lectures publiques (catalogue, fiche) passent leur portee.
+        return enrichir(liste, fiche, null);
+    }
+
+    private Mono<List<ProduitResponse>> enrichir(List<Produit> liste, boolean fiche,
+                                                 PorteeDuCatalogue portee) {
         if (liste.isEmpty()) {
             return Mono.just(List.of());
         }
@@ -496,14 +506,15 @@ public class ProduitServiceImpl implements IProduitService {
                 return Flux.fromIterable(liste)
                         .concatMap(produit -> composer(produit,
                                 photosParProduit.getOrDefault(produit.getId(), List.of()),
-                                liens, fiche))
+                                liens, fiche, portee))
                         .collectList();
             });
         });
     }
 
     private Mono<ProduitResponse> composer(Produit produit, List<ProduitPhoto> sesPhotos,
-                                           Map<String, String> liens, boolean fiche) {
+                                           Map<String, String> liens, boolean fiche,
+                                           PorteeDuCatalogue portee) {
         List<String> urls = new ArrayList<>();
         sesPhotos.stream()
                 .sorted(Comparator.comparing(ProduitPhoto::getPrincipale,
@@ -525,8 +536,16 @@ public class ProduitServiceImpl implements IProduitService {
                     List.of(), List.of()));
         }
 
+        // Le prix de gros n'est montre qu'a qui y a droit : un pro sur un article
+        // ouvert au gros, un admin, ou le proprietaire. Un particulier ne lit que
+        // le prix de detail. portee nulle = contexte proprietaire/admin = plein.
+        boolean voitGros = portee == null
+                || portee.administrateur()
+                || (portee.boutiqueId() != null
+                        && portee.boutiqueId().equals(produit.getBoutiqueId()))
+                || (portee.professionnel() && Boolean.TRUE.equals(produit.getAccessiblePro()));
         Mono<List<VarianteResponse>> sesVariantes = variantes.findByProduitId(produit.getId())
-                .map(MarketMapper::versReponse).collectList();
+                .map(v -> MarketMapper.versReponse(v, voitGros)).collectList();
         Mono<List<CaracteristiqueResponse>> sesCaracteristiques =
                 caracteristiques.findByProduitIdOrderByPositionAsc(produit.getId())
                         .map(MarketMapper::versReponse).collectList();

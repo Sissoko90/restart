@@ -59,10 +59,21 @@ public final class MarketMapper {
                 produit.getCreatedAt());
     }
 
-    public static VarianteResponse versReponse(ProduitVariante variante) {
+    /**
+     * {@code voitGros} SCOPE les champs de gros : un particulier ne doit pas
+     * lire le prix de gros ni la quantite minimale — c'est un terme commercial
+     * B2B. On les efface (null) sauf pour qui a droit au gros : un
+     * professionnel sur un article ouvert au gros, un administrateur, ou le
+     * proprietaire de la boutique. Le prix de DETAIL reste toujours visible.
+     *
+     * <p>Masquer cote client ne suffirait pas : l'API ne doit pas emettre ce
+     * que l'appelant n'a pas le droit de voir.
+     */
+    public static VarianteResponse versReponse(ProduitVariante variante, boolean voitGros) {
         return new VarianteResponse(variante.getId(), variante.getSku(),
                 variante.getCouleur(), variante.getTaille(), variante.getPrix(),
-                variante.getPrixGros(), variante.getQuantiteMiniGros(),
+                voitGros ? variante.getPrixGros() : null,
+                voitGros ? variante.getQuantiteMiniGros() : null,
                 variante.getStock(), variante.getActif());
     }
 

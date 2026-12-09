@@ -1,10 +1,13 @@
 package com.restart.market_service.mapper;
 
+import com.restart.market_service.entities.ProduitVariante;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -72,5 +75,42 @@ class MarketMapperTest {
     @DisplayName("un identifiant tres court est rendu tel quel")
     void identifiantCourt() {
         assertThat(MarketMapper.libelleDAuteur("abc")).isEqualTo("abc");
+    }
+
+    // ==================================================================
+    // Le prix de GROS est un terme B2B : il ne doit pas fuiter vers un
+    // particulier. `versReponse(variante, voitGros)` l'efface pour les non-habilites.
+    // ==================================================================
+
+    private static ProduitVariante varianteAvecGros() {
+        ProduitVariante v = new ProduitVariante();
+        v.setId(UUID.randomUUID());
+        v.setPrix(5000L);
+        v.setPrixGros(3000L);
+        v.setQuantiteMiniGros(10);
+        v.setStock(5);
+        v.setActif(Boolean.TRUE);
+        return v;
+    }
+
+    @Test
+    @DisplayName("un non-habilite ne voit NI le prix de gros NI la quantite minimale")
+    void grosMasquePourNonHabilite() {
+        var r = MarketMapper.versReponse(varianteAvecGros(), false);
+        assertThat(r.prix())
+                .withFailMessage("Le prix de detail doit rester visible.")
+                .isEqualTo(5000L);
+        assertThat(r.prixGros())
+                .withFailMessage("Le prix de gros fuit vers un non-habilite (particulier).")
+                .isNull();
+        assertThat(r.quantiteMiniGros()).isNull();
+    }
+
+    @Test
+    @DisplayName("un acheteur habilite voit le prix de gros et la quantite minimale")
+    void grosVisiblePourHabilite() {
+        var r = MarketMapper.versReponse(varianteAvecGros(), true);
+        assertThat(r.prixGros()).isEqualTo(3000L);
+        assertThat(r.quantiteMiniGros()).isEqualTo(10);
     }
 }
