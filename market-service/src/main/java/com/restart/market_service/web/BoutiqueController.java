@@ -10,8 +10,10 @@ import com.restart.market_service.dto.request.VarianteRequest;
 import com.restart.market_service.dto.response.BoutiqueResponse;
 import com.restart.market_service.dto.response.PageResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.dto.response.StatistiquesBoutique;
 import com.restart.market_service.service.IBoutiqueService;
 import com.restart.market_service.service.IProduitService;
+import com.restart.market_service.service.StatistiquesBoutiqueService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -55,12 +57,14 @@ public class BoutiqueController {
     private final IBoutiqueService boutiques;
     private final IProduitService produits;
     private final Pagination pagination;
+    private final StatistiquesBoutiqueService statistiques;
 
     public BoutiqueController(IBoutiqueService boutiques, IProduitService produits,
-                              Pagination pagination) {
+                              Pagination pagination, StatistiquesBoutiqueService statistiques) {
         this.boutiques = boutiques;
         this.produits = produits;
         this.pagination = pagination;
+        this.statistiques = statistiques;
     }
 
     // ---------------------------------------------------------------- dossier
@@ -79,6 +83,17 @@ public class BoutiqueController {
     @Operation(summary = "Ma boutique, quel que soit son etat")
     public Mono<BoutiqueResponse> mienne(@AuthenticationPrincipal Jwt jeton) {
         return boutiques.mienne(jeton.getSubject());
+    }
+
+    @GetMapping("/moi/stats")
+    @Operation(summary = "Les chiffres de MA boutique",
+            description = "Articles par statut, stock, avis et nouveaux articles par jour. "
+                    + "Perimetre catalogue : les ventes vivent dans order-service.")
+    public Mono<StatistiquesBoutique> statistiques(
+            @AuthenticationPrincipal Jwt jeton,
+            @RequestParam(name = "jours", defaultValue = "30") int jours) {
+        int fenetre = Math.max(1, Math.min(jours, 365));
+        return statistiques.pourLeVendeur(jeton.getSubject(), fenetre);
     }
 
     @PutMapping("/moi")
