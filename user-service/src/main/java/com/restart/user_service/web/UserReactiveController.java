@@ -105,7 +105,9 @@ public class UserReactiveController {
         return appelant()
                 .flatMap(authUserId -> {
                     log.info(WebConstants.LOG_GET_CURRENT_USER, authUserId);
-                    return userService.getUserByAuthUserId(authUserId);
+                    // getOrCreate : ferme la course où le 1er /users/me devance
+                    // l'événement user.created (profil pas encore provisionné → 404).
+                    return userService.getOrCreateMyProfile(authUserId);
                 })
                 .map(ResponseEntity::ok);
     }

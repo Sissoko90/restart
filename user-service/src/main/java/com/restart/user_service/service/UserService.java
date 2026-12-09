@@ -21,6 +21,19 @@ public interface UserService {
     Mono<UserDetailDTO> getUserById(UUID id);
     
     Mono<UserDetailDTO> getUserByAuthUserId(String authUserId);
+
+    /**
+     * Le profil de l'appelant, créé À LA VOLÉE s'il manque encore.
+     *
+     * <p>Le profil applicatif naît d'un événement Kafka {@code user.created}
+     * publié par auth-service. À l'inscription, le tout premier {@code GET
+     * /users/me} peut DEVANCER cet événement : il rendait alors 404. Cette
+     * méthode ferme la course en provisionnant un profil minimal au besoin, puis
+     * en le relisant. Réservée au chemin SELF (l'appelant lit le sien) ;
+     * {@code getUserByAuthUserId} reste strict pour les appels internes et le
+     * listener, qui NE doivent pas créer à la lecture.
+     */
+    Mono<UserDetailDTO> getOrCreateMyProfile(String authUserId);
     
     // Note: getUserByEmail et getUserByPhone retirés car email/phone sont dans auth-service
     // Pour rechercher par email/phone, utiliser auth-service puis getUserByAuthUserId

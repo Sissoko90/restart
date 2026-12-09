@@ -136,6 +136,20 @@ public class UserServiceReactiveImpl implements UserService {
     }
 
     @Override
+    public Mono<UserDetailDTO> getOrCreateMyProfile(String authUserId) {
+        return getUserByAuthUserId(authUserId)
+                .onErrorResume(ResourceNotFoundException.class, absent -> {
+                    log.info("Provisionnement paresseux du profil self pour {} "
+                            + "(GET /users/me a devance l'evenement user.created)", authUserId);
+                    return createUser(UserCreationDTO.pourAuthUserId(authUserId))
+                            // Course : deux /me simultanes, l'un cree, l'autre
+                            // voit « deja existant » — sans gravite, on relit.
+                            .onErrorResume(ResourceAlreadyExistsException.class, dejaLa -> Mono.empty())
+                            .then(getUserByAuthUserId(authUserId));
+                });
+    }
+
+    @Override
     public Mono<UserDetailDTO> updateUser(UUID id, UserUpdateDTO dto) {
         log.info(AppConstants.LOG_UPDATING_USER, id);
 
