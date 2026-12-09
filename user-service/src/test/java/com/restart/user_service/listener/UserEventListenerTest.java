@@ -151,17 +151,27 @@ class UserEventListenerTest {
             assertThat(cree.getValue().role()).isNull();
         }
 
-        /** Idempotence : un événement rejoué ne doit pas créer de doublon. */
+        /**
+         * Idempotence : un événement rejoué ne recrée pas de doublon, MAIS il
+         * réconcilie le pays. Le profil a pu être créé à la volée par {@code GET
+         * /users/me} (course), donc sans pays ; l'événement porte le numéro
+         * vérifié, d'où le pays est déduit et posé si la colonne est vide.
+         */
         @Test
-        @DisplayName("un compte déjà présent n'est pas recréé")
+        @DisplayName("un compte déjà présent n'est pas recréé, mais son pays est réconcilié")
         void compteDejaPresent() {
             when(userService.getUserByAuthUserId(AUTH_USER_ID))
                     .thenReturn(Mono.just(detail()));
+            when(userService.reconcilierPaysSiManquant(AUTH_USER_ID, "ML"))
+                    .thenReturn(Mono.empty());
 
             StepVerifier.create(listener.aiguiller(
                             UserEventListener.TYPE_COMPTE_CREE, CHARGE)).verifyComplete();
 
             verify(userService, never()).createUser(any());
+            // +22300000000 → indicatif 223 → Mali. La réconciliation DOIT être
+            // tentée, sinon un compte neuf resterait sans pays (order-service 503).
+            verify(userService).reconcilierPaysSiManquant(AUTH_USER_ID, "ML");
         }
 
         @Test

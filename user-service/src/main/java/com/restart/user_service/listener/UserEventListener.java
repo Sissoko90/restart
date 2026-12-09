@@ -223,7 +223,15 @@ public class UserEventListener {
                 .flatMap(existant -> {
                     log.info(ListenerConstants.LOG_INFO_USER_ALREADY_EXISTS,
                             evenement.getAuthUserId());
-                    return Mono.<Void>empty();
+                    // Le profil existe peut-etre parce que GET /users/me l'a cree
+                    // A LA VOLEE (course avec cet evenement), donc SANS pays : le
+                    // chemin self n'a pas le numero. On reconcilie ici le pays
+                    // deduit du numero verifie — sinon la colonne country resterait
+                    // nulle et order-service refuserait la commande (503). Idempotent :
+                    // ne touche a rien si le pays est deja pose.
+                    return userService.reconcilierPaysSiManquant(
+                            evenement.getAuthUserId(),
+                            PaysDuNumero.deduire(evenement.getPhoneNumber()));
                 })
                 .onErrorResume(ResourceNotFoundException.class, absent ->
                         userService.createUser(UserCreationDTO.pourAuthUserId(

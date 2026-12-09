@@ -150,6 +150,28 @@ public class UserServiceReactiveImpl implements UserService {
     }
 
     @Override
+    public Mono<Void> reconcilierPaysSiManquant(String authUserId, String pays) {
+        if (pays == null || pays.isBlank()) {
+            return Mono.empty();
+        }
+        return userRepository.findByAuthUserId(authUserId)
+                .flatMap(user -> profileRepository.findByUserId(user.getId())
+                        .flatMap(profil -> {
+                            if (profil.getCountry() != null && !profil.getCountry().isBlank()) {
+                                // Déjà renseigné (profil normal) : ne rien écraser.
+                                return Mono.<Void>empty();
+                            }
+                            // Ligne créée à la volée (pays manquant) : on pose le
+                            // pays déduit, puis on évince le cache — sinon
+                            // order-service lirait encore un pays nul (503 caisse).
+                            profil.setCountry(pays);
+                            return profileRepository.save(profil)
+                                    .then(cache.invalider(user.getId(), authUserId));
+                        }))
+                .then();
+    }
+
+    @Override
     public Mono<UserDetailDTO> updateUser(UUID id, UserUpdateDTO dto) {
         log.info(AppConstants.LOG_UPDATING_USER, id);
 

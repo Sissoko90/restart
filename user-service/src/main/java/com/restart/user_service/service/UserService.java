@@ -34,6 +34,19 @@ public interface UserService {
      * listener, qui NE doivent pas créer à la lecture.
      */
     Mono<UserDetailDTO> getOrCreateMyProfile(String authUserId);
+
+    /**
+     * Pose le pays sur un profil qui n'en a PAS encore, puis évince le cache.
+     *
+     * <p>Réconciliation : un profil créé à la volée par {@link
+     * #getOrCreateMyProfile} n'a pas de pays (le chemin self n'a pas le numéro).
+     * Quand l'événement {@code user.created} arrive ensuite — porteur du pays
+     * déduit du numéro — il doit l'écrire sur la ligne existante plutôt que de
+     * l'ignorer, sans quoi un compte neuf resterait sans pays (order-service
+     * refuse alors la commande). Idempotent : si le pays est déjà renseigné, ne
+     * touche à rien.
+     */
+    Mono<Void> reconcilierPaysSiManquant(String authUserId, String pays);
     
     // Note: getUserByEmail et getUserByPhone retirés car email/phone sont dans auth-service
     // Pour rechercher par email/phone, utiliser auth-service puis getUserByAuthUserId
