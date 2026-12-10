@@ -34,7 +34,7 @@ public final class MarketMapper {
 
     public static BoutiqueResponse versReponse(Boutique boutique) {
         return new BoutiqueResponse(
-                boutique.getId(), boutique.getNom(), boutique.getDescription(),
+                boutique.getId(), boutique.getAuthUserId(), boutique.getNom(), boutique.getDescription(),
                 boutique.getRccm(), boutique.getNif(), boutique.getPays(),
                 boutique.getVille(), boutique.getAdresse(), boutique.getTelephone(),
                 boutique.getEmail(), boutique.getLogoDocumentId(), boutique.getCouvertureDocumentId(),

@@ -4,7 +4,9 @@ import com.restart.market_service.dto.request.DecisionRequest;
 import com.restart.market_service.dto.response.AvisResponse;
 import com.restart.market_service.dto.response.BoutiqueResponse;
 import com.restart.market_service.dto.response.CategorieResponse;
+import com.restart.market_service.dto.response.DocumentBoutiqueResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.enums.StatutBoutique;
 import com.restart.market_service.service.ICategorieService;
 import com.restart.market_service.service.IModerationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,10 +68,23 @@ public class AdminMarketController {
     // -------------------------------------------------------------- boutiques
 
     @GetMapping("/boutiques")
-    @Operation(summary = "Les boutiques en attente, les plus anciennes d'abord")
-    public Flux<BoutiqueResponse> boutiques(@RequestParam(required = false) Integer page,
+    @Operation(summary = "Les boutiques, filtrables par statut et recherche",
+            description = "Sans filtre : tous statuts, les plus recentes d'abord. "
+                    + "`statut` restreint a un etat ; `q` cherche sur nom, RCCM, NIF, ville.")
+    public Flux<BoutiqueResponse> boutiques(@RequestParam(required = false) StatutBoutique statut,
+                                            @RequestParam(required = false) String q,
+                                            @RequestParam(required = false) Integer page,
                                             @RequestParam(required = false) Integer taille) {
-        return moderation.boutiquesAModerer(pagination.page(page), pagination.taille(taille));
+        return moderation.boutiquesPourAdmin(statut, q,
+                pagination.page(page), pagination.taille(taille));
+    }
+
+    @GetMapping("/boutiques/{boutiqueId}/documents")
+    @Operation(summary = "Les pieces justificatives d'une boutique, avec lien signe",
+            description = "Pour l'examen du dossier : chaque piece porte un lien de "
+                    + "previsualisation signe par media-service (nul si non signable).")
+    public Flux<DocumentBoutiqueResponse> documentsBoutique(@PathVariable UUID boutiqueId) {
+        return moderation.documentsDeLaBoutique(boutiqueId);
     }
 
     @PostMapping("/boutiques/{boutiqueId}/decision")
@@ -80,6 +95,16 @@ public class AdminMarketController {
             @AuthenticationPrincipal Jwt jeton, @PathVariable UUID boutiqueId,
             @Valid @RequestBody DecisionRequest decision) {
         return moderation.deciderBoutique(jeton.getSubject(), boutiqueId, decision);
+    }
+
+    @DeleteMapping("/boutiques/{boutiqueId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer DEFINITIVEMENT une boutique",
+            description = "Efface la boutique, ses articles et ses pieces (cascade). "
+                    + "Irreversible. Les commandes passees gardent leur copie figee.")
+    public Mono<Void> supprimerBoutique(@AuthenticationPrincipal Jwt jeton,
+                                        @PathVariable UUID boutiqueId) {
+        return moderation.supprimerBoutique(jeton.getSubject(), boutiqueId);
     }
 
     // --------------------------------------------------------------- articles

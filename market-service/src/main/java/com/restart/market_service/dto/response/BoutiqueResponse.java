@@ -21,6 +21,14 @@ import java.util.UUID;
  */
 public record BoutiqueResponse(
         UUID id,
+        /**
+         * L'identifiant d'authentification du PROPRIETAIRE.
+         *
+         * <p>Rendu pour l'administration seule (elle y relie le compte, cf.
+         * {@code compteAvecRoles}). <b>Nulle dans {@link #publique(BoutiqueResponse)}</b> :
+         * un acheteur n'a pas a connaitre le sujet JWT d'un vendeur.
+         */
+        String authUserId,
         String nom,
         String description,
         String rccm,
@@ -38,7 +46,7 @@ public record BoutiqueResponse(
 
     /** La meme boutique, sans son dossier administratif. */
     public static BoutiqueResponse publique(BoutiqueResponse complete) {
-        return new BoutiqueResponse(complete.id(), complete.nom(), complete.description(),
+        return new BoutiqueResponse(complete.id(), null, complete.nom(), complete.description(),
                 null, null, complete.pays(), complete.ville(), complete.adresse(),
                 complete.telephone(), complete.email(), complete.logoDocumentId(),
                 complete.couvertureDocumentId(), complete.statut(), null,

@@ -3,7 +3,9 @@ package com.restart.market_service.service;
 import com.restart.market_service.dto.request.DecisionRequest;
 import com.restart.market_service.dto.response.AvisResponse;
 import com.restart.market_service.dto.response.BoutiqueResponse;
+import com.restart.market_service.dto.response.DocumentBoutiqueResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.enums.StatutBoutique;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -20,6 +22,28 @@ import java.util.UUID;
 public interface IModerationService {
 
     Flux<BoutiqueResponse> boutiquesAModerer(int page, int taille);
+
+    /**
+     * La liste d'administration des boutiques, tous statuts par defaut.
+     *
+     * @param statut restreint a un statut, ou {@code null} pour tous
+     * @param q      recherche sur nom/RCCM/NIF/ville, ou {@code null}
+     */
+    Flux<BoutiqueResponse> boutiquesPourAdmin(StatutBoutique statut, String q, int page, int taille);
+
+    /**
+     * Les pieces justificatives d'une boutique, avec leur lien signe de
+     * previsualisation (media-service). Pour l'examen du dossier par l'admin.
+     */
+    Flux<DocumentBoutiqueResponse> documentsDeLaBoutique(UUID boutiqueId);
+
+    /**
+     * Supprime DEFINITIVEMENT une boutique : ses articles, ses variantes, ses
+     * photos, ses caracteristiques et ses pieces partent en cascade (FK
+     * {@code ON DELETE CASCADE}). Les commandes passees gardent leur copie figee.
+     * Irreversible.
+     */
+    Mono<Void> supprimerBoutique(String moderateurId, UUID boutiqueId);
 
     Mono<BoutiqueResponse> deciderBoutique(String moderateurId, UUID boutiqueId,
                                            DecisionRequest decision);

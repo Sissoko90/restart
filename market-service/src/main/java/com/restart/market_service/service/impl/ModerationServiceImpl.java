@@ -1,9 +1,11 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.dto.request.DecisionRequest;
 import com.restart.market_service.dto.response.AvisResponse;
 import com.restart.market_service.dto.response.BoutiqueResponse;
+import com.restart.market_service.dto.response.DocumentBoutiqueResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.entities.Boutique;
 import com.restart.market_service.enums.StatutBoutique;
@@ -13,9 +15,12 @@ import com.restart.market_service.exception.RefusExplique;
 import com.restart.market_service.mapper.MarketMapper;
 import com.restart.market_service.metrics.MarketMetrics;
 import com.restart.market_service.repository.AvisRepository;
+import com.restart.market_service.repository.BoutiqueDocumentRepository;
 import com.restart.market_service.repository.BoutiqueRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.service.IModerationService;
+
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -66,27 +71,79 @@ public class ModerationServiceImpl implements IModerationService {
     private static final Logger log = LoggerFactory.getLogger(ModerationServiceImpl.class);
 
     private final BoutiqueRepository boutiques;
+    private final BoutiqueDocumentRepository documents;
     private final ProduitRepository produits;
     private final AvisRepository avis;
     private final CacheDePortee cache;
     private final MarketMetrics metriques;
     private final NotificateurDeDecision notificateur;
+    private final ClientMedia media;
 
-    public ModerationServiceImpl(BoutiqueRepository boutiques, ProduitRepository produits,
+    public ModerationServiceImpl(BoutiqueRepository boutiques, BoutiqueDocumentRepository documents,
+                                 ProduitRepository produits,
                                  AvisRepository avis, CacheDePortee cache,
                                  MarketMetrics metriques,
-                                 NotificateurDeDecision notificateur) {
+                                 NotificateurDeDecision notificateur, ClientMedia media) {
         this.boutiques = boutiques;
+        this.documents = documents;
         this.produits = produits;
         this.avis = avis;
         this.cache = cache;
         this.metriques = metriques;
         this.notificateur = notificateur;
+        this.media = media;
     }
 
     @Override
     public Flux<BoutiqueResponse> boutiquesAModerer(int page, int taille) {
         return boutiques.aModerer(taille, page * taille).map(MarketMapper::versReponse);
+    }
+
+    @Override
+    public Flux<BoutiqueResponse> boutiquesPourAdmin(StatutBoutique statut, String q,
+                                                     int page, int taille) {
+        // `statut` -> nom de l'enum (colonne varchar), ou null pour tous.
+        // `q` -> motif ILIKE echappe et entoure de %, ou null. On reutilise
+        // l'echappement eprouve des recherches produit (meme moteur, meme regle).
+        return boutiques.pourAdmin(
+                statut == null ? null : statut.name(),
+                ProduitServiceImpl.motifDeRecherche(q),
+                taille, page * taille)
+                .map(MarketMapper::versReponse);
+    }
+
+    @Override
+    public Flux<DocumentBoutiqueResponse> documentsDeLaBoutique(UUID boutiqueId) {
+        // Le dossier : chaque piece, avec un lien SIGNE de previsualisation.
+        // Un seul appel a media-service pour tous les documentId (il en absout
+        // ceux qu'il ne peut signer : l'entree manque alors de la carte, et
+        // l'url est nulle — l'ecran montre « non previsualisable »).
+        return documents.findByBoutiqueId(boutiqueId)
+                .collectList()
+                .flatMapMany(pieces -> {
+                    if (pieces.isEmpty()) return Flux.empty();
+                    return media.liensSignes(pieces.stream().map(p -> p.getDocumentId()).toList())
+                            .defaultIfEmpty(Map.of())
+                            .flatMapMany(liens -> Flux.fromIterable(pieces)
+                                    .map(p -> new DocumentBoutiqueResponse(
+                                            p.getType(), p.getDocumentId(),
+                                            liens.get(p.getDocumentId()))));
+                });
+    }
+
+    @Override
+    public Mono<Void> supprimerBoutique(String moderateurId, UUID boutiqueId) {
+        // Suppression DEFINITIVE. Les articles, variantes, photos,
+        // caracteristiques et pieces partent par cascade FK (ON DELETE CASCADE,
+        // schema V1). On evince la portee du proprietaire APRES la suppression :
+        // la boutique n'existant plus, son recalcul rendra la portee la plus
+        // etroite. Les commandes passees gardent leur copie figee.
+        return boutiques.findById(boutiqueId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(boutique -> boutiques.deleteById(boutiqueId)
+                        .then(cache.evincer(boutique.getAuthUserId()))
+                        .doOnSuccess(v -> log.info("Boutique {} SUPPRIMEE par {}",
+                                boutiqueId, moderateurId)));
     }
 
     @Override

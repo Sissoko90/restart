@@ -4,13 +4,17 @@ import com.restart.market_service.cache.CacheDePortee;
 import com.restart.market_service.dto.request.DecisionRequest;
 import com.restart.market_service.entities.Avis;
 import com.restart.market_service.entities.Boutique;
+import com.restart.market_service.entities.BoutiqueDocument;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.enums.StatutBoutique;
 import com.restart.market_service.enums.StatutModeration;
+import com.restart.market_service.enums.TypeDocumentBoutique;
 import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.exception.RefusExplique;
+import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.metrics.MarketMetrics;
 import com.restart.market_service.repository.AvisRepository;
+import com.restart.market_service.repository.BoutiqueDocumentRepository;
 import com.restart.market_service.repository.BoutiqueRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -20,15 +24,21 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,10 +56,12 @@ class ModerationServiceImplTest {
     private static final String MODERATEUR = "admin-1";
 
     private BoutiqueRepository boutiques;
+    private BoutiqueDocumentRepository documents;
     private ProduitRepository produits;
     private AvisRepository avis;
     private CacheDePortee cache;
     private NotificateurDeDecision notificateur;
+    private ClientMedia media;
     private ModerationServiceImpl service;
 
     @BeforeEach
@@ -70,8 +82,10 @@ class ModerationServiceImplTest {
         notificateur = mock(NotificateurDeDecision.class);
         when(notificateur.boutique(any(), any(), any(), any())).thenReturn(Mono.empty());
         when(notificateur.produit(any(), any(), any(), any())).thenReturn(Mono.empty());
-        service = new ModerationServiceImpl(boutiques, produits, avis, cache,
-                new MarketMetrics(new SimpleMeterRegistry()), notificateur);
+        documents = mock(BoutiqueDocumentRepository.class);
+        media = mock(ClientMedia.class);
+        service = new ModerationServiceImpl(boutiques, documents, produits, avis, cache,
+                new MarketMetrics(new SimpleMeterRegistry()), notificateur, media);
     }
 
     private static Boutique boutique(StatutBoutique statut) {
@@ -393,6 +407,77 @@ class ModerationServiceImplTest {
                             .isNotEqualTo("client-1")
                             .contains("…"))
                     .verifyComplete();
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Administration des boutiques")
+    class Administration {
+
+        @Test
+        @DisplayName("la liste admin traduit le statut en nom d'enum et delegue")
+        void listeAdmin() {
+            when(boutiques.pourAdmin(any(), any(), anyInt(), anyInt()))
+                    .thenReturn(Flux.just(boutique(StatutBoutique.SUSPENDUE)));
+
+            StepVerifier.create(service.boutiquesPourAdmin(StatutBoutique.SUSPENDUE, null, 0, 20))
+                    .assertNext(r -> assertThat(r.statut()).isEqualTo(StatutBoutique.SUSPENDUE))
+                    .verifyComplete();
+
+            // statut -> nom d'enum ; q nul -> motif nul ; taille/decalage calcules.
+            verify(boutiques).pourAdmin(eq("SUSPENDUE"), isNull(), eq(20), eq(0));
+        }
+
+        @Test
+        @DisplayName("les documents portent leur lien signe, nul si non signable")
+        void documents() {
+            UUID bid = UUID.randomUUID();
+            when(documents.findByBoutiqueId(bid)).thenReturn(Flux.just(
+                    piece(TypeDocumentBoutique.RCCM, "doc-rccm"),
+                    piece(TypeDocumentBoutique.NIF, "doc-nif")));
+            // media ne signe que RCCM : l'entree NIF manque de la carte.
+            when(media.liensSignes(anyList()))
+                    .thenReturn(Mono.just(Map.of("doc-rccm", "https://media/signe/rccm")));
+
+            StepVerifier.create(service.documentsDeLaBoutique(bid).collectList())
+                    .assertNext(docs -> {
+                        assertThat(docs).hasSize(2);
+                        assertThat(docs.get(0).url()).isEqualTo("https://media/signe/rccm");
+                        // Non signable -> url nulle, mais la piece reste listee.
+                        assertThat(docs.get(1).url()).isNull();
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("supprimer efface la boutique puis evince la portee du proprietaire")
+        void suppression() {
+            Boutique b = boutique(StatutBoutique.APPROUVEE);
+            when(boutiques.findById(b.getId())).thenReturn(Mono.just(b));
+            when(boutiques.deleteById(b.getId())).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.supprimerBoutique(MODERATEUR, b.getId())).verifyComplete();
+
+            verify(boutiques).deleteById(b.getId());
+            verify(cache).evincer("vendeur-1");
+        }
+
+        @Test
+        @DisplayName("supprimer une boutique inexistante rend une erreur")
+        void suppressionIntrouvable() {
+            UUID bid = UUID.randomUUID();
+            when(boutiques.findById(bid)).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.supprimerBoutique(MODERATEUR, bid)).verifyError();
+        }
+
+        private BoutiqueDocument piece(TypeDocumentBoutique type, String documentId) {
+            BoutiqueDocument d = new BoutiqueDocument();
+            d.setBoutiqueId(UUID.randomUUID());
+            d.setType(type);
+            d.setDocumentId(documentId);
+            return d;
         }
     }
 }

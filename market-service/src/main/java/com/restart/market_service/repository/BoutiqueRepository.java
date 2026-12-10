@@ -31,6 +31,27 @@ public interface BoutiqueRepository extends ReactiveCrudRepository<Boutique, UUI
     Flux<Boutique> aModerer(int limite, int decalage);
 
     /**
+     * La liste d'ADMINISTRATION : tous statuts par defaut, filtrable.
+     *
+     * <p>Contrairement a {@link #aModerer} (la file des seules EN_ATTENTE) et a
+     * {@link #approuvees} (la vitrine publique), celle-ci sert l'ecran de gestion
+     * des boutiques : {@code statut} nul = tous ; {@code motif} nul = pas de
+     * recherche, sinon un {@code ILIKE} (deja entoure de {@code %} par
+     * l'appelant) sur le nom, le RCCM, le NIF et la ville. Recents d'abord.
+     *
+     * @param statut le nom de l'enum {@link com.restart.market_service.enums.StatutBoutique}, ou {@code null}
+     * @param motif  le terme de recherche entoure de {@code %}, ou {@code null}
+     */
+    @Query("SELECT * FROM boutique "
+            + "WHERE (:statut IS NULL OR statut = :statut) "
+            + "  AND (:motif IS NULL OR nom ILIKE :motif ESCAPE '\\' "
+            + "       OR rccm ILIKE :motif ESCAPE '\\' "
+            + "       OR nif ILIKE :motif ESCAPE '\\' "
+            + "       OR ville ILIKE :motif ESCAPE '\\') "
+            + "ORDER BY created_at DESC LIMIT :limite OFFSET :decalage")
+    Flux<Boutique> pourAdmin(String statut, String motif, int limite, int decalage);
+
+    /**
      * La liste publique des boutiques approuvees, de la plus recente a la plus
      * ancienne. Meme critere que {@link #parIdentifiantSiApprouvee(UUID)} : une
      * boutique n'est visible d'un visiteur que si elle est APPROUVEE. On ne
