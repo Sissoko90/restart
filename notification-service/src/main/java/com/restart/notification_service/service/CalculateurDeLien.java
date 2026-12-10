@@ -57,6 +57,12 @@ public final class CalculateurDeLien {
         if (modele.equals("market.boutique-decision")) {
             return COMPTE_MA_BOUTIQUE;
         }
+        // Decision sur une PIECE du dossier (media) : meme suivi que la boutique.
+        // Le deposant y voit le motif du refus et redepose la piece — sans passer
+        // par le parcours de creation d'une boutique qu'il a deja ouverte.
+        if (modele.equals("media.document-decision")) {
+            return COMPTE_MA_BOUTIQUE;
+        }
         // Autres decisions de moderation (produit) : l'espace vendeur, ou le
         // destinataire gere ses articles — il y a forcement une boutique approuvee.
         if (modele.startsWith("market.")) {

@@ -18,6 +18,8 @@ import com.restart.media_service.repository.MediaAccessLogRepository;
 import com.restart.media_service.repository.MediaFileRepository;
 import com.restart.media_service.repository.UserDocumentRequirementRepository;
 import com.restart.media_service.service.*;
+import com.restart.commons.notification.DemandeDeNotification;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -60,6 +62,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final DocumentMetricsService documentMetricsService;
     private final CacheService cacheService;
     private final TransactionalOperator transactionalOperator;
+    private final PublicateurDeNotificationMedia publicateurNotification;
 
     /**
      * L'envoi d'un document.
@@ -1070,7 +1073,10 @@ public class DocumentServiceImpl implements DocumentService {
                     .onErrorResume(e -> {
                         log.error("Transaction failed for document approval: {}", documentId, e);
                         return Mono.error(new StorageException("Échec de l'approbation du document", e));
-                    });
+                    })
+                    // La décision est écrite : on prévient le déposant. Best-effort,
+                    // n'échoue jamais l'approbation (voir PublicateurDeNotificationMedia).
+                    .then(notifierDecision(document, "validee", null));
             });
     }
 
@@ -1097,8 +1103,38 @@ public class DocumentServiceImpl implements DocumentService {
                                 return requirementRepository.save(req);
                             })
                             .then(logAccess(documentId, adminId, "REJECT", null, null, null))
-                    );
+                    )
+                    // La décision est écrite : on prévient le déposant AVEC le motif,
+                    // sa seule indication de ce qu'il faut refaire. Best-effort.
+                    .then(notifierDecision(document, "refusee", reason));
             });
+    }
+
+    /**
+     * Prévient le DÉPOSANT d'une décision sur sa pièce, dans sa cloche.
+     *
+     * <p>Le défaut que ceci ferme : un document approuvé ou refusé ne prévenait
+     * personne. L'auteur revenait voir « au cas où », et pour un refus il
+     * attendait une réponse déjà rendue — puis redéposait le même fichier.
+     *
+     * <p>{@code destinataireId} = le {@code sub} du déposant ({@code getUserId()}),
+     * la même valeur que la boîte de réception lit du jeton. Le lien vers l'écran
+     * de suivi est calculé par notification-service ({@code CalculateurDeLien}),
+     * pas ici : media ne publie que le modèle et ses variables.
+     */
+    private Mono<Void> notifierDecision(MediaFile doc, String decision, String motif) {
+        String destinataire = doc.getUserId();
+        if (destinataire == null || destinataire.isBlank()) {
+            return Mono.empty();
+        }
+        String type = doc.getDocumentTypeCode() == null ? "" : doc.getDocumentTypeCode();
+        String motifTexte = (motif == null || motif.isBlank()) ? "—" : motif;
+        Map<String, String> variables = Map.of(
+                "typePiece", type,
+                "decision", decision,
+                "motif", motifTexte);
+        return publicateurNotification.publier(DemandeDeNotification.tempsReel(
+                destinataire, "media.document-decision", variables, "media-service"));
     }
 
     @Override
