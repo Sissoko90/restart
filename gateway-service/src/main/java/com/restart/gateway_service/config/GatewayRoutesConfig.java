@@ -1189,20 +1189,53 @@ public class GatewayRoutesConfig {
                                 logMessage, request.method(), request.uri(), statusCode);
                         }
 
+                        if (!response.statusCode().isError()) {
+                            log.debug("Success - {} {} - Status: {}",
+                                request.method(), request.uri(), statusCode);
+                        }
+
+                        // LE DEFAUT CORRIGE : le corps etait relu en `String`
+                        // (bodyToMono(String.class)) puis re-emis. Pour une
+                        // reponse BINAIRE — un PDF, une image — cela decode les
+                        // octets en UTF-8 : chaque octet invalide devient le
+                        // caractere de remplacement U+FFFD (EF BF BD), le fichier
+                        // gonfle et devient illisible (page blanche). La passerelle
+                        // porte TOUT le trafic : le telechargement d'une piece ou
+                        // d'une photo passait donc par ce hachoir a binaire.
+                        //
+                        // On distingue desormais le TEXTE (JSON/XML/text : relu en
+                        // String, comportement inchange, dont le repli « {} » sur
+                        // corps vide) du BINAIRE (streame tel quel, octet pour
+                        // octet, sans jamais le materialiser en chaine).
+                        boolean estTextuel = response.headers().contentType()
+                            .map(mt -> mt.isCompatibleWith(MediaType.APPLICATION_JSON)
+                                    || "text".equalsIgnoreCase(mt.getType())
+                                    || mt.isCompatibleWith(MediaType.APPLICATION_XML)
+                                    || mt.getSubtype().endsWith("+json")
+                                    || mt.getSubtype().endsWith("+xml"))
+                            // Pas de Content-Type : on suppose textuel, comme avant.
+                            .orElse(true);
+
+                        if (!estTextuel) {
+                            // Flux d'octets intact : les en-tetes amont (dont
+                            // Content-Type et Content-Length) sont recopies tels
+                            // quels, et le corps passe sans conversion.
+                            return ServerResponse
+                                .status(response.statusCode())
+                                .headers(h -> h.addAll(response.headers().asHttpHeaders()))
+                                .body(response.bodyToFlux(org.springframework.core.io.buffer.DataBuffer.class),
+                                      org.springframework.core.io.buffer.DataBuffer.class);
+                        }
+
                         // Construire la réponse en propageant le status et les headers
                         return response.bodyToMono(String.class)
                             .defaultIfEmpty("")
-                            .flatMap(responseBody -> {
-                                if (!response.statusCode().isError()) {
-                                    log.debug("Success - {} {} - Status: {}",
-                                        request.method(), request.uri(), statusCode);
-                                }
-                                return ServerResponse
+                            .flatMap(responseBody ->
+                                ServerResponse
                                     .status(response.statusCode())
                                     .headers(h -> h.addAll(response.headers().asHttpHeaders()))
                                     .contentType(response.headers().contentType().orElse(MediaType.APPLICATION_JSON))
-                                    .bodyValue(responseBody.isEmpty() ? "{}" : responseBody);
-                            });
+                                    .bodyValue(responseBody.isEmpty() ? "{}" : responseBody));
                     })
                     .onErrorResume(error -> {
                         // Gestion des erreurs de connexion ou timeout
