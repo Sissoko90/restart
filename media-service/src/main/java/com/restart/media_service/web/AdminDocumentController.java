@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
@@ -119,7 +120,7 @@ public class AdminDocumentController {
     }
 
     @GetMapping("/{documentId}/download")
-    public Mono<Flux<DataBuffer>> downloadDocument(
+    public Mono<ResponseEntity<Flux<DataBuffer>>> downloadDocument(
             @PathVariable String documentId,
             ServerWebExchange exchange) {
 

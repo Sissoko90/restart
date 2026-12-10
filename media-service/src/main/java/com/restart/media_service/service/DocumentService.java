@@ -110,9 +110,17 @@ public interface DocumentService {
     Mono<DocumentDetailResponse> getDocumentDetailsAdmin(String documentId);
     
     /**
-     * Télécharger un document (admin - sans restriction userId)
+     * Télécharger un document (admin - sans restriction userId).
+     *
+     * <p>Rend un {@link org.springframework.http.ResponseEntity} pour porter le
+     * vrai {@code Content-Type} (le type MIME stocké à l'envoi) et un
+     * {@code Content-Disposition: attachment} : sans le type, le client recevait
+     * un flux {@code octet-stream} « endommagé » et illisible ; le
+     * {@code attachment} empêche qu'une navigation directe vers l'URL n'affiche
+     * (donc n'exécute) un contenu déposé par un tiers.
      */
-    Mono<Flux<org.springframework.core.io.buffer.DataBuffer>> downloadDocumentAdmin(String documentId);
+    Mono<org.springframework.http.ResponseEntity<Flux<org.springframework.core.io.buffer.DataBuffer>>>
+            downloadDocumentAdmin(String documentId);
     
     /**
      * Supprimer un document (admin - sans restriction userId)

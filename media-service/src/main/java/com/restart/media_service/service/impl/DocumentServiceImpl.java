@@ -23,6 +23,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.multipart.FilePart;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.reactive.TransactionalOperator;
@@ -1251,7 +1255,7 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     @Override
-    public Mono<Flux<DataBuffer>> downloadDocumentAdmin(String documentId) {
+    public Mono<ResponseEntity<Flux<DataBuffer>>> downloadDocumentAdmin(String documentId) {
         log.info("Admin downloading document - ID: {}", documentId);
         long debut = System.currentTimeMillis();
 
@@ -1270,14 +1274,43 @@ public class DocumentServiceImpl implements DocumentService {
                     // serait franc et non un contenu faux.
                     .flatMap(octets -> unifiedEncryptionService.decryptDocument(
                             octets, document.getUserId(), document.getDocumentTypeCode()))
-                    .map(bytes -> Flux.<DataBuffer>just(
-                            DefaultDataBufferFactory.sharedInstance.wrap(bytes)));
+                    // En-têtes EXPLICITES : le vrai type MIME (sinon le client
+                    // recevait un octet-stream « endommagé », illisible) et un
+                    // Content-Disposition: attachment (une navigation directe
+                    // télécharge au lieu d'afficher — donc n'exécute pas un
+                    // contenu tiers). L'aperçu côté client se fait sur un blob
+                    // typé, en bac à sable.
+                    .map(bytes -> ResponseEntity.ok()
+                            .contentType(typeMediaOuOctets(document.getMimeType()))
+                            .header(HttpHeaders.CONTENT_DISPOSITION,
+                                    ContentDisposition.attachment()
+                                            .filename(document.getFileName() != null
+                                                    ? document.getFileName() : "document")
+                                            .build().toString())
+                            .<Flux<DataBuffer>>body(Flux.just(
+                                    DefaultDataBufferFactory.sharedInstance.wrap(bytes))));
             })
             .doOnSuccess(data -> {
                 log.info("Document downloaded by admin");
                 documentMetricsService.recordDownloadDuration(System.currentTimeMillis() - debut);
             })
             .doOnError(error -> log.error("Error downloading document: {}", error.getMessage()));
+    }
+
+    /**
+     * Le type MIME stocké, ou {@code application/octet-stream} à défaut. Un type
+     * absent ou mal formé ferait échouer {@code parseMediaType} : on retombe sur
+     * un type générique plutôt que de lever sur un téléchargement.
+     */
+    private static MediaType typeMediaOuOctets(String mime) {
+        if (mime == null || mime.isBlank()) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+        try {
+            return MediaType.parseMediaType(mime);
+        } catch (Exception invalide) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 
     /**
