@@ -1217,14 +1217,26 @@ public class GatewayRoutesConfig {
                             .orElse(true);
 
                         if (!estTextuel) {
-                            // Flux d'octets intact : les en-tetes amont (dont
-                            // Content-Type et Content-Length) sont recopies tels
-                            // quels, et le corps passe sans conversion.
-                            return ServerResponse
-                                .status(response.statusCode())
-                                .headers(h -> h.addAll(response.headers().asHttpHeaders()))
-                                .body(response.bodyToFlux(org.springframework.core.io.buffer.DataBuffer.class),
-                                      org.springframework.core.io.buffer.DataBuffer.class);
+                            // Corps BINAIRE bufferisé en OCTETS (byte[]), puis renvoyé.
+                            //
+                            // LE DEFAUT CORRIGE (2e passe) : on le STREAMAIT via
+                            // `exchangeToMono` + `ServerResponse.body(flux)`. Ce Mono
+                            // se termine dès les EN-TETES (le journal logue « Success »
+                            // en ~36 ms), mais le corps, lui, ne se terminait jamais
+                            // côté client — `fetch().blob()` restait en attente, l'aperçu
+                            // tournait indéfiniment. Bufferiser lit tout le corps AVANT
+                            // de répondre (comme le faisait la version String qui, elle,
+                            // aboutissait), mais en `byte[]` : aucune conversion UTF-8,
+                            // donc le binaire reste intact. Les pièces font quelques Mo
+                            // au plus — le coût mémoire est négligeable.
+                            return response.bodyToMono(byte[].class)
+                                .defaultIfEmpty(new byte[0])
+                                .flatMap(octets -> ServerResponse
+                                    .status(response.statusCode())
+                                    .headers(h -> h.addAll(response.headers().asHttpHeaders()))
+                                    .contentType(response.headers().contentType()
+                                        .orElse(MediaType.APPLICATION_OCTET_STREAM))
+                                    .bodyValue(octets));
                         }
 
                         // Construire la réponse en propageant le status et les headers
