@@ -2,6 +2,8 @@ package com.restart.media_service.web;
 
 import com.restart.media_service.dto.response.DocumentDetailResponse;
 import com.restart.media_service.dto.response.DocumentListResponse;
+import com.restart.media_service.exception.MediaNotFoundException;
+import com.restart.media_service.exception.StorageException;
 import com.restart.media_service.service.DocumentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -147,7 +149,20 @@ public class AdminDocumentController {
                 return reponse.writeWith(Mono.just(tampon));
             })
             .doOnSuccess(v -> log.info("Document {} downloaded by admin {}", documentId, adminId))
-            .doOnError(error -> log.error("Failed to download document {}: {}", documentId, error.getMessage()));
+            // Objet absent du stockage (enregistrement orphelin : ancien bucket ou
+            // ancien schema de chemin, fichier jamais stocke) -> 404 PROPRE, et non
+            // un 500 qui se lit comme une panne. L'erreur survient AVANT l'ecriture
+            // du corps, donc on peut encore poser le statut. L'ecran d'apercu montre
+            // alors « apercu indisponible » et invite a redeposer la piece.
+            .onErrorResume(error -> {
+                if (error instanceof StorageException || error instanceof MediaNotFoundException) {
+                    log.warn("Document {} introuvable dans le stockage : {}", documentId, error.getMessage());
+                    exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+                    return exchange.getResponse().setComplete();
+                }
+                log.error("Failed to download document {}: {}", documentId, error.getMessage());
+                return Mono.error(error);
+            });
     }
 
     /** Le type MIME stocké, ou {@code application/octet-stream} à défaut. */
