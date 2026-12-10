@@ -1042,7 +1042,14 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     @Override
-    @org.springframework.transaction.annotation.Transactional
+    // @Transactional RETIRÉ : il ouvrait une transaction MongoDB multi-document,
+    // or une transaction Mongo EXIGE un replica set (ou mongos). Sur un MongoDB
+    // standalone (dev), l'approbation échouait en 500 « Transaction numbers are
+    // only allowed on a replica set member or mongos ». Le rejet (rejectDocument)
+    // n'était déjà PAS transactionnel, et @Transactional a de même été retiré de
+    // l'envoi (voir uploadDocument) : on s'aligne. Les écritures (statut, exigence,
+    // cache, journal) restent enchaînées ; un échec partiel est rare et réparable
+    // par une nouvelle approbation, là où le 500 bloquait TOUTE validation.
     public Mono<Void> approveDocument(String documentId, String adminId) {
         return mediaFileRepository.findById(documentId)
             .switchIfEmpty(Mono.error(new MediaNotFoundException("Document non trouvé")))
