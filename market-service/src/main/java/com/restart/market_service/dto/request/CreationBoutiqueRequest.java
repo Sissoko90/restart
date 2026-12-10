@@ -40,5 +40,15 @@ public record CreationBoutiqueRequest(
 
         @Email(message = "L'adresse e-mail n'est pas valide")
         @Size(max = 160, message = "L'e-mail ne peut depasser 160 caracteres")
-        String email) {
+        String email,
+
+        /**
+         * La version des CGV + politique de SanKadi acceptee a l'OUVERTURE.
+         *
+         * <p>Pas de {@code @NotBlank} : ce DTO sert aussi a la MODIFICATION, qui ne
+         * redemande pas le consentement. C'est {@code creer()} qui l'exige et le
+         * compare a la version courante — accepter une version perimee est refuse.
+         */
+        @Size(max = 32, message = "Version de conditions invalide")
+        String conditionsVersion) {
 }

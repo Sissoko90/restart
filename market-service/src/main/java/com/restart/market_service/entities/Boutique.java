@@ -72,6 +72,19 @@ public class Boutique extends BaseEntity {
     @Column("decide_le")
     private LocalDateTime decideLe;
 
+    /** Version des CGV + politique de SanKadi acceptees a l'ouverture (preuve). */
+    @Column("conditions_version")
+    private String conditionsVersion;
+
+    /** Horodatage de l'acceptation des conditions — preuve du consentement. */
+    @Column("conditions_acceptees_le")
+    private LocalDateTime conditionsAccepteesLe;
+
+    public String getConditionsVersion() { return conditionsVersion; }
+    public void setConditionsVersion(String conditionsVersion) { this.conditionsVersion = conditionsVersion; }
+    public LocalDateTime getConditionsAccepteesLe() { return conditionsAccepteesLe; }
+    public void setConditionsAccepteesLe(LocalDateTime conditionsAccepteesLe) { this.conditionsAccepteesLe = conditionsAccepteesLe; }
+
     /** Le proprietaire est-il professionnel au sens de ce service. */
     public boolean estProfessionnelle() {
         return statut != null && statut.rendProfessionnel();

@@ -42,14 +42,19 @@ public record BoutiqueResponse(
         String couvertureDocumentId,
         StatutBoutique statut,
         String motifDecision,
+        /** Version des CGV acceptees a l'ouverture (preuve). Nulle en vitrine publique. */
+        String conditionsVersion,
+        /** Date d'acceptation des CGV (preuve). Nulle en vitrine publique. */
+        LocalDateTime conditionsAccepteesLe,
         LocalDateTime createdAt) {
 
-    /** La meme boutique, sans son dossier administratif. */
+    /** La meme boutique, sans son dossier administratif ni la preuve de consentement. */
     public static BoutiqueResponse publique(BoutiqueResponse complete) {
         return new BoutiqueResponse(complete.id(), null, complete.nom(), complete.description(),
                 null, null, complete.pays(), complete.ville(), complete.adresse(),
                 complete.telephone(), complete.email(), complete.logoDocumentId(),
                 complete.couvertureDocumentId(), complete.statut(), null,
+                null, null,
                 complete.createdAt());
     }
 }

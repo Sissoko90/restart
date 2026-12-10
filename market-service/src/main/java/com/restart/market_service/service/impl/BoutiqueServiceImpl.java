@@ -43,6 +43,16 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
 
     private static final Logger log = LoggerFactory.getLogger(BoutiqueServiceImpl.class);
 
+    /**
+     * Version COURANTE des CGV + politique de vente de SanKadi.
+     *
+     * <p>C'est l'ancre de la preuve de consentement : le client doit renvoyer
+     * exactement cette valeur (celle du texte qu'il a affiche). La changer quand le
+     * texte evolue force une nouvelle acceptation. Le FRONTEND porte la meme
+     * constante (src/data/conditionsVente.ts) — les deux doivent rester alignes.
+     */
+    static final String VERSION_CONDITIONS = "2026-12-11";
+
     private final BoutiqueRepository boutiques;
     private final BoutiqueDocumentRepository pieces;
     private final ProduitRepository produits;
@@ -71,6 +81,17 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
     }
 
     private Mono<BoutiqueResponse> creer(String authUserId, CreationBoutiqueRequest demande) {
+        // CONSENTEMENT OBLIGATOIRE : on n'ouvre pas une boutique sans acceptation
+        // EXPLICITE des CGV + politique de SanKadi, dans leur version COURANTE. Le
+        // client envoie la version qu'il a affichee ; si elle ne correspond pas
+        // (absente, ou texte perime), on refuse — l'utilisateur doit lire et
+        // accepter la version en vigueur. La preuve (version + horodatage) est
+        // ensuite ecrite sur la boutique, cf. plus bas.
+        if (!VERSION_CONDITIONS.equals(demande.conditionsVersion())) {
+            return Mono.error(RefusExplique.etatIncompatible(
+                    "Vous devez lire et accepter les Conditions generales de vente et la "
+                            + "politique de SanKadi pour ouvrir une boutique."));
+        }
         return profils.pour(authUserId)
                 // flatMap + justOrEmpty, et NON map.
                 //
@@ -95,6 +116,9 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                     appliquer(boutique, demande);
                     boutique.setPays(pays);
                     boutique.setStatut(StatutBoutique.EN_ATTENTE);
+                    // Preuve du consentement : version acceptee + horodatage.
+                    boutique.setConditionsVersion(VERSION_CONDITIONS);
+                    boutique.setConditionsAccepteesLe(java.time.LocalDateTime.now());
                     return boutiques.save(boutique);
                 })
                 .doOnNext(creee -> log.info("Boutique {} ouverte, en attente de moderation",
