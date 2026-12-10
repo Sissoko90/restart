@@ -6,8 +6,10 @@ import com.restart.media_service.service.DocumentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
@@ -120,7 +122,7 @@ public class AdminDocumentController {
     }
 
     @GetMapping("/{documentId}/download")
-    public Mono<ResponseEntity<Flux<DataBuffer>>> downloadDocument(
+    public Mono<Void> downloadDocument(
             @PathVariable String documentId,
             ServerWebExchange exchange) {
 
@@ -128,8 +130,36 @@ public class AdminDocumentController {
         log.info("Admin {} downloading document {}", adminId, documentId);
 
         return documentService.downloadDocumentAdmin(documentId)
-            .doOnSuccess(data -> log.info("Document {} downloaded by admin {}", documentId, adminId))
+            // Écriture DIRECTE dans la réponse (writeWith) : c'est le chemin fiable
+            // pour un flux d'octets avec en-têtes. On pose le vrai Content-Type
+            // (sinon le client reçoit un octet-stream illisible), la longueur
+            // exacte (sinon risque de troncature) et un Content-Disposition:
+            // attachment (une navigation directe télécharge au lieu d'exécuter).
+            .flatMap(contenu -> {
+                ServerHttpResponse reponse = exchange.getResponse();
+                reponse.getHeaders().setContentType(typeMediaOuOctets(contenu.mimeType()));
+                reponse.getHeaders().setContentLength(contenu.octets().length);
+                reponse.getHeaders().setContentDisposition(
+                        ContentDisposition.attachment()
+                                .filename(contenu.nomFichier() != null ? contenu.nomFichier() : "document")
+                                .build());
+                DataBuffer tampon = reponse.bufferFactory().wrap(contenu.octets());
+                return reponse.writeWith(Mono.just(tampon));
+            })
+            .doOnSuccess(v -> log.info("Document {} downloaded by admin {}", documentId, adminId))
             .doOnError(error -> log.error("Failed to download document {}: {}", documentId, error.getMessage()));
+    }
+
+    /** Le type MIME stocké, ou {@code application/octet-stream} à défaut. */
+    private static MediaType typeMediaOuOctets(String mime) {
+        if (mime == null || mime.isBlank()) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+        try {
+            return MediaType.parseMediaType(mime);
+        } catch (Exception invalide) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 
     @DeleteMapping("/{documentId}")

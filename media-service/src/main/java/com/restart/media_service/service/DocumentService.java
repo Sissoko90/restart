@@ -119,8 +119,7 @@ public interface DocumentService {
      * {@code attachment} empêche qu'une navigation directe vers l'URL n'affiche
      * (donc n'exécute) un contenu déposé par un tiers.
      */
-    Mono<org.springframework.http.ResponseEntity<Flux<org.springframework.core.io.buffer.DataBuffer>>>
-            downloadDocumentAdmin(String documentId);
+    Mono<com.restart.media_service.dto.response.ContenuDocument> downloadDocumentAdmin(String documentId);
     
     /**
      * Supprimer un document (admin - sans restriction userId)
