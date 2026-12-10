@@ -29,6 +29,7 @@ public final class CalculateurDeLien {
 
     private static final String COMPTE = "/compte";
     private static final String COMPTE_SECURITE = "/compte/securite";
+    private static final String COMPTE_MA_BOUTIQUE = "/compte/ma-boutique";
     private static final String VENDEUR = "/vendeur";
     private static final String ADMINISTRATION = "/administration";
 
@@ -50,8 +51,14 @@ public final class CalculateurDeLien {
         if (modele.startsWith("securite.")) {
             return COMPTE_SECURITE;
         }
-        // Decisions de moderation (boutique, produit) : l'espace vendeur, ou le
-        // destinataire gere sa boutique et ses produits.
+        // Decision sur la BOUTIQUE : le suivi du dossier, DANS « Mon SanKadi ».
+        // C'est le hub accessible meme non approuve (l'espace vendeur, lui, est
+        // reserve a une boutique approuvee) : on y lit le motif et on complete.
+        if (modele.equals("market.boutique-decision")) {
+            return COMPTE_MA_BOUTIQUE;
+        }
+        // Autres decisions de moderation (produit) : l'espace vendeur, ou le
+        // destinataire gere ses articles — il y a forcement une boutique approuvee.
         if (modele.startsWith("market.")) {
             return VENDEUR;
         }

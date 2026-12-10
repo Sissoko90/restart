@@ -59,6 +59,27 @@ public class ReactiveKafkaConfig {
     }
 
     /**
+     * Sender des DEMANDES DE NOTIFICATION (sujet {@code notification.demandee}).
+     *
+     * <p>La valeur part en JSON-string : le consommateur de notification-service
+     * ({@code DemandeDeNotificationListener}) lit la valeur avec un
+     * {@code StringDeserializer} puis {@code ObjectMapper.readValue(...,
+     * DemandeDeNotification.class)}. Un {@code StringSerializer} suffit donc —
+     * market n'a pas besoin de spring-kafka ni de JsonSerializer. On serialise
+     * nous-memes dans {@code PublicateurDeNotificationMarket}.
+     */
+    @Bean
+    public KafkaSender<String, String> notificationKafkaSender() {
+        Map<String, Object> props = new HashMap<>();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.ACKS_CONFIG, "all");
+        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        return KafkaSender.create(SenderOptions.create(props));
+    }
+
+    /**
      * Repli lorsque l'auto-configuration Jackson n'est pas active (contexte de
      * test allégé). En fonctionnement normal, Spring Boot fournit déjà cet objet.
      */

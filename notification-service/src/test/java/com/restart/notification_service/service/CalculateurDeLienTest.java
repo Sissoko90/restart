@@ -25,11 +25,20 @@ class CalculateurDeLienTest {
     }
 
     @Test
-    @DisplayName("les décisions de marché mènent à l'espace vendeur")
-    void market() {
-        assertThat(CalculateurDeLien.lienPour("market.produit-decision", Map.of()))
-                .isEqualTo("/vendeur");
+    @DisplayName("une décision de BOUTIQUE mène au suivi du dossier dans Mon SanKadi")
+    void decisionBoutique() {
+        // Le hub du suivi est accessible même NON approuvé ; l'espace vendeur, lui,
+        // est réservé à une boutique approuvée. La notif de décision de boutique
+        // doit donc mener au suivi, pas à l'espace vendeur.
         assertThat(CalculateurDeLien.lienPour("market.boutique-decision", Map.of()))
+                .isEqualTo("/compte/ma-boutique");
+    }
+
+    @Test
+    @DisplayName("une décision d'ARTICLE mène à l'espace vendeur")
+    void decisionProduit() {
+        // Qui a des articles a forcément une boutique approuvée.
+        assertThat(CalculateurDeLien.lienPour("market.produit-decision", Map.of()))
                 .isEqualTo("/vendeur");
     }
 

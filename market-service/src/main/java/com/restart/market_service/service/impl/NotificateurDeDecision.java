@@ -61,32 +61,53 @@ public class NotificateurDeDecision {
 
     private final IMessagerieSortante messagerie;
     private final ClientProfilUtilisateur profils;
+    private final PublicateurDeNotificationMarket publicateur;
 
     public NotificateurDeDecision(IMessagerieSortante messagerie,
-                                  ClientProfilUtilisateur profils) {
+                                  ClientProfilUtilisateur profils,
+                                  PublicateurDeNotificationMarket publicateur) {
         this.messagerie = messagerie;
         this.profils = profils;
+        this.publicateur = publicateur;
     }
 
     /** Une decision sur une boutique. */
     public Mono<Void> boutique(String authUserId, String nomBoutique, Sens sens,
                                String motif) {
-        return envoyer(authUserId, MODELE_BOUTIQUE,
-                Map.of("nomBoutique", texte(nomBoutique),
-                        "decision", sens.libelle(),
-                        "motif", texte(motif, SANS_MOTIF),
-                        "suite", sens.suitePourUneBoutique()),
-                "decision de boutique");
+        Map<String, String> variables = Map.of(
+                "nomBoutique", texte(nomBoutique),
+                "decision", sens.libelle(),
+                "motif", texte(motif, SANS_MOTIF),
+                "suite", sens.suitePourUneBoutique());
+        return envoyer(authUserId, MODELE_BOUTIQUE, variables, "decision de boutique")
+                .then(tempsReel(authUserId, MODELE_BOUTIQUE, variables));
     }
 
     /** Une decision sur un article. */
     public Mono<Void> produit(String authUserId, String nomProduit, Sens sens, String motif) {
-        return envoyer(authUserId, MODELE_PRODUIT,
-                Map.of("nomProduit", texte(nomProduit),
-                        "decision", sens.libelle(),
-                        "motif", texte(motif, SANS_MOTIF),
-                        "suite", sens.suitePourUnArticle()),
-                "decision d'article");
+        Map<String, String> variables = Map.of(
+                "nomProduit", texte(nomProduit),
+                "decision", sens.libelle(),
+                "motif", texte(motif, SANS_MOTIF),
+                "suite", sens.suitePourUnArticle());
+        return envoyer(authUserId, MODELE_PRODUIT, variables, "decision d'article")
+                .then(tempsReel(authUserId, MODELE_PRODUIT, variables));
+    }
+
+    /**
+     * La MEME decision, aussi en IN_APP + WEBSOCKET : la notification apparait
+     * dans le panneau du vendeur, et le clic le mene a la bonne page (le lien est
+     * calcule par notification-service via {@code CalculateurDeLien}). Le courriel
+     * ci-dessus laisse une trace durable ; ceci la rend visible tout de suite.
+     * Best-effort — ne fait jamais echouer la decision (deja en base).
+     */
+    private Mono<Void> tempsReel(String authUserId, String modele,
+                                 Map<String, String> variables) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return Mono.empty();
+        }
+        return publicateur.publier(DemandeDeNotification.tempsReel(
+                authUserId, modele, variables, "market-service"));
     }
 
     private Mono<Void> envoyer(String authUserId, String modele,
