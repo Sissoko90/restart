@@ -1083,7 +1083,7 @@ public class DocumentServiceImpl implements DocumentService {
                     })
                     // La décision est écrite : on prévient le déposant. Best-effort,
                     // n'échoue jamais l'approbation (voir PublicateurDeNotificationMedia).
-                    .then(notifierDecision(document, "validee", null));
+                    .then(notifierDecision(document, true, null));
             });
     }
 
@@ -1113,7 +1113,7 @@ public class DocumentServiceImpl implements DocumentService {
                     )
                     // La décision est écrite : on prévient le déposant AVEC le motif,
                     // sa seule indication de ce qu'il faut refaire. Best-effort.
-                    .then(notifierDecision(document, "refusee", reason));
+                    .then(notifierDecision(document, false, reason));
             });
     }
 
@@ -1129,19 +1129,26 @@ public class DocumentServiceImpl implements DocumentService {
      * de suivi est calculé par notification-service ({@code CalculateurDeLien}),
      * pas ici : media ne publie que le modèle et ses variables.
      */
-    private Mono<Void> notifierDecision(MediaFile doc, String decision, String motif) {
+    private Mono<Void> notifierDecision(MediaFile doc, boolean approuve, String motif) {
         String destinataire = doc.getUserId();
         if (destinataire == null || destinataire.isBlank()) {
             return Mono.empty();
         }
         String type = doc.getDocumentTypeCode() == null ? "" : doc.getDocumentTypeCode();
-        String motifTexte = (motif == null || motif.isBlank()) ? "—" : motif;
-        Map<String, String> variables = Map.of(
-                "typePiece", type,
-                "decision", decision,
-                "motif", motifTexte);
+        // Une VALIDATION n'a pas de motif a afficher : gabarit dedie, variables sans
+        // « motif ». Un refus garde le motif, seule indication de ce qu'il faut refaire.
+        final String modele;
+        final Map<String, String> variables;
+        if (approuve) {
+            modele = "media.document-approbation";
+            variables = Map.of("typePiece", type);
+        } else {
+            modele = "media.document-decision";
+            String motifTexte = (motif == null || motif.isBlank()) ? "—" : motif;
+            variables = Map.of("typePiece", type, "decision", "refusee", "motif", motifTexte);
+        }
         return publicateurNotification.publier(DemandeDeNotification.tempsReel(
-                destinataire, "media.document-decision", variables, "media-service"));
+                destinataire, modele, variables, "media-service"));
     }
 
     @Override

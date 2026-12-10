@@ -48,6 +48,8 @@ public class NotificateurDeDecision {
     private static final Logger log = LoggerFactory.getLogger(NotificateurDeDecision.class);
 
     static final String MODELE_BOUTIQUE = "market.boutique-decision";
+    // Approbation : gabarit SANS champ motif (une approbation n'a rien a expliquer).
+    static final String MODELE_BOUTIQUE_APPROBATION = "market.boutique-approbation";
     static final String MODELE_PRODUIT = "market.produit-decision";
 
     /**
@@ -74,13 +76,20 @@ public class NotificateurDeDecision {
     /** Une decision sur une boutique. */
     public Mono<Void> boutique(String authUserId, String nomBoutique, Sens sens,
                                String motif) {
-        Map<String, String> variables = Map.of(
-                "nomBoutique", texte(nomBoutique),
-                "decision", sens.libelle(),
-                "motif", texte(motif, SANS_MOTIF),
-                "suite", sens.suitePourUneBoutique());
-        return envoyer(authUserId, MODELE_BOUTIQUE, variables, "decision de boutique")
-                .then(tempsReel(authUserId, MODELE_BOUTIQUE, variables));
+        // Une APPROBATION n'a pas de motif a afficher : gabarit dedie, variables
+        // sans « motif » (le gabarit d'approbation ne la reclame pas). Un refus ou
+        // une suspension gardent le motif, seule indication de ce qu'il faut refaire.
+        boolean approuve = sens == Sens.APPROUVE;
+        String modele = approuve ? MODELE_BOUTIQUE_APPROBATION : MODELE_BOUTIQUE;
+        Map<String, String> variables = approuve
+                ? Map.of("nomBoutique", texte(nomBoutique),
+                        "suite", sens.suitePourUneBoutique())
+                : Map.of("nomBoutique", texte(nomBoutique),
+                        "decision", sens.libelle(),
+                        "motif", texte(motif, SANS_MOTIF),
+                        "suite", sens.suitePourUneBoutique());
+        return envoyer(authUserId, modele, variables, "decision de boutique")
+                .then(tempsReel(authUserId, modele, variables));
     }
 
     /** Une decision sur un article. */

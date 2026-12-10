@@ -54,13 +54,14 @@ public final class CalculateurDeLien {
         // Decision sur la BOUTIQUE : le suivi du dossier, DANS « Mon SanKadi ».
         // C'est le hub accessible meme non approuve (l'espace vendeur, lui, est
         // reserve a une boutique approuvee) : on y lit le motif et on complete.
-        if (modele.equals("market.boutique-decision")) {
+        // Decision OU approbation d'une boutique (deux gabarits : avec/sans motif).
+        if (modele.startsWith("market.boutique")) {
             return COMPTE_MA_BOUTIQUE;
         }
-        // Decision sur une PIECE du dossier (media) : meme suivi que la boutique.
-        // Le deposant y voit le motif du refus et redepose la piece — sans passer
-        // par le parcours de creation d'une boutique qu'il a deja ouverte.
-        if (modele.equals("media.document-decision")) {
+        // Decision OU validation d'une PIECE du dossier (media) : meme suivi que la
+        // boutique. Le deposant y voit le motif d'un refus et redepose la piece —
+        // sans passer par le parcours de creation d'une boutique deja ouverte.
+        if (modele.startsWith("media.document")) {
             return COMPTE_MA_BOUTIQUE;
         }
         // Autres decisions de moderation (produit) : l'espace vendeur, ou le
