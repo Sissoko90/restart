@@ -35,6 +35,7 @@ SERVICES=(
   "user-service:8083"
   "notification-service:8086"
   "market-service:8092"
+  "order-service:8093"
   "gateway-service:8081"
 )
 
