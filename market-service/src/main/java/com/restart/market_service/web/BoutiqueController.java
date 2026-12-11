@@ -11,6 +11,7 @@ import com.restart.market_service.dto.response.BoutiqueResponse;
 import com.restart.market_service.dto.response.PageResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.dto.response.StatistiquesBoutique;
+import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.service.IBoutiqueService;
 import com.restart.market_service.service.IProduitService;
 import com.restart.market_service.service.StatistiquesBoutiqueService;
@@ -18,6 +19,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -80,9 +82,20 @@ public class BoutiqueController {
     }
 
     @GetMapping("/moi")
-    @Operation(summary = "Ma boutique, quel que soit son etat")
-    public Mono<BoutiqueResponse> mienne(@AuthenticationPrincipal Jwt jeton) {
-        return boutiques.mienne(jeton.getSubject());
+    @Operation(summary = "Ma boutique, quel que soit son etat (204 si aucune)")
+    public Mono<ResponseEntity<BoutiqueResponse>> mienne(@AuthenticationPrincipal Jwt jeton) {
+        // 204 (et non 404) quand le compte n'a PAS de boutique : « ai-je une
+        // boutique ? » est une question legitime posee a chaque chargement (menu
+        // du compte, profil...), et la reponse « non » n'est pas une erreur. Un
+        // 404 remplissait la console de tout compte sans boutique (admins,
+        // acheteurs). Une VRAIE erreur (service indisponible...) garde son statut :
+        // on ne transforme que le NOT_FOUND d'« aucune boutique ».
+        return boutiques.mienne(jeton.getSubject())
+                .map(ResponseEntity::ok)
+                .onErrorResume(MarketException.class, erreur ->
+                        erreur.getStatusCode().value() == HttpStatus.NOT_FOUND.value()
+                                ? Mono.just(ResponseEntity.noContent().<BoutiqueResponse>build())
+                                : Mono.error(erreur));
     }
 
     @GetMapping("/moi/stats")
