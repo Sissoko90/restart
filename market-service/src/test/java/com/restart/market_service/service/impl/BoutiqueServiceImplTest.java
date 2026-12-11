@@ -71,7 +71,8 @@ class BoutiqueServiceImplTest {
 
     private static CreationBoutiqueRequest demande(String rccm, String nif) {
         return new CreationBoutiqueRequest("Sankadi", "Gros et detail", rccm, nif,
-                "Bamako", "Rue 100", "+22300000000", "contact@sankadi.ml");
+                "Bamako", "Rue 100", "+22300000000", "contact@sankadi.ml",
+                BoutiqueServiceImpl.VERSION_CONDITIONS);
     }
 
     private static Boutique existante(StatutBoutique statut) {

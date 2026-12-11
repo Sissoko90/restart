@@ -51,6 +51,7 @@ public class NotificateurDeDecision {
     // Approbation : gabarit SANS champ motif (une approbation n'a rien a expliquer).
     static final String MODELE_BOUTIQUE_APPROBATION = "market.boutique-approbation";
     static final String MODELE_PRODUIT = "market.produit-decision";
+    static final String MODELE_PRODUIT_APPROBATION = "market.produit-approbation";
 
     /**
      * Ce qu'on affiche quand le moderateur n'a pas laisse de motif.
@@ -94,13 +95,18 @@ public class NotificateurDeDecision {
 
     /** Une decision sur un article. */
     public Mono<Void> produit(String authUserId, String nomProduit, Sens sens, String motif) {
-        Map<String, String> variables = Map.of(
-                "nomProduit", texte(nomProduit),
-                "decision", sens.libelle(),
-                "motif", texte(motif, SANS_MOTIF),
-                "suite", sens.suitePourUnArticle());
-        return envoyer(authUserId, MODELE_PRODUIT, variables, "decision d'article")
-                .then(tempsReel(authUserId, MODELE_PRODUIT, variables));
+        // Comme la boutique : une APPROBATION n'affiche pas de motif (gabarit dedie).
+        boolean approuve = sens == Sens.APPROUVE;
+        String modele = approuve ? MODELE_PRODUIT_APPROBATION : MODELE_PRODUIT;
+        Map<String, String> variables = approuve
+                ? Map.of("nomProduit", texte(nomProduit),
+                        "suite", sens.suitePourUnArticle())
+                : Map.of("nomProduit", texte(nomProduit),
+                        "decision", sens.libelle(),
+                        "motif", texte(motif, SANS_MOTIF),
+                        "suite", sens.suitePourUnArticle());
+        return envoyer(authUserId, modele, variables, "decision d'article")
+                .then(tempsReel(authUserId, modele, variables));
     }
 
     /**
