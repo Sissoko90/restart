@@ -395,6 +395,7 @@ public class JwtWebFilter implements WebFilter {
                 // pratique ; l'ecriture reste sous /admin/settings (authentifiee).
                 || path.equals("/api/v1/settings/banniere")
                 || path.equals("/api/v1/settings/bannieres")
+                || path.equals("/api/v1/settings/affiches")
                 || path.equals("/api/v1/settings/theme-actif")
                 || path.equals("/api/v1/settings/hero-images")
                 || path.startsWith("/actuator/")

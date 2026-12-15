@@ -34,6 +34,7 @@ public class SettingController {
 
     private final ISettingService settingService;
     private final com.restart.setting_service.service.IBanniereService banniereService;
+    private final com.restart.setting_service.service.IAfficheService afficheService;
     private final com.restart.setting_service.service.IThemeService themeService;
     private final com.restart.setting_service.service.IHeroImageService heroImageService;
 
@@ -53,6 +54,14 @@ public class SettingController {
                     + "triées ; le site les fait tourner une à une.")
     public Flux<com.restart.setting_service.dto.response.BanniereResponse> getBannieres() {
         return banniereService.aAfficher();
+    }
+
+    @GetMapping("/affiches")
+    @Operation(summary = "Les affiches de l'accueil",
+            description = "Endpoint PUBLIC : les affiches actives et dans leur fenêtre, triées ; "
+                    + "le carrousel d'accueil les fait défiler.")
+    public Flux<com.restart.setting_service.dto.response.AfficheResponse> getAffiches() {
+        return afficheService.aAfficher();
     }
 
     @GetMapping("/hero-images")

@@ -31,6 +31,7 @@ public class AdminSettingController {
 
     private final ISettingService settingService;
     private final com.restart.setting_service.service.IBanniereService banniereService;
+    private final com.restart.setting_service.service.IAfficheService afficheService;
     private final com.restart.setting_service.service.IThemeService themeService;
     private final com.restart.setting_service.service.IHeroImageService heroImageService;
 
@@ -85,6 +86,41 @@ public class AdminSettingController {
     @Operation(summary = "Supprimer une bannière")
     public Mono<Void> supprimerBanniere(@PathVariable java.util.UUID id) {
         return banniereService.supprimer(id);
+    }
+
+    // --------------------------------------------------------------- affiches
+
+    @GetMapping("/affiches")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Toutes les affiches (gestion)")
+    public reactor.core.publisher.Flux<com.restart.setting_service.dto.response.AfficheResponse> affiches() {
+        return afficheService.toutes();
+    }
+
+    @PostMapping("/affiches")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    @Operation(summary = "Créer une affiche")
+    public Mono<com.restart.setting_service.dto.response.AfficheResponse> creerAffiche(
+            @Valid @RequestBody com.restart.setting_service.dto.request.AfficheRequest demande) {
+        return afficheService.creer(demande);
+    }
+
+    @PutMapping("/affiches/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Modifier une affiche")
+    public Mono<com.restart.setting_service.dto.response.AfficheResponse> modifierAffiche(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody com.restart.setting_service.dto.request.AfficheRequest demande) {
+        return afficheService.modifier(id, demande);
+    }
+
+    @DeleteMapping("/affiches/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer une affiche")
+    public Mono<Void> supprimerAffiche(@PathVariable java.util.UUID id) {
+        return afficheService.supprimer(id);
     }
 
     // ----------------------------------------------------- images du hero

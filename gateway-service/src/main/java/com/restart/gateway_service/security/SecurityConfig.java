@@ -168,6 +168,7 @@ public class SecurityConfig {
                         // sous /api/v1/admin/settings (authentifiée, rôle admin).
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/banniere").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/bannieres").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/affiches").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/theme-actif").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/hero-images").permitAll()
                         // `/swagger-resources/**` a ete RETIRE : chemin springfox,

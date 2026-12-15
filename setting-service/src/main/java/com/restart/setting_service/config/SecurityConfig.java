@@ -38,6 +38,7 @@ public class SecurityConfig {
             // reste des réglages reste sous authentification.
             .cheminExact("/settings/banniere")
             .cheminExact("/settings/bannieres")
+            .cheminExact("/settings/affiches")
             .cheminExact("/settings/theme-actif")
             .cheminExact("/settings/hero-images")
             .construire();
