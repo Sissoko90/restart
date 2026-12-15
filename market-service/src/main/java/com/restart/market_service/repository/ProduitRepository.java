@@ -76,13 +76,12 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
     @Query("SELECT p.* FROM produit p JOIN boutique b ON b.id = p.boutique_id "
             + "WHERE " + PorteeDuCatalogue.CLAUSE_SQL
             + " AND (:categorieId IS NULL OR p.categorie_id = :categorieId) "
-            + " AND (:marqueId IS NULL OR p.marque_id = :marqueId) "
             + " AND (:vitrineId IS NULL OR p.boutique_id = :vitrineId) "
             + " AND (:motif IS NULL OR p.nom ILIKE :motif ESCAPE '\\' "
             + "     OR p.description ILIKE :motif ESCAPE '\\') "
             + "ORDER BY p.created_at DESC LIMIT :limite OFFSET :decalage")
     Flux<Produit> catalogue(boolean administrateur, UUID boutiqueId, boolean professionnel,
-                            String pays, UUID categorieId, UUID marqueId, UUID vitrineId,
+                            String pays, UUID categorieId, UUID vitrineId,
                             String motif, int limite, int decalage);
 
     /**
@@ -96,13 +95,12 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
     @Query("SELECT COUNT(*) FROM produit p JOIN boutique b ON b.id = p.boutique_id "
             + "WHERE " + PorteeDuCatalogue.CLAUSE_SQL
             + " AND (:categorieId IS NULL OR p.categorie_id = :categorieId) "
-            + " AND (:marqueId IS NULL OR p.marque_id = :marqueId) "
             + " AND (:vitrineId IS NULL OR p.boutique_id = :vitrineId) "
             + " AND (:motif IS NULL OR p.nom ILIKE :motif ESCAPE '\\' "
             + "     OR p.description ILIKE :motif ESCAPE '\\')")
     Mono<Long> compterLeCatalogue(boolean administrateur, UUID boutiqueId,
                                   boolean professionnel, String pays, UUID categorieId,
-                                  UUID marqueId, UUID vitrineId, String motif);
+                                  UUID vitrineId, String motif);
 
     /**
      * Un produit par son identifiant, SI la portee le permet.

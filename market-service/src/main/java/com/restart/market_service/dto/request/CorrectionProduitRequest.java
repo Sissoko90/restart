@@ -28,7 +28,6 @@ public record CorrectionProduitRequest(
         @Size(max = 20000) String description,
         Long prix,
         UUID categorieId,
-        UUID marqueId,
         Boolean accessibleParticulier,
         Boolean accessiblePro,
         @Valid List<CaracteristiqueRequest> caracteristiques,

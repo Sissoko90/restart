@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 /**
  * Creation ou modification d'une affiche par l'administration.
@@ -37,14 +36,5 @@ public record AfficheRequest(
         LocalDateTime fin,
 
         @Size(max = 64)
-        String imageDocumentId,
-
-        // --- Campagne : tous OPTIONNELS (null = pas de video / pas de ciblage) ---
-
-        @Size(max = 500, message = "L'URL de la video ne peut depasser 500 caracteres")
-        String videoUrl,
-
-        UUID cibleCategorieId,
-
-        UUID cibleMarqueId) {
+        String imageDocumentId) {
 }

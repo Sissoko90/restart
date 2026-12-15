@@ -25,6 +25,13 @@ public interface IEvenementService {
     /** Tous les evenements, pour l'administration. */
     Flux<EvenementResponse> toutes();
 
+    /**
+     * Le detail admin d'un evenement par son id, avec TOUTES ses journees
+     * (actives ET inactives) : l'ecran de gestion doit revoir exactement ce qui
+     * a ete pose pour l'editer. Erreur 404 si l'id est inconnu.
+     */
+    Mono<EvenementResponse> parId(UUID id);
+
     Mono<EvenementResponse> creer(CreationEvenementRequest demande);
 
     Mono<EvenementResponse> modifier(UUID id, MajEvenementRequest demande);

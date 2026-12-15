@@ -2,20 +2,15 @@ package com.restart.market_service.web;
 
 import com.restart.market_service.dto.request.CorrectionAvisRequest;
 import com.restart.market_service.dto.request.CorrectionProduitRequest;
-import com.restart.market_service.dto.request.CreationMarqueRequest;
 import com.restart.market_service.dto.request.DecisionRequest;
-import com.restart.market_service.dto.request.GalerieMarqueRequest;
-import com.restart.market_service.dto.request.MajMarqueRequest;
 import com.restart.market_service.dto.response.AvisResponse;
 import com.restart.market_service.dto.response.BoutiqueResponse;
 import com.restart.market_service.dto.response.CategorieResponse;
 import com.restart.market_service.dto.response.DocumentBoutiqueResponse;
-import com.restart.market_service.dto.response.MarqueResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.enums.StatutBoutique;
 import com.restart.market_service.enums.StatutModeration;
 import com.restart.market_service.service.ICategorieService;
-import com.restart.market_service.service.IMarqueService;
 import com.restart.market_service.service.IModerationService;
 import com.restart.market_service.service.IProduitService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,16 +61,14 @@ public class AdminMarketController {
     private final IModerationService moderation;
     private final IProduitService produits;
     private final ICategorieService categories;
-    private final IMarqueService marques;
     private final Pagination pagination;
 
     public AdminMarketController(IModerationService moderation, IProduitService produits,
-                                 ICategorieService categories, IMarqueService marques,
+                                 ICategorieService categories,
                                  Pagination pagination) {
         this.moderation = moderation;
         this.produits = produits;
         this.categories = categories;
-        this.marques = marques;
         this.pagination = pagination;
     }
 
@@ -259,58 +252,5 @@ public class AdminMarketController {
     @Operation(summary = "Supprimer une categorie vide")
     public Mono<Void> supprimerCategorie(@PathVariable UUID categorieId) {
         return categories.supprimer(categorieId);
-    }
-
-    // -------------------------------------------------------------- marques
-
-    @GetMapping("/marques")
-    @Operation(summary = "Toutes les marques (gestion)",
-            description = "Actives et inactives, pour que l'admin puisse reactiver une marque.")
-    public reactor.core.publisher.Flux<MarqueResponse> listerMarques() {
-        return marques.toutes();
-    }
-
-    @PostMapping("/marques")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Creer une marque",
-            description = "Nom + identite de vitrine (histoire, reseaux, video, logo, "
-                    + "banniere). Le slug est derive du nom. Les liens sont valides "
-                    + "strictement (schema http(s), hote exact en liste blanche).")
-    public Mono<MarqueResponse> creerMarque(@Valid @RequestBody CreationMarqueRequest demande) {
-        return marques.creer(demande);
-    }
-
-    @PutMapping("/marques/{marqueId}")
-    @Operation(summary = "Modifier une marque",
-            description = "Le slug ne change PAS avec le nom : une URL publiee et "
-                    + "indexee ne doit pas mourir sur une correction de libelle.")
-    public Mono<MarqueResponse> modifierMarque(@PathVariable UUID marqueId,
-                                               @Valid @RequestBody MajMarqueRequest demande) {
-        return marques.modifier(marqueId, demande);
-    }
-
-    @DeleteMapping("/marques/{marqueId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Supprimer une marque",
-            description = "Les articles qui la referencaient perdent leur marque "
-                    + "(ON DELETE SET NULL) ; ils ne sont pas supprimes.")
-    public Mono<Void> supprimerMarque(@PathVariable UUID marqueId) {
-        return marques.supprimer(marqueId);
-    }
-
-    @PutMapping("/marques/{marqueId}/actif/{actif}")
-    @Operation(summary = "Activer ou masquer une marque")
-    public Mono<MarqueResponse> definirActifMarque(@PathVariable UUID marqueId,
-                                                   @PathVariable boolean actif) {
-        return marques.definirActif(marqueId, actif);
-    }
-
-    @PutMapping("/marques/{marqueId}/galerie")
-    @Operation(summary = "Remplacer la galerie d'affiches d'une marque",
-            description = "Etat complet et ordonne. Les fichiers vivent chez media-service ; "
-                    + "seuls leurs identifiants arrivent ici.")
-    public Mono<MarqueResponse> galerieMarque(@PathVariable UUID marqueId,
-                                              @Valid @RequestBody GalerieMarqueRequest demande) {
-        return marques.remplacerGalerie(marqueId, demande.documentIds());
     }
 }

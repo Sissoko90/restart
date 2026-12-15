@@ -168,6 +168,14 @@ public class AdminSettingController {
         return evenementService.toutes();
     }
 
+    @GetMapping("/events/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Un evenement et TOUTES ses journees (pour l'edition)")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> evenement(
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID id) {
+        return evenementService.parId(id);
+    }
+
     @PostMapping("/events")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)

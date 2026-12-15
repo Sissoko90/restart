@@ -315,8 +315,6 @@ public class SecurityConfig {
                                 "/api/v1/market/produits",
                                 "/api/v1/market/produits/**",
                                 "/api/v1/market/categories",
-                                "/api/v1/market/marques",
-                                "/api/v1/market/marques/**",
                                 "/api/v1/market/recherches/**",
                                 "/api/v1/market/boutiques/**").permitAll()
 

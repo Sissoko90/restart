@@ -36,9 +36,6 @@ public record CreationProduitRequest(
 
         UUID categorieId,
 
-        /** La marque de l'article (referentiel transverse). Optionnelle. */
-        UUID marqueId,
-
         // Les deux CANAUX de vente, independants. Au moins un doit etre vrai —
         // verifie dans le service, pas par annotation (deux champs lies).
         @NotNull(message = "Le canal particulier est requis (true/false)")

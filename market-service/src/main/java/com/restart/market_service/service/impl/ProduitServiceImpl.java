@@ -116,7 +116,7 @@ public class ProduitServiceImpl implements IProduitService {
     @Override
     public Mono<PageResponse<ProduitResponse>> catalogue(PorteeDuCatalogue portee,
                                                          UUID categorieId, UUID vitrineId,
-                                                         UUID marqueId, String recherche,
+                                                         String recherche,
                                                          int page, int taille) {
         int decalage = page * taille;
         String motif = motifDeRecherche(recherche);
@@ -134,11 +134,11 @@ public class ProduitServiceImpl implements IProduitService {
         // duplication. Les criteres se neutralisent maintenant par IS NULL,
         // et il n'y a plus de combinaison a oublier.
         Flux<Produit> trouves = produits.catalogue(portee.administrateur(), portee.boutiqueId(),
-                portee.professionnel(), portee.pays(), categorieId, marqueId, vitrineId, motif,
+                portee.professionnel(), portee.pays(), categorieId, vitrineId, motif,
                 taille, decalage);
         Mono<Long> total = produits.compterLeCatalogue(portee.administrateur(),
                 portee.boutiqueId(), portee.professionnel(), portee.pays(), categorieId,
-                marqueId, vitrineId, motif);
+                vitrineId, motif);
 
         // La duree est mesuree BOUT EN BOUT : lecture, enrichissement et appel
         // a media-service compris. Chronometrer la seule requete SQL
@@ -273,7 +273,6 @@ public class ProduitServiceImpl implements IProduitService {
                     if (demande.description() != null) produit.setDescription(demande.description());
                     if (demande.prix() != null) produit.setPrix(demande.prix());
                     if (demande.categorieId() != null) produit.setCategorieId(demande.categorieId());
-                    if (demande.marqueId() != null) produit.setMarqueId(demande.marqueId());
                     if (demande.accessibleParticulier() != null) {
                         produit.setAccessibleParticulier(demande.accessibleParticulier());
                     }
@@ -675,7 +674,6 @@ public class ProduitServiceImpl implements IProduitService {
         produit.setDevise(demande.devise() == null || demande.devise().isBlank()
                 ? DEVISE_PAR_DEFAUT : demande.devise().toUpperCase());
         produit.setCategorieId(demande.categorieId());
-        produit.setMarqueId(demande.marqueId());
         produit.setAccessibleParticulier(demande.accessibleParticulier());
         produit.setAccessiblePro(demande.accessiblePro());
     }

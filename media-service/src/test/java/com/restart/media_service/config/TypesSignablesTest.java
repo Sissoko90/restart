@@ -42,7 +42,7 @@ class TypesSignablesTest {
      */
     private static final List<String> SIGNABLES_ATTENDUS =
             List.of("PHOTO_PRODUIT", "LOGO_BOUTIQUE", "COUVERTURE_BOUTIQUE",
-                    "IMAGE_CATEGORIE", "IMAGE_BOUTIQUE", "IMAGE_MARQUE");
+                    "IMAGE_CATEGORIE", "IMAGE_BOUTIQUE");
 
     @Test
     @DisplayName("seuls la photo de produit et les images de boutique sont signables")

@@ -73,6 +73,15 @@ public class EvenementServiceImpl implements IEvenementService {
                 .flatMapMany(liste -> signerListe(liste).flatMapMany(Flux::fromIterable));
     }
 
+    @Override
+    public Mono<EvenementResponse> parId(UUID id) {
+        return evenements.findById(id)
+                .switchIfEmpty(Mono.error(introuvable()))
+                // `false` = toutes les journees (inactives comprises) : l'admin
+                // edite l'etat complet, pas seulement ce qui est publie.
+                .flatMap(e -> avecJournees(e, false));
+    }
+
     // ================================================================
     // ADMINISTRATION
     // ================================================================

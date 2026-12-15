@@ -138,7 +138,7 @@ class ProduitServiceImplTest {
 
     private static CreationProduitRequest demande() {
         return new CreationProduitRequest("Bazin riche", "Qualite superieure",
-                25_000L, null, null, null, true, false);
+                25_000L, null, null, true, false);
     }
 
     private static Produit approuve() {
@@ -442,12 +442,12 @@ class ProduitServiceImplTest {
         void catalogueChronometre() {
             var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
             when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
-                    any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
             when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
-                    anyString(), any(), any(), any(), any())).thenReturn(Mono.just(0L));
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
 
             long avant = metriques.dureeDuCatalogue().count();
-            service.catalogue(portee, null, null, null, null, 0, 20).block();
+            service.catalogue(portee, null, null, null, 0, 20).block();
 
             assertThat(metriques.dureeDuCatalogue().count())
                     .withFailMessage("""
@@ -475,16 +475,16 @@ class ProduitServiceImplTest {
         void porteeTransmise() {
             var portee = new PorteeDuCatalogue("u-1", "ML", MA_BOUTIQUE, true, false);
             when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
-                    any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
             when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
-                    anyString(), any(), any(), any(), any())).thenReturn(Mono.just(0L));
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
 
-            service.catalogue(portee, null, null, null, null, 2, 10).block();
+            service.catalogue(portee, null, null, null, 2, 10).block();
 
             verify(produits).catalogue(eq(false), eq(MA_BOUTIQUE), eq(true), eq("ML"),
-                    eq(null), eq(null), eq(null), eq(null), eq(10), eq(20));
+                    eq(null), eq(null), eq(null), eq(10), eq(20));
             verify(produits).compterLeCatalogue(eq(false), eq(MA_BOUTIQUE), eq(true),
-                    eq("ML"), eq(null), eq(null), eq(null), eq(null));
+                    eq("ML"), eq(null), eq(null), eq(null));
         }
 
         /**
@@ -502,16 +502,16 @@ class ProduitServiceImplTest {
             var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
             UUID rayon = UUID.randomUUID();
             when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
-                    any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
             when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
-                    anyString(), any(), any(), any(), any())).thenReturn(Mono.just(0L));
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
 
-            service.catalogue(portee, rayon, null, null, "bazin", 0, 20).block();
+            service.catalogue(portee, rayon, null, "bazin", 0, 20).block();
 
             verify(produits).catalogue(eq(false), eq(null), eq(false), eq("ML"),
-                    eq(rayon), eq(null), eq(null), eq("%bazin%"), eq(20), eq(0));
+                    eq(rayon), eq(null), eq("%bazin%"), eq(20), eq(0));
             verify(produits).compterLeCatalogue(eq(false), eq(null), eq(false),
-                    eq("ML"), eq(rayon), eq(null), eq(null), eq("%bazin%"));
+                    eq("ML"), eq(rayon), eq(null), eq("%bazin%"));
         }
 
         /**
@@ -529,16 +529,16 @@ class ProduitServiceImplTest {
             var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
             UUID vitrine = UUID.randomUUID();
             when(produits.catalogue(anyBoolean(), any(), anyBoolean(), anyString(),
-                    any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
+                    any(), any(), any(), anyInt(), anyInt())).thenReturn(Flux.empty());
             when(produits.compterLeCatalogue(anyBoolean(), any(), anyBoolean(),
-                    anyString(), any(), any(), any(), any())).thenReturn(Mono.just(0L));
+                    anyString(), any(), any(), any())).thenReturn(Mono.just(0L));
 
-            service.catalogue(portee, null, vitrine, null, null, 1, 12).block();
+            service.catalogue(portee, null, vitrine, null, 1, 12).block();
 
             verify(produits).catalogue(eq(false), eq(null), eq(false), eq("ML"),
-                    eq(null), eq(null), eq(vitrine), eq(null), eq(12), eq(12));
+                    eq(null), eq(vitrine), eq(null), eq(12), eq(12));
             verify(produits).compterLeCatalogue(eq(false), eq(null), eq(false),
-                    eq("ML"), eq(null), eq(null), eq(vitrine), eq(null));
+                    eq("ML"), eq(null), eq(vitrine), eq(null));
         }
 
         @Test
@@ -662,7 +662,7 @@ class ProduitServiceImplTest {
 
             StepVerifier.create(service.corrigerProduit(p.getId(),
                             new CorrectionProduitRequest("Bazin riche corrige", "Texte propre",
-                                    null, nouveauRayon, null, null, null,
+                                    null, nouveauRayon, null, null,
                                     List.of(new CaracteristiqueRequest("Matiere", "Coton")), null)))
                     .assertNext(r -> {
                         assertThat(r.nom()).isEqualTo("Bazin riche corrige");
@@ -679,7 +679,7 @@ class ProduitServiceImplTest {
             when(produits.findById(any(UUID.class))).thenReturn(Mono.just(p));
 
             StepVerifier.create(service.corrigerProduit(p.getId(),
-                            new CorrectionProduitRequest("x", null, null, null, null, null, null, null, null)))
+                            new CorrectionProduitRequest("x", null, null, null, null, null, null, null)))
                     .expectErrorSatisfies(e -> assertThat(e)
                             .isInstanceOf(RefusExplique.class)
                             .hasMessageContaining("plus en attente"))

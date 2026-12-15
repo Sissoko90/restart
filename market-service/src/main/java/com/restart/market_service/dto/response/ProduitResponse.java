@@ -25,8 +25,6 @@ public record ProduitResponse(
         UUID boutiqueId,
         String boutiqueNom,
         UUID categorieId,
-        /** La marque de l'article, ou {@code null}. Pas de nom ici : le client le resout. */
-        UUID marqueId,
         String nom,
         String description,
         Long prix,

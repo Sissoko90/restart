@@ -39,10 +39,6 @@ public class Produit extends BaseEntity {
     @Column("categorie_id")
     private UUID categorieId;
 
-    /** La marque de l'article, ou {@code null}. Referentiel transverse aux boutiques. */
-    @Column("marque_id")
-    private UUID marqueId;
-
     @Column("nom")
     private String nom;
 
@@ -102,9 +98,6 @@ public class Produit extends BaseEntity {
 
     public UUID getCategorieId() { return categorieId; }
     public void setCategorieId(UUID categorieId) { this.categorieId = categorieId; }
-
-    public UUID getMarqueId() { return marqueId; }
-    public void setMarqueId(UUID marqueId) { this.marqueId = marqueId; }
 
     public String getNom() { return nom; }
     public void setNom(String nom) { this.nom = nom; }
