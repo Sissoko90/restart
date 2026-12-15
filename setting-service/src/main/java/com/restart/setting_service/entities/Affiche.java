@@ -54,6 +54,22 @@ public class Affiche {
     @Column("image_document_id")
     private String imageDocumentId;
 
+    /** Video de campagne (teaser) : URL optionnelle, a cote de l'image. */
+    @Column("video_url")
+    private String videoUrl;
+
+    /**
+     * Ciblage TRANSVERSE : la categorie du catalogue visee par la campagne
+     * ({@code null} = pas de ciblage categorie). Vit dans market-service ; on ne
+     * garde ici que l'identifiant, sans cle etrangere.
+     */
+    @Column("cible_categorie_id")
+    private UUID cibleCategorieId;
+
+    /** Ciblage TRANSVERSE : la marque du catalogue visee ({@code null} = aucune). */
+    @Column("cible_marque_id")
+    private UUID cibleMarqueId;
+
     @Column("created_at")
     private LocalDateTime createdAt;
 

@@ -68,8 +68,12 @@ public class AfficheServiceImpl implements IAfficheService {
     }
 
     private static AfficheResponse avecImageUrl(AfficheResponse a, String url) {
+        // Record immuable reconstruit a la main : on ne change QUE imageUrl, tous
+        // les autres champs (dont statut/videoUrl/ciblage) sont reportes tels quels.
         return new AfficheResponse(a.id(), a.titre(), a.sousTitre(), a.lien(), a.ton(), a.actif(),
-                a.ordre(), a.debut(), a.fin(), a.imageDocumentId(), url, a.createdAt(), a.updatedAt());
+                a.ordre(), a.debut(), a.fin(), a.imageDocumentId(), url,
+                a.statut(), a.videoUrl(), a.cibleCategorieId(), a.cibleMarqueId(),
+                a.createdAt(), a.updatedAt());
     }
 
     @Override
@@ -85,6 +89,9 @@ public class AfficheServiceImpl implements IAfficheService {
                 .debut(demande.debut())
                 .fin(demande.fin())
                 .imageDocumentId(vide(demande.imageDocumentId()))
+                .videoUrl(vide(demande.videoUrl()))
+                .cibleCategorieId(demande.cibleCategorieId())
+                .cibleMarqueId(demande.cibleMarqueId())
                 .createdAt(maintenant)
                 .updatedAt(maintenant)
                 .build();
@@ -105,6 +112,9 @@ public class AfficheServiceImpl implements IAfficheService {
                     a.setDebut(demande.debut());
                     a.setFin(demande.fin());
                     a.setImageDocumentId(vide(demande.imageDocumentId()));
+                    a.setVideoUrl(vide(demande.videoUrl()));
+                    a.setCibleCategorieId(demande.cibleCategorieId());
+                    a.setCibleMarqueId(demande.cibleMarqueId());
                     a.setUpdatedAt(LocalDateTime.now());
                     return affiches.save(a);
                 })
@@ -136,6 +146,31 @@ public class AfficheServiceImpl implements IAfficheService {
                 a.getId(), a.getTitre(), a.getSousTitre(), a.getLien(), a.getTon(),
                 Boolean.TRUE.equals(a.getActif()), a.getOrdre() == null ? 0 : a.getOrdre(),
                 a.getDebut(), a.getFin(), a.getImageDocumentId(), null,
+                statut(a), a.getVideoUrl(), a.getCibleCategorieId(), a.getCibleMarqueId(),
                 a.getCreatedAt(), a.getUpdatedAt());
+    }
+
+    /**
+     * Statut DERIVE de la campagne, aligne sur {@code aAfficher}
+     * (active = actif && debut <= now && fin > now) :
+     * <ul>
+     *   <li>{@code BROUILLON} si pas active ({@code actif} != true) ;</li>
+     *   <li>sinon {@code TERMINE} si la fin est atteinte ({@code fin != null && fin <= now}) ;</li>
+     *   <li>sinon {@code PROGRAMME} si le debut est a venir ({@code debut != null && debut > now}) ;</li>
+     *   <li>sinon {@code ACTIF} (dans la fenetre).</li>
+     * </ul>
+     */
+    private static String statut(Affiche a) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!Boolean.TRUE.equals(a.getActif())) {
+            return "BROUILLON";
+        }
+        if (a.getFin() != null && !a.getFin().isAfter(now)) {
+            return "TERMINE";
+        }
+        if (a.getDebut() != null && a.getDebut().isAfter(now)) {
+            return "PROGRAMME";
+        }
+        return "ACTIF";
     }
 }

@@ -2,7 +2,11 @@ package com.restart.setting_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import com.restart.setting_service.repositories.AfficheRepository;
+import com.restart.setting_service.repositories.BanniereRepository;
+import com.restart.setting_service.repositories.HeroImageRepository;
 import com.restart.setting_service.repositories.SystemSettingRepository;
+import com.restart.setting_service.repositories.ThemeEvenementRepository;
 import com.restart.setting_service.repositories.UserSettingRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -18,6 +22,10 @@ class SettingServiceApplicationTests {
 	// R2DBC est désactivé en test : les repositories sont remplacés par des mocks
 	@MockitoBean private SystemSettingRepository systemSettingRepository;
 	@MockitoBean private UserSettingRepository userSettingRepository;
+	@MockitoBean private AfficheRepository afficheRepository;
+	@MockitoBean private BanniereRepository banniereRepository;
+	@MockitoBean private HeroImageRepository heroImageRepository;
+	@MockitoBean private ThemeEvenementRepository themeEvenementRepository;
 
 	@Test
 	void contextLoads() {
