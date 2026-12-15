@@ -32,10 +32,11 @@ public interface IProduitService {
      *                    Pose en INTERSECTION de la portee : demander la
      *                    vitrine d'une boutique non approuvee rend une page
      *                    vide, jamais ses articles
+     * @param marqueId    la marque, ou {@code null} pour toutes
      * @param recherche   le terme, ou {@code null}/vide pour tout
      */
     Mono<PageResponse<ProduitResponse>> catalogue(PorteeDuCatalogue portee, UUID categorieId,
-                                                  UUID vitrineId, String recherche,
+                                                  UUID vitrineId, UUID marqueId, String recherche,
                                                   int page, int taille);
 
     /** Une fiche, si la portee la permet. Sinon introuvable. */

@@ -212,6 +212,13 @@ public class DocumentTypeSeeder implements CommandLineRunner {
             // les document_id dans boutique_image.
             createImagePubliqueType("IMAGE_BOUTIQUE", "Image de boutique"),
 
+            // Logo, bannière et affiches d'une marque (référentiel transverse) :
+            // même nature publique qu'un logo de boutique. La vitrine d'une marque
+            // les montre à tout visiteur, donc signable sans propriétaire.
+            // market-service stocke les document_id sur la marque et dans
+            // marque_image.
+            createImagePubliqueType("IMAGE_MARQUE", "Image de marque"),
+
             // ================================================================
             // Types versés depuis l'ancienne énumération `DocumentType`
             // ================================================================

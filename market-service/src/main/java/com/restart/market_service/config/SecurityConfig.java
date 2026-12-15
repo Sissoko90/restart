@@ -217,6 +217,8 @@ public class SecurityConfig {
                                 CheminsDuMarche.PRODUITS,
                                 CheminsDuMarche.PRODUITS + "/**",
                                 CheminsDuMarche.CATEGORIES,
+                                CheminsDuMarche.MARQUES,
+                                CheminsDuMarche.MARQUES + "/**",
                                 CheminsDuMarche.RECHERCHES + "/**",
                                 CheminsDuMarche.BOUTIQUES,
                                 CheminsDuMarche.BOUTIQUES + "/**").permitAll()

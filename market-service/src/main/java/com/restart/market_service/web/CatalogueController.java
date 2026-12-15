@@ -100,10 +100,11 @@ public class CatalogueController {
     @Operation(summary = "Lister le catalogue",
             description = "Un particulier ne voit que les articles publics de SON pays ; "
                     + "un compte professionnel voit tous les pays et les prix de gros. "
-                    + "Les filtres categorie, boutique et q sont cumulables.")
+                    + "Les filtres categorie, boutique, marque et q sont cumulables.")
     public Mono<PageResponse<ProduitResponse>> lister(
             @RequestParam(required = false) UUID categorie,
             @RequestParam(required = false) UUID boutique,
+            @RequestParam(required = false) UUID marque,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer taille) {
@@ -113,7 +114,7 @@ public class CatalogueController {
         compterLaRecherche(q);
         // VITRINE : portee publique (approuves seulement), meme pour un admin.
         return portees.couranteVitrine()
-                .flatMap(portee -> produits.catalogue(portee, categorie, boutique, q, p, t));
+                .flatMap(portee -> produits.catalogue(portee, categorie, boutique, marque, q, p, t));
     }
 
     @GetMapping("/{produitId}")

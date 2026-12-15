@@ -62,7 +62,8 @@ public final class MarketMapper {
                                               List<PointCleResponse> pointsCles) {
         return new ProduitResponse(
                 produit.getId(), produit.getBoutiqueId(), nomDeLaBoutique,
-                produit.getCategorieId(), produit.getNom(), produit.getDescription(),
+                produit.getCategorieId(), produit.getMarqueId(),
+                produit.getNom(), produit.getDescription(),
                 produit.getPrix(), produit.getDevise(), produit.getPays(),
                 produit.getAccessibleParticulier(), produit.getAccessiblePro(),
                 produit.getStatutModeration(),

@@ -41,7 +41,8 @@ class TypesSignablesTest {
      * jamais un RCCM, un NIF ou une piece d'identite.
      */
     private static final List<String> SIGNABLES_ATTENDUS =
-            List.of("PHOTO_PRODUIT", "LOGO_BOUTIQUE", "COUVERTURE_BOUTIQUE");
+            List.of("PHOTO_PRODUIT", "LOGO_BOUTIQUE", "COUVERTURE_BOUTIQUE",
+                    "IMAGE_CATEGORIE", "IMAGE_BOUTIQUE", "IMAGE_MARQUE");
 
     @Test
     @DisplayName("seuls la photo de produit et les images de boutique sont signables")
