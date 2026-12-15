@@ -132,8 +132,14 @@ class SurfacePubliqueSdkTest {
 
         // JwtWebFilter : l'ensemble CHEMINS_PUBLICS_SDK et les prefixes
         // explicitement acceptes par isPublicPath.
+        // On retire les commentaires de ligne AVANT d'extraire : un « ; » dans
+        // un commentaire francais (« le secret ; aucun jeton… ») arretait sinon
+        // l'extraction du bloc au premier point-virgule, masquant toutes les
+        // entrees suivantes (oauth2/exchange, providers, admin/login…) et
+        // produisant un FAUX echec alors que ces chemins sont bien publics.
         String filtre = source("gateway-service/src/main/java/com/restart/"
-                + "gateway_service/security/JwtWebFilter.java");
+                + "gateway_service/security/JwtWebFilter.java")
+                .replaceAll("(?m)//[^\\n]*", "");
         int debut = filtre.indexOf("CHEMINS_PUBLICS_SDK = ");
         int fin = debut < 0 ? -1 : filtre.indexOf(";", debut);
         if (debut >= 0) {
