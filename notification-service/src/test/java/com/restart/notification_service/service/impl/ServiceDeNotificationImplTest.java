@@ -5,6 +5,7 @@ import com.restart.commons.notification.CompteRenduDeRemise;
 import com.restart.commons.notification.DemandeDeNotification;
 import com.restart.notification_service.client.ClientContactsUtilisateur;
 import com.restart.notification_service.client.ClientPreferencesUtilisateur;
+import com.restart.notification_service.client.DisponibiliteDesCanaux;
 import com.restart.notification_service.entities.Notification;
 import com.restart.notification_service.entities.RemiseParCanal;
 import com.restart.notification_service.metrics.NotificationMetrics;
@@ -149,11 +150,18 @@ class ServiceDeNotificationImplTest {
     }
 
     private ServiceDeNotificationImpl service(CanalEspion... canaux) {
+        // La disponibilite autorise TOUT par defaut dans ces tests : ils portent
+        // sur l'orchestration (reprise, urgence, consentement), pas sur la
+        // coupure administrative d'un canal. Sans ce stub, le mock rendrait
+        // `false` et refuserait tous les canaux — chaque test echouerait.
+        var dispo = mock(DisponibiliteDesCanaux.class);
+        when(dispo.autorise(any())).thenReturn(true);
         return new ServiceDeNotificationImpl(
                 notifications,
                 remises,
                 moteurSurLeFichierSeul(),
                 new ResolveurDeCoordonnees(client, prefs, true, false, false),
+                dispo,
                 new NotificationMetrics(new SimpleMeterRegistry()),
                 new ObjectMapper(),
                 List.of(canaux));

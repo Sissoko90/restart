@@ -48,8 +48,13 @@ public interface BoutiqueRepository extends ReactiveCrudRepository<Boutique, UUI
             + "       OR rccm ILIKE :motif ESCAPE '\\' "
             + "       OR nif ILIKE :motif ESCAPE '\\' "
             + "       OR ville ILIKE :motif ESCAPE '\\') "
-            + "ORDER BY created_at DESC LIMIT :limite OFFSET :decalage")
-    Flux<Boutique> pourAdmin(String statut, String motif, int limite, int decalage);
+            // Un seul tri, dans un sens ou l'autre, selon `:recent`. Les deux CASE
+            // s'excluent : l'un porte created_at, l'autre vaut NULL pour toutes les
+            // lignes (donc sans effet sur l'ordre). Recents d'abord par defaut.
+            + "ORDER BY CASE WHEN :recent THEN created_at END DESC, "
+            + "         CASE WHEN NOT :recent THEN created_at END ASC "
+            + "LIMIT :limite OFFSET :decalage")
+    Flux<Boutique> pourAdmin(String statut, String motif, boolean recent, int limite, int decalage);
 
     /**
      * La liste publique des boutiques approuvees, de la plus recente a la plus

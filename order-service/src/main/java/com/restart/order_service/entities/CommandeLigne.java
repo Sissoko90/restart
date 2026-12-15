@@ -1,5 +1,6 @@
 package com.restart.order_service.entities;
 
+import com.restart.order_service.enums.CanalVente;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -43,6 +44,17 @@ public class CommandeLigne extends BaseEntity {
 
     @Column("montant_ligne")
     private Long montantLigne;
+
+    /** Vrai si cette ligne a ete achetee a un prix barre actif (promo au detail). */
+    @Column("sous_promotion")
+    private boolean sousPromotion;
+
+    /** L'ancien prix (barre) quand la ligne est en promo, sinon {@code null}. */
+    @Column("prix_reference")
+    private Long prixReference;
+
+    /** Detail ou gros, decide par market-service a l'achat. Jamais {@code null}. */
+    private CanalVente canal = CanalVente.DETAIL;
 
     public UUID getCommandeId() {
         return commandeId;
@@ -122,5 +134,29 @@ public class CommandeLigne extends BaseEntity {
 
     public void setMontantLigne(Long montantLigne) {
         this.montantLigne = montantLigne;
+    }
+
+    public boolean isSousPromotion() {
+        return sousPromotion;
+    }
+
+    public void setSousPromotion(boolean sousPromotion) {
+        this.sousPromotion = sousPromotion;
+    }
+
+    public Long getPrixReference() {
+        return prixReference;
+    }
+
+    public void setPrixReference(Long prixReference) {
+        this.prixReference = prixReference;
+    }
+
+    public CanalVente getCanal() {
+        return canal;
+    }
+
+    public void setCanal(CanalVente canal) {
+        this.canal = canal;
     }
 }

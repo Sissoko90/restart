@@ -4,9 +4,12 @@ import com.restart.market_service.dto.request.ReservationStockRequest;
 import com.restart.market_service.dto.request.RestitutionStockRequest;
 import com.restart.market_service.dto.response.LigneDecriteResponse;
 import com.restart.market_service.dto.response.LigneReserveeResponse;
+import com.restart.market_service.entities.MouvementStock;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitVariante;
+import com.restart.market_service.enums.TypeMouvementStock;
 import com.restart.market_service.exception.MarketException;
+import com.restart.market_service.repository.MouvementStockRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.repository.ProduitVarianteRepository;
 import com.restart.market_service.security.PorteeDuCatalogue;
@@ -56,12 +59,14 @@ public class StockInterneImpl implements IStockInterne {
 
     private final ProduitRepository produits;
     private final ProduitVarianteRepository variantes;
+    private final MouvementStockRepository mouvements;
     private final ResolveurDePortee portees;
 
     public StockInterneImpl(ProduitRepository produits, ProduitVarianteRepository variantes,
-                            ResolveurDePortee portees) {
+                            MouvementStockRepository mouvements, ResolveurDePortee portees) {
         this.produits = produits;
         this.variantes = variantes;
+        this.mouvements = mouvements;
         this.portees = portees;
     }
 
@@ -109,7 +114,35 @@ public class StockInterneImpl implements IStockInterne {
                                         + ordonnees.size()));
                     }
                     return Mono.just(reservees);
-                });
+                })
+                // HISTORIQUE, best-effort et DETACHE de la transaction.
+                //
+                // L'ecriture est lancee par une souscription independante
+                // (connexion distincte du pool R2DBC) : elle ne retarde pas la
+                // reponse a order-service, ne participe pas au « tout ou rien »
+                // de la reservation, et une panne d'historique ne fait jamais
+                // echouer une vente. A ce point, `reservees` est deja valide et
+                // coherent (la taille a ete verifiee juste au-dessus).
+                .doOnNext(this::journaliserSorties);
+    }
+
+    /** Ecrit une sortie de stock par ligne reservee. Best-effort, jamais fatal. */
+    private void journaliserSorties(List<LigneReserveeResponse> reservees) {
+        Flux.fromIterable(reservees)
+                .flatMap(l -> {
+                    MouvementStock m = new MouvementStock();
+                    m.setVarianteId(l.varianteId());
+                    m.setProduitId(l.produitId());
+                    m.setBoutiqueId(l.boutiqueId());
+                    m.setType(TypeMouvementStock.RESERVATION);
+                    m.setQuantite(-l.quantite());
+                    return mouvements.save(m);
+                })
+                .onErrorResume(e -> {
+                    log.warn("Historique de stock (reservation) non ecrit : {}", e.toString());
+                    return Mono.empty();
+                })
+                .subscribe();
     }
 
     private Mono<LigneReserveeResponse> reserverUneLigne(
@@ -166,7 +199,7 @@ public class StockInterneImpl implements IStockInterne {
                                 variante.getId(), quantite);
                         return Mono.error(MarketException.stockInsuffisant(variante.getId()));
                     }
-                    return Mono.just(instantane(produit, variante, quantite, tarif.prixUnitaire()));
+                    return Mono.just(instantane(produit, variante, quantite, tarif));
                 });
     }
 
@@ -198,19 +231,35 @@ public class StockInterneImpl implements IStockInterne {
         int mini = variante.getQuantiteMiniGros() == null ? 1 : variante.getQuantiteMiniGros();
 
         if (grosEligible && quantite >= mini) {
-            return new Tarif(variante.getPrixGros(), false, mini);
+            // Le GROS n'a pas de prix barre : pas de notion de promotion ici.
+            return new Tarif(variante.getPrixGros(), false, mini, CANAL_GROS, false, null);
         }
         if (detailEligible) {
-            return new Tarif(variante.getPrix(), false, mini);
+            // La promotion est un prix barre ACTIF au detail : l'ancien prix
+            // existe et est strictement superieur au prix courant (la regle
+            // meme du service). Le canal est le DETAIL.
+            Long ancien = variante.getAncienPrix();
+            boolean promo = ancien != null && variante.getPrix() != null
+                    && ancien > variante.getPrix();
+            return new Tarif(variante.getPrix(), false, mini, CANAL_DETAIL, promo,
+                    promo ? ancien : null);
         }
         if (grosEligible) {
-            return new Tarif(null, true, mini);
+            return new Tarif(null, true, mini, CANAL_GROS, false, null);
         }
-        return new Tarif(null, false, mini);
+        return new Tarif(null, false, mini, CANAL_DETAIL, false, null);
     }
 
-    /** Le prix applicable, et pourquoi il manque le cas echeant. */
-    private record Tarif(Long prixUnitaire, boolean grosSousMini, int mini) {
+    /** Les deux canaux de vente, tels que transmis a order-service. */
+    private static final String CANAL_DETAIL = "DETAIL";
+    private static final String CANAL_GROS = "GROS";
+
+    /**
+     * Le prix applicable, et pourquoi il manque le cas echeant, plus le canal
+     * (detail/gros) et l'etat de promotion au moment de l'achat.
+     */
+    private record Tarif(Long prixUnitaire, boolean grosSousMini, int mini,
+                         String canal, boolean sousPromotion, Long prixReference) {
     }
 
     /**
@@ -221,7 +270,7 @@ public class StockInterneImpl implements IStockInterne {
      * le meme prix. Le produit ne porte qu'un prix d'affichage.
      */
     private LigneReserveeResponse instantane(Produit produit, ProduitVariante variante,
-                                             int quantite, long prixUnitaire) {
+                                             int quantite, Tarif tarif) {
         return new LigneReserveeResponse(
                 produit.getId(),
                 variante.getId(),
@@ -234,9 +283,14 @@ public class StockInterneImpl implements IStockInterne {
                 // Le prix APPLIQUE (gros ou detail), decide par `tarifer`, et non
                 // le prix brut de la variante : c'est ce montant que order-service
                 // fige sur la ligne de commande.
-                prixUnitaire,
+                tarif.prixUnitaire(),
                 produit.getDevise(),
-                quantite);
+                quantite,
+                // Promo et canal, decides au MEME endroit que le prix : une seule
+                // source pour « a quel tarif, par quel canal, avec quelle remise ».
+                tarif.sousPromotion(),
+                tarif.prixReference(),
+                tarif.canal());
     }
 
     /**
@@ -343,6 +397,25 @@ public class StockInterneImpl implements IStockInterne {
                 .concatMap(ligne -> variantes.rendre(ligne.varianteId(), ligne.quantite())
                         .defaultIfEmpty(0))
                 .reduce(0, Integer::sum)
-                .doOnNext(rendues -> log.info("Stock rendu sur {} ligne(s)", rendues));
+                .doOnNext(rendues -> log.info("Stock rendu sur {} ligne(s)", rendues))
+                // Historique best-effort et detache, comme a la reservation.
+                .doOnNext(rendues -> journaliserEntrees(demande.lignes()));
+    }
+
+    /** Ecrit une entree de stock par ligne rendue. Best-effort, jamais fatal. */
+    private void journaliserEntrees(List<RestitutionStockRequest.Ligne> lignes) {
+        Flux.fromIterable(lignes)
+                .flatMap(l -> {
+                    MouvementStock m = new MouvementStock();
+                    m.setVarianteId(l.varianteId());
+                    m.setType(TypeMouvementStock.RESTITUTION);
+                    m.setQuantite(l.quantite());
+                    return mouvements.save(m);
+                })
+                .onErrorResume(e -> {
+                    log.warn("Historique de stock (restitution) non ecrit : {}", e.toString());
+                    return Mono.empty();
+                })
+                .subscribe();
     }
 }

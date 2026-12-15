@@ -3,7 +3,9 @@ package com.restart.order_service.config;
 import com.restart.commons.security.AutorisationInterne;
 import com.restart.commons.security.DecodeurJwtDeLaPlateforme;
 import com.restart.commons.security.CheminsPublics;
+import com.restart.order_service.constants.CheminsDesCommandes;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -123,6 +125,13 @@ public class SecurityConfig {
                 )
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(CHEMINS_PUBLICS.motifsPermitAll()).permitAll()
+                        // Les codes promo AFFICHES A L'ACCUEIL sont publics :
+                        // un visiteur sans compte doit pouvoir les voir. GET
+                        // seulement, chemin exact. Miroir du permitAll de la
+                        // passerelle : si les deux divergent, le symptome est un
+                        // 401 que rien ne rattache a un desaccord de config.
+                        .pathMatchers(HttpMethod.GET, CheminsDesCommandes.PROMOTIONS + "/publiques")
+                        .permitAll()
                         // Actuator au-dela des sondes : reserve a l'administration.
                         // `/actuator/prometheus` figure dans les sondes, pour que
                         // la collecte fonctionne sans role.

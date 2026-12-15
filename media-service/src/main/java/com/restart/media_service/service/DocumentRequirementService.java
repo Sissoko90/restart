@@ -1,5 +1,6 @@
 package com.restart.media_service.service;
 
+import com.restart.media_service.dto.response.StatutVendeurResponse;
 import com.restart.media_service.dto.response.UserDocumentStatusResponse;
 import com.restart.media_service.enums.UserRole;
 import reactor.core.publisher.Mono;
@@ -24,4 +25,11 @@ public interface DocumentRequirementService {
      * Initialiser les exigences de documents pour un utilisateur
      */
     Mono<Void> initializeUserDocumentRequirements(String userId, UserRole userRole);
+
+    /**
+     * L'état des pièces exigées pour DEVENIR VENDEUR (ouvrir une boutique) :
+     * les affectations obligatoires du rôle MERCHANT, avec pour chacune si elle
+     * est déjà soumise par cet utilisateur. {@code pret} = toutes soumises.
+     */
+    Mono<StatutVendeurResponse> statutVendeur(String userId);
 }

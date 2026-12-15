@@ -1,8 +1,11 @@
 package com.restart.media_service.service.impl;
 
+import com.restart.media_service.dto.response.StatutVendeurResponse;
 import com.restart.media_service.dto.response.UserDocumentStatusResponse;
 import com.restart.media_service.entity.DocumentTypeConfig;
+import com.restart.media_service.entity.MediaFile;
 import com.restart.media_service.entity.UserDocumentRequirement;
+import com.restart.media_service.enums.DocumentStatus;
 import com.restart.media_service.enums.UserRole;
 import com.restart.media_service.repository.DocumentRoleRequirementRepository;
 import com.restart.media_service.repository.DocumentTypeConfigRepository;
@@ -15,7 +18,9 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -44,6 +49,40 @@ public class DocumentRequirementServiceImpl implements DocumentRequirementServic
             .then(buildDocumentStatusResponse(userId, userRole, true));
     }
     
+    /** Une pièce est « soumise » dès qu'un fichier existe et n'a pas été rejeté. */
+    private static final Set<DocumentStatus> SOUMISE =
+        EnumSet.of(DocumentStatus.UPLOADED, DocumentStatus.UNDER_REVIEW, DocumentStatus.APPROVED);
+
+    @Override
+    public Mono<StatutVendeurResponse> statutVendeur(String userId) {
+        log.info("Statut vendeur (pièces exigées MERCHANT) pour {}", userId);
+        // Les pièces exigées pour ouvrir une boutique = affectations obligatoires
+        // du rôle MERCHANT. Ajouter une pièce obligatoire à MERCHANT l'ajoute ici.
+        return roleRequirementRepository
+            .findByUserRoleAndMandatoryAndIsActiveTrue(UserRole.MERCHANT, true, true)
+            .collectList()
+            .flatMap(exigences -> mediaFileRepository.findByUserId(userId).collectList()
+                .flatMap(fichiers -> {
+                    Set<String> codesSoumis = fichiers.stream()
+                        .filter(f -> f.getStatus() != null && SOUMISE.contains(f.getStatus()))
+                        .map(MediaFile::getDocumentTypeCode)
+                        .collect(Collectors.toSet());
+                    return Flux.fromIterable(exigences)
+                        .concatMap(req -> documentTypeConfigRepository.findByCode(req.getDocumentTypeCode())
+                            .map(cfg -> new StatutVendeurResponse.PieceVendeur(
+                                req.getDocumentTypeCode(),
+                                cfg.getDisplayName(),
+                                Boolean.TRUE.equals(cfg.getRequiresNumber()),
+                                codesSoumis.contains(req.getDocumentTypeCode())))
+                            .defaultIfEmpty(new StatutVendeurResponse.PieceVendeur(
+                                req.getDocumentTypeCode(), req.getDocumentTypeCode(), false,
+                                codesSoumis.contains(req.getDocumentTypeCode()))))
+                        .collectList()
+                        .map(pieces -> new StatutVendeurResponse(
+                            pieces.stream().allMatch(StatutVendeurResponse.PieceVendeur::soumise), pieces));
+                }));
+    }
+
     @Override
     public Mono<Void> initializeUserDocumentRequirements(String userId, UserRole userRole) {
         return roleRequirementRepository.findByUserRoleAndIsActiveTrue(userRole, true)

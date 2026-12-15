@@ -53,13 +53,19 @@ class RegleDeVisibiliteUniqueTest {
      *   <li>{@code aModerer} — la file de moderation. Son appelant exige
      *       {@code ROLE_ADMIN}, et un moderateur doit precisement voir ce qui
      *       n'est pas encore visible.</li>
+     *   <li>{@code pourAdmin} — la liste de la console d'administration,
+     *       filtrable par statut (en attente, approuve, rejete). Son chemin est
+     *       sous {@code /admin/market/**}, donc {@code ROLE_ADMIN} ; l'admin doit
+     *       retrouver un article QUEL QUE SOIT son etat, c'est tout l'objet de
+     *       l'ecran. Meme raison qu'{@code aModerer}.</li>
      * </ul>
      *
-     * <p>Les deux prennent un identifiant deja verifie, ou aucun. Aucune des
-     * deux n'accepte de parametre venu de la requete HTTP.
+     * <p>Toutes prennent un identifiant deja verifie, ou aucun, et sont gardees
+     * par {@code ROLE_ADMIN} ou par la propriete du jeton. Aucune n'accepte de
+     * parametre de portee venu de la requete HTTP.
      */
     private static final Set<String> EXCEPTIONS_EXPLIQUEES =
-            Set.of("parBoutique", "aModerer");
+            Set.of("parBoutique", "aModerer", "pourAdmin");
 
     /**
      * Les methodes qui ne ramenent AUCUN produit.
@@ -141,8 +147,8 @@ class RegleDeVisibiliteUniqueTest {
                         Ce n'est pas interdit, c'est a EXPLIQUER : chaque entree doit \
                         dire ce qui l'autorise a se passer de la clause de visibilite. \
                         Mettez la javadoc a jour en meme temps que ce test.""")
-                .hasSize(2)
-                .containsExactlyInAnyOrder("parBoutique", "aModerer");
+                .hasSize(3)
+                .containsExactlyInAnyOrder("parBoutique", "aModerer", "pourAdmin");
     }
 
     /**

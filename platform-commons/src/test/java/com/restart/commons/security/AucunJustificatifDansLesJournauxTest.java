@@ -152,7 +152,13 @@ class AucunJustificatifDansLesJournauxTest {
             // balayage : la variable du code de verification s'appelle
             // justement `code`. Verifie par mutation — le retirer rend ce
             // garde-fou aveugle a l'OTP.
-            "AdminDocumentTypeController.java:updateRoleAssignment");
+            "AdminDocumentTypeController.java:updateRoleAssignment",
+            // Meme raison : `code` est ici le code du TYPE de document
+            // (RCCM, NIF) rendu obligatoire au role MERCHANT lors de la
+            // reconciliation au demarrage, pas un code a usage unique. Le
+            // journaliser dit quelle piece est devenue exigee ; il ne
+            // divulgue rien.
+            "DocumentTypeSeeder.java:reconcilierExigencesVendeur");
 
     private record Site(String fichier, int ligne, String extrait) {
     }

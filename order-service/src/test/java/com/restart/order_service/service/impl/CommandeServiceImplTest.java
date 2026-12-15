@@ -6,6 +6,7 @@ import com.restart.order_service.entities.Commande;
 import com.restart.order_service.entities.CommandeLigne;
 import com.restart.order_service.entities.Panier;
 import com.restart.order_service.entities.PanierLigne;
+import com.restart.order_service.enums.CanalVente;
 import com.restart.order_service.enums.RoleDeTransition;
 import com.restart.order_service.enums.StatutCommande;
 import com.restart.order_service.enums.StatutPanier;
@@ -94,9 +95,13 @@ class CommandeServiceImplTest {
         registre = new SimpleMeterRegistry();
         metriques = new OrderMetrics(registre);
 
+        // Les paniers de test ne portent pas de code promo : resoudreRemise
+        // court-circuite sans appeler le service de promo. Le mock satisfait le
+        // constructeur.
+        var promos = mock(com.restart.order_service.service.ServiceDePromo.class);
         service = new CommandeServiceImpl(commandes, lignesDeCommande, paniers,
-                lignesDePanier, stock, machine, metriques,
-                new BigDecimal("5.00"), 30L, 7L);
+                lignesDePanier, stock, machine, metriques, promos,
+                new BigDecimal("5.00"), 30L);
 
         panier = new Panier();
         panier.setId(UUID.randomUUID());
@@ -117,7 +122,37 @@ class CommandeServiceImplTest {
     private ClientMarketStock.LigneReservee reservee(UUID boutiqueId, long prix, int quantite) {
         return new ClientMarketStock.LigneReservee(
                 UUID.randomUUID(), UUID.randomUUID(), boutiqueId, "ML",
-                "Bazin", "rouge", "M", "SKU", prix, "XOF", quantite);
+                "Bazin", "rouge", "M", "SKU", prix, "XOF", quantite,
+                // Defaut : vente au detail, hors promotion.
+                false, null, "DETAIL");
+    }
+
+    /** Une ligne reservee dont on choisit l'etat de promotion et le canal. */
+    private ClientMarketStock.LigneReservee reserveeDetaillee(
+            long prix, boolean sousPromotion, Long prixReference, String canal) {
+        return new ClientMarketStock.LigneReservee(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "ML",
+                "Bazin", "rouge", "M", "SKU", prix, "XOF", 2,
+                sousPromotion, prixReference, canal);
+    }
+
+    /** Comme {@link #laBaseAccepteLesEcritures()}, mais garde la DERNIERE ligne ecrite. */
+    private void laBaseAccepteEnCapturantLaLigne(
+            java.util.concurrent.atomic.AtomicReference<CommandeLigne> capture) {
+        when(commandes.save(any(Commande.class))).thenAnswer(appel -> {
+            Commande c = appel.getArgument(0);
+            if (c.getId() == null) {
+                c.setId(UUID.randomUUID());
+            }
+            return Mono.just(c);
+        });
+        when(lignesDeCommande.save(any(CommandeLigne.class))).thenAnswer(appel -> {
+            capture.set(appel.getArgument(0));
+            return Mono.just(appel.getArgument(0));
+        });
+        when(machine.inscrireLaCreation(any(UUID.class), any())).thenReturn(Mono.empty());
+        when(paniers.save(any(Panier.class)))
+                .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
     }
 
     /** Le save() imite la base : il assigne un identifiant. */
@@ -792,6 +827,74 @@ class CommandeServiceImplTest {
                     .withFailMessage("Le stock non rendu n'est pas compte : il serait "
                             + "perdu pour la boutique sans que rien ne le dise.")
                     .isEqualTo(avant + 1);
+        }
+    }
+
+    @Nested
+    @DisplayName("Promotion et canal figes sur la ligne")
+    class PromotionEtCanal {
+
+        /**
+         * CE QUE CES TESTS FERMENT.
+         *
+         * <p>« Cette vente etait-elle sous promotion ? par quel canal ? » ne se
+         * relit pas plus tard sur la variante, qui aura change. On le fige donc
+         * sur la ligne au moment de l'achat, depuis ce que market-service a
+         * decide. Un champ pose sur la reponse mais jamais sur l'entite — la
+         * forme de defaut deja connue — passerait inapercu sans capturer la
+         * ligne REELLEMENT ecrite.
+         */
+        @Test
+        @DisplayName("promo et canal gros sont COPIES sur la ligne ecrite")
+        void promoEtCanalCopies() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reserveeDetaillee(8000L, true, 10000L, "GROS"))));
+
+            var ligneEcrite = new java.util.concurrent.atomic.AtomicReference<CommandeLigne>();
+            laBaseAccepteEnCapturantLaLigne(ligneEcrite);
+
+            service.passerCommande(PORTEE, LIVRAISON).block();
+
+            CommandeLigne l = ligneEcrite.get();
+            assertThat(l).isNotNull();
+            assertThat(l.isSousPromotion())
+                    .withFailMessage("La ligne n'est pas marquee sous promotion : "
+                            + "la vente promo serait indistinguable d'une vente plein tarif.")
+                    .isTrue();
+            assertThat(l.getPrixReference()).isEqualTo(10000L);
+            assertThat(l.getCanal())
+                    .withFailMessage("Le canal n'est pas fige : la ventilation "
+                            + "detail/gros serait fausse.")
+                    .isEqualTo(CanalVente.GROS);
+        }
+
+        /**
+         * Un canal absent (reponse d'un market-service non encore mis a jour)
+         * retombe sur DETAIL, et la ligne n'est pas sous promotion. Une vente ne
+         * doit jamais echouer parce que market n'a pas encore le champ.
+         */
+        @Test
+        @DisplayName("canal absent -> DETAIL, hors promotion")
+        void canalAbsentRetombeSurDetail() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reserveeDetaillee(10000L, false, null, null))));
+
+            var ligneEcrite = new java.util.concurrent.atomic.AtomicReference<CommandeLigne>();
+            laBaseAccepteEnCapturantLaLigne(ligneEcrite);
+
+            service.passerCommande(PORTEE, LIVRAISON).block();
+
+            CommandeLigne l = ligneEcrite.get();
+            assertThat(l).isNotNull();
+            assertThat(l.getCanal()).isEqualTo(CanalVente.DETAIL);
+            assertThat(l.isSousPromotion()).isFalse();
+            assertThat(l.getPrixReference()).isNull();
         }
     }
 

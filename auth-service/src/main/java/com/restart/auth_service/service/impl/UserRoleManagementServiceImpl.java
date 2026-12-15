@@ -55,6 +55,7 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
 
     private final UserRepository userRepository;
     private final UserRoleAssignmentRepository roleAssignmentRepository;
+    private final com.restart.auth_service.client.ClientAudit audit;
     private final com.restart.auth_service.service.IMotDePasseService motDePasseService;
     private final UserRoleMapper userRoleMapper;
 
@@ -649,7 +650,9 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                         .then(activeRoles(userId))
                         .flatMap(roles -> syncRoleUpdateWithUserService(userId, roles)
                                 .thenReturn(userRoleMapper.toUserWithRolesResponse(
-                                        user, roles, user.getRole()))));
+                                        user, roles, user.getRole()))))
+                .flatMap(reponse -> auditerRole(userId, "Ajout du rôle " + role.name())
+                        .thenReturn(reponse));
     }
 
     @Override
@@ -684,7 +687,9 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
                         .then(activeRoles(userId))
                         .flatMap(roles -> syncRoleUpdateWithUserService(userId, roles)
                                 .thenReturn(userRoleMapper.toUserWithRolesResponse(
-                                        user, roles, user.getRole()))));
+                                        user, roles, user.getRole()))))
+                .flatMap(reponse -> auditerRole(userId, "Retrait du rôle " + role.name())
+                        .thenReturn(reponse));
     }
 
     @Override
@@ -782,6 +787,14 @@ public class UserRoleManagementServiceImpl implements IUserRoleManagementService
      * Point d'extension : la propagation des rôles vers user-service n'est pas
      * encore implémentée côté client Feign (l'endpoint n'existe pas).
      */
+    /** Consigne un changement de rôle au journal d'audit (adminId = auteur courant). */
+    private Mono<Void> auditerRole(String userId, String details) {
+        return org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
+                .map(contexte -> contexte.getAuthentication().getName())
+                .defaultIfEmpty("inconnu")
+                .flatMap(adminId -> audit.consignerRole(adminId, userId, details));
+    }
+
     private Mono<Void> syncRoleUpdateWithUserService(String userId, Set<UserRole> roles) {
         log.info("Synchronisation des rôles avec user-service pour userId={} ({} rôles)",
                 userId, roles.size());

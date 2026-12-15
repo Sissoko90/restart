@@ -1,16 +1,21 @@
 package com.restart.market_service.web;
 
 import com.restart.market_service.constants.CheminsDuMarche;
+import com.restart.market_service.dto.request.AjustementStockRequest;
 import com.restart.market_service.dto.request.CaracteristiqueRequest;
 import com.restart.market_service.dto.request.CreationBoutiqueRequest;
 import com.restart.market_service.dto.request.CreationProduitRequest;
+import com.restart.market_service.dto.request.ImagesBoutiqueRequest;
 import com.restart.market_service.dto.request.PhotoRequest;
 import com.restart.market_service.dto.request.PieceJustificativeRequest;
+import com.restart.market_service.dto.request.PointCleRequest;
 import com.restart.market_service.dto.request.VarianteRequest;
 import com.restart.market_service.dto.response.BoutiqueResponse;
+import com.restart.market_service.dto.response.MouvementStockResponse;
 import com.restart.market_service.dto.response.PageResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.dto.response.StatistiquesBoutique;
+import com.restart.market_service.dto.response.StockLigneResponse;
 import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.service.IBoutiqueService;
 import com.restart.market_service.service.IProduitService;
@@ -118,6 +123,15 @@ public class BoutiqueController {
         return boutiques.modifier(jeton.getSubject(), demande);
     }
 
+    @PatchMapping("/moi/images")
+    @Operation(summary = "Mettre a jour le logo et/ou la couverture",
+            description = "Les images seules, enregistrees aussitot. N'exige pas le reste "
+                    + "du dossier (ni description) et ne renvoie pas en moderation.")
+    public Mono<BoutiqueResponse> images(@AuthenticationPrincipal Jwt jeton,
+                                         @Valid @RequestBody ImagesBoutiqueRequest demande) {
+        return boutiques.mettreAJourImages(jeton.getSubject(), demande);
+    }
+
     @PostMapping("/moi/pieces")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Rattacher une piece justificative",
@@ -207,6 +221,16 @@ public class BoutiqueController {
                 caracteristiques);
     }
 
+    @PutMapping("/moi/produits/{produitId}/points-cles")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Remplacer les points-cles (puces mises en avant)",
+            description = "Contenu affiche sur la fiche : renvoie en moderation.")
+    public Mono<Void> pointsCles(@AuthenticationPrincipal Jwt jeton,
+                                 @PathVariable UUID produitId,
+                                 @Valid @RequestBody List<PointCleRequest> pointsCles) {
+        return produits.remplacerLesPointsCles(jeton.getSubject(), produitId, pointsCles);
+    }
+
     @PatchMapping("/moi/produits/{produitId}/actif")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Retirer ou remettre un article en vitrine",
@@ -215,6 +239,59 @@ public class BoutiqueController {
                                  @PathVariable UUID produitId,
                                  @RequestParam boolean actif) {
         return produits.changerLActivation(jeton.getSubject(), produitId, actif);
+    }
+
+    @PatchMapping("/moi/produits/{produitId}/promotion")
+    @Operation(summary = "Mettre l'article en promotion (ou la retirer)",
+            description = "Applique une baisse de `pourcentage` % a toutes les declinaisons "
+                    + "(0 retire la promo). NE renvoie PAS en moderation : une promotion est une "
+                    + "baisse de prix, pas un changement de contenu. Rend la fiche a jour.")
+    public Mono<com.restart.market_service.dto.response.ProduitResponse> promotion(
+            @AuthenticationPrincipal Jwt jeton, @PathVariable UUID produitId,
+            @RequestParam(name = "pourcentage") int pourcentage) {
+        // Bornes : une promo plausible (1..90 %), 0 pour retirer.
+        int pct = Math.max(0, Math.min(90, pourcentage));
+        return produits.definirPromotion(jeton.getSubject(), produitId, pct);
+    }
+
+    // ----------------------------------------------------------------- stock
+
+    @PatchMapping("/moi/produits/{produitId}/variantes/{varianteId}/stock")
+    @Operation(summary = "Ajuster le stock d'une declinaison (inventaire)",
+            description = "Valeur absolue. NE renvoie PAS en moderation, et journalise la "
+                    + "variation. Rend la ligne d'historique creee.")
+    public Mono<MouvementStockResponse> ajusterStock(
+            @AuthenticationPrincipal Jwt jeton, @PathVariable UUID produitId,
+            @PathVariable UUID varianteId, @Valid @RequestBody AjustementStockRequest demande) {
+        return produits.ajusterStock(jeton.getSubject(), produitId, varianteId, demande);
+    }
+
+    @PatchMapping("/moi/produits/{produitId}/variantes/{varianteId}/actif")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Activer ou desactiver une declinaison",
+            description = "Ne renvoie PAS en moderation : le contenu n'a pas change.")
+    public Mono<Void> activationVariante(
+            @AuthenticationPrincipal Jwt jeton, @PathVariable UUID produitId,
+            @PathVariable UUID varianteId, @RequestParam boolean actif) {
+        return produits.changerActivationVariante(jeton.getSubject(), produitId, varianteId, actif);
+    }
+
+    @GetMapping("/moi/produits/{produitId}/variantes/{varianteId}/mouvements")
+    @Operation(summary = "L'historique de stock d'une declinaison")
+    public Mono<PageResponse<MouvementStockResponse>> mouvements(
+            @AuthenticationPrincipal Jwt jeton, @PathVariable UUID produitId,
+            @PathVariable UUID varianteId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer taille) {
+        return produits.mouvements(jeton.getSubject(), produitId, varianteId,
+                pagination.page(page), pagination.taille(taille));
+    }
+
+    @GetMapping("/moi/stock")
+    @Operation(summary = "Le stock de toute la boutique, par declinaison",
+            description = "Chaque ligne porte le nom du produit et le drapeau « stock faible ».")
+    public Mono<List<StockLigneResponse>> stock(@AuthenticationPrincipal Jwt jeton) {
+        return produits.stockDeLaBoutique(jeton.getSubject());
     }
 
     @DeleteMapping("/moi/produits/{produitId}")

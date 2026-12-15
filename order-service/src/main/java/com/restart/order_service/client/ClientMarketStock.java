@@ -208,6 +208,13 @@ public class ClientMarketStock {
             String sku,
             long prixUnitaire,
             String devise,
-            int quantite) {
+            int quantite,
+            // Figes au moment de l'achat par market-service (le seul a decider du
+            // prix applique). Permettent de distinguer plus tard les ventes sous
+            // promotion et de ventiler detail/gros, sans relire la variante qui
+            // aura change. Absents d'une vieille reponse -> defauts surs au mapping.
+            boolean sousPromotion,
+            Long prixReference,
+            String canal) {
     }
 }

@@ -52,6 +52,8 @@ public class NotificateurDeDecision {
     static final String MODELE_BOUTIQUE_APPROBATION = "market.boutique-approbation";
     static final String MODELE_PRODUIT = "market.produit-decision";
     static final String MODELE_PRODUIT_APPROBATION = "market.produit-approbation";
+    static final String MODELE_AVIS = "market.avis-decision";
+    static final String MODELE_AVIS_APPROBATION = "market.avis-approbation";
 
     /**
      * Ce qu'on affiche quand le moderateur n'a pas laisse de motif.
@@ -60,7 +62,7 @@ public class NotificateurDeDecision {
      * tiret dit « il n'y en a pas », ce qui est l'information exacte — une
      * approbation n'a rien a expliquer.
      */
-    private static final String SANS_MOTIF = "—";
+    private static final String SANS_MOTIF = "Non précisé";
 
     private final IMessagerieSortante messagerie;
     private final ClientProfilUtilisateur profils;
@@ -106,6 +108,17 @@ public class NotificateurDeDecision {
                         "motif", texte(motif, SANS_MOTIF),
                         "suite", sens.suitePourUnArticle());
         return envoyer(authUserId, modele, variables, "decision d'article")
+                .then(tempsReel(authUserId, modele, variables));
+    }
+
+    /** Une decision sur un avis : previent son AUTEUR (courriel + in-app). */
+    public Mono<Void> avis(String authUserId, Sens sens, String motif) {
+        boolean approuve = sens == Sens.APPROUVE;
+        String modele = approuve ? MODELE_AVIS_APPROBATION : MODELE_AVIS;
+        Map<String, String> variables = approuve
+                ? Map.of()
+                : Map.of("motif", texte(motif, SANS_MOTIF));
+        return envoyer(authUserId, modele, variables, "decision d'avis")
                 .then(tempsReel(authUserId, modele, variables));
     }
 

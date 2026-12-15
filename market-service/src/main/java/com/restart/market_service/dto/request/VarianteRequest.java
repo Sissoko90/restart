@@ -22,6 +22,12 @@ public record VarianteRequest(
         @PositiveOrZero(message = "Le prix ne peut etre negatif")
         Long prix,
 
+        // Prix barre (promo). Optionnel. S'il est present, il doit etre STRICTEMENT
+        // superieur au prix (une promo est une baisse) — verifie au service, car la
+        // regle depend du prix de la meme variante.
+        @PositiveOrZero(message = "Le prix barre ne peut etre negatif")
+        Long ancienPrix,
+
         @PositiveOrZero(message = "Le prix de gros ne peut etre negatif")
         Long prixGros,
 
@@ -30,5 +36,9 @@ public record VarianteRequest(
 
         @NotNull(message = "Le stock est requis")
         @PositiveOrZero(message = "Le stock ne peut etre negatif")
-        Integer stock) {
+        Integer stock,
+
+        // Seuil « stock faible » (optionnel). null = repli applicatif (5).
+        @PositiveOrZero(message = "Le seuil d'alerte ne peut etre negatif")
+        Integer seuilAlerteStock) {
 }

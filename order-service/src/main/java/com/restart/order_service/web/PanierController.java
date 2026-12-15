@@ -2,6 +2,7 @@ package com.restart.order_service.web;
 
 import com.restart.order_service.constants.CheminsDesCommandes;
 import com.restart.order_service.dto.request.AjoutAuPanierRequest;
+import com.restart.order_service.dto.request.AppliquerCodeRequest;
 import com.restart.order_service.dto.response.PanierResponse;
 import com.restart.order_service.security.ResolveurDePortee;
 import com.restart.order_service.service.IPanierService;
@@ -72,5 +73,23 @@ public class PanierController {
     @DeleteMapping("/lignes")
     public Mono<PanierResponse> vider() {
         return portees.courante().flatMap(panier::vider);
+    }
+
+    /**
+     * Applique un code promo au panier.
+     *
+     * <p>Le code est valide contre le panier du jour : un code inconnu, expire,
+     * desactive, sous le minimum ou sans article concerne est refuse avec un
+     * motif lisible (400), et rien n'est pose.
+     */
+    @PostMapping("/code")
+    public Mono<PanierResponse> appliquerCode(@Valid @RequestBody AppliquerCodeRequest demande) {
+        return portees.courante().flatMap(portee -> panier.appliquerCode(portee, demande.code()));
+    }
+
+    /** Retire le code promo du panier. */
+    @DeleteMapping("/code")
+    public Mono<PanierResponse> retirerCode() {
+        return portees.courante().flatMap(panier::retirerCode);
     }
 }

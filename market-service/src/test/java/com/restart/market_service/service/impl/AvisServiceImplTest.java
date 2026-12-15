@@ -197,11 +197,13 @@ class AvisServiceImplTest {
     }
 
     @Test
-    @DisplayName("sans avis de sa part : introuvable")
+    @DisplayName("sans avis de sa part : VIDE (204), pas une erreur")
     void sansAvis() {
+        // « Je n'ai pas encore note » est l'etat normal d'une premiere visite :
+        // le service rend un Mono vide (le controleur en fait un 204), et non un
+        // 404 qui polluait la console du navigateur sur chaque produit non note.
         when(avis.findByProduitIdAndAuthUserId(PRODUIT, "client-1")).thenReturn(Mono.empty());
         StepVerifier.create(service.mien("client-1", PRODUIT))
-                .expectError(MarketException.class)
-                .verify();
+                .verifyComplete();
     }
 }

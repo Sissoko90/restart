@@ -124,6 +124,27 @@ public class ResolveurDePortee {
                 .switchIfEmpty(Mono.fromSupplier(this::porteeAnonyme));
     }
 
+    /**
+     * La portee de la VITRINE publique : comme {@link #courante()}, MAIS sans la
+     * derogation administrateur. La vitrine est l'etalage ; un administrateur y
+     * voit exactement ce qu'un acheteur voit (boutiques approuvees, articles
+     * APPROUVES, son pays), jamais les articles en attente de moderation. Le
+     * « voit tout » reste reserve aux ecrans de moderation {@code /admin/market/*}.
+     *
+     * <p>Sans cela, un administrateur qui parcourt l'accueil voyait des articles
+     * non approuves apparaitre dans « Populaires » et le catalogue : la vitrine
+     * donnait la vue du moderateur, pas celle du client.
+     */
+    public Mono<PorteeDuCatalogue> couranteVitrine() {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .filter(Authentication::isAuthenticated)
+                .flatMap(auth -> cache.lire(auth.getName(), false)
+                        .switchIfEmpty(Mono.defer(() -> calculer(auth.getName()))
+                                .flatMap(portee -> cache.ecrire(portee).thenReturn(portee))))
+                .switchIfEmpty(Mono.fromSupplier(this::porteeAnonyme));
+    }
+
     /** La portee d'un visiteur sans jeton. Visible pour les tests. */
     PorteeDuCatalogue porteeAnonyme() {
         return new PorteeDuCatalogue(null, paysParDefaut, null, false, false);

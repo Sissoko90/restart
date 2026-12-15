@@ -170,10 +170,51 @@ public class UserAdminServiceImpl implements UserAdminService {
                                         userId, enregistre.getAuthUserId(),
                                         decision, etatPrecedent, motif);
                                 userMetrics.decisionPrise(decision);
-                            });
-                })
-                .flatMap(compte -> cache.invaliderPuisRendre(
-                        compte.getId(), compte.getAuthUserId(), compte));
+                            })
+                            .flatMap(enregistre -> cache.invaliderPuisRendre(
+                                    enregistre.getId(), enregistre.getAuthUserId(), enregistre))
+                            // JOURNAL D'AUDIT : chaque décision (blocage, suspension,
+                            // bannissement, révocation, rétablissement) est tracée, en
+                            // UN point. Best-effort : l'audit ne doit pas annuler la
+                            // décision déjà écrite.
+                            .flatMap(rafraichi -> auditerDecision(userId, decision,
+                                    etatPrecedent, rafraichi.getStatus(), motif)
+                                    .thenReturn(rafraichi));
+                });
+    }
+
+    /** Le type d'audit correspondant à une décision administrative. */
+    private static ActionType actionTypePour(String decision) {
+        if (AdminConstants.DECISION_BLOCAGE.equals(decision)) return ActionType.BLOCK;
+        if (AdminConstants.DECISION_BANNISSEMENT.equals(decision)) return ActionType.BAN;
+        if (AdminConstants.DECISION_SUSPENSION.equals(decision)) return ActionType.SUSPEND;
+        if (AdminConstants.DECISION_REVOCATION.equals(decision)) return ActionType.REVOKE;
+        if (AdminConstants.DECISION_RETABLISSEMENT.equals(decision)) return ActionType.RESTORE;
+        return ActionType.STATUS_CHANGE;
+    }
+
+    /** Consigne une décision de compte au journal d'audit (best-effort). */
+    private Mono<Void> auditerDecision(UUID userId, String decision, UserStatus avant,
+                                       UserStatus apres, String motif) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(contexte -> contexte.getAuthentication().getName())
+                .defaultIfEmpty(AuditConstants.ADMIN_INCONNU)
+                .flatMap(adminId -> auditLogService.logAction(AuditLogCreateDTO.builder()
+                        .userId(userId)
+                        .adminId(adminId)
+                        .actionType(actionTypePour(decision))
+                        .entityType(AuditConstants.ENTITY_TYPE_USER)
+                        .entityId(userId.toString())
+                        .actionDetails(motif == null ? decision : decision + " — " + motif)
+                        .previousValue(avant == null ? null : avant.name())
+                        .newValue(apres == null ? null : apres.name())
+                        .status(AuditConstants.STATUS_SUCCESS)
+                        .build()))
+                .onErrorResume(echec -> {
+                    log.error("Journal d'audit non ecrit pour la decision {} sur {} : {}",
+                            decision, userId, echec.getMessage());
+                    return Mono.empty();
+                });
     }
 
     // ==================================================================

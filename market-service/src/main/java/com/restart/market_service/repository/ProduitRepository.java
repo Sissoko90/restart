@@ -119,6 +119,13 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
     Flux<Produit> parBoutique(UUID boutiqueId, int limite, int decalage);
 
     /**
+     * TOUS les articles d'une boutique, sans pagination — pour la vue stock du
+     * vendeur, qui agrege les declinaisons de toute la boutique. Pas de clause de
+     * visibilite : le proprietaire voit son stock quel que soit l'etat de l'article.
+     */
+    Flux<Produit> findByBoutiqueId(UUID boutiqueId);
+
+    /**
      * Le nombre d'articles d'une boutique.
      *
      * <h3>Le defaut que cette methode ferme</h3>
@@ -140,10 +147,37 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
     @Query("SELECT COUNT(*) FROM produit WHERE boutique_id = :boutiqueId")
     Mono<Long> compterParBoutique(UUID boutiqueId);
 
-    /** La file de moderation, les plus anciens d'abord. */
+    /**
+     * La file de moderation. {@code recent} choisit le sens : plus recents
+     * d'abord, ou les plus anciens (l'ordre FIFO historique). Les deux CASE
+     * s'excluent — l'un porte created_at, l'autre vaut NULL partout.
+     */
     @Query("SELECT * FROM produit WHERE statut_moderation = 'EN_ATTENTE' "
-            + "ORDER BY created_at LIMIT :limite OFFSET :decalage")
-    Flux<Produit> aModerer(int limite, int decalage);
+            + "ORDER BY CASE WHEN :recent THEN created_at END DESC, "
+            + "         CASE WHEN NOT :recent THEN created_at END ASC "
+            + "LIMIT :limite OFFSET :decalage")
+    Flux<Produit> aModerer(boolean recent, int limite, int decalage);
+
+    /**
+     * Les articles pour l'administration, filtrables par STATUT, par boutique et
+     * par recherche. {@code aModerer} ne montre que les EN_ATTENTE ; ici un
+     * modérateur peut aussi revoir les APPROUVE et les REJETE — sans quoi un
+     * article refusé « disparaît » sans recours.
+     *
+     * @param statut     le nom de l'enum {@link com.restart.market_service.enums.StatutModeration}, ou {@code null} pour tous
+     * @param boutiqueId la boutique, ou {@code null} pour toutes
+     * @param motif      le terme de recherche entoure de {@code %}, ou {@code null}
+     */
+    @Query("SELECT * FROM produit "
+            + "WHERE (:statut IS NULL OR statut_moderation = :statut) "
+            + "  AND (:boutiqueId IS NULL OR boutique_id = :boutiqueId) "
+            + "  AND (:motif IS NULL OR nom ILIKE :motif ESCAPE '\\' "
+            + "       OR description ILIKE :motif ESCAPE '\\') "
+            + "ORDER BY CASE WHEN :recent THEN created_at END DESC, "
+            + "         CASE WHEN NOT :recent THEN created_at END ASC "
+            + "LIMIT :limite OFFSET :decalage")
+    Flux<Produit> pourAdmin(String statut, UUID boutiqueId, String motif, boolean recent,
+                            int limite, int decalage);
 
     /**
      * Recalcule les agregats d'avis d'un produit.

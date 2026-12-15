@@ -246,7 +246,7 @@ class NoBlockingCallsTest {
             assertThatCode(() ->
                     Mono.fromCallable(() -> MarketMapper.versReponse(produit,
                                     "Sankadi Textile", List.of("https://exemple.invalid/1"),
-                                    List.of(), List.of()))
+                                    List.of(), List.of(), List.of()))
                             .subscribeOn(Schedulers.parallel())
                             .block(DELAI))
                     .doesNotThrowAnyException();

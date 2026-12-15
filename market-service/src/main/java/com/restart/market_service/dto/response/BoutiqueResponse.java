@@ -40,6 +40,15 @@ public record BoutiqueResponse(
         String email,
         String logoDocumentId,
         String couvertureDocumentId,
+        /**
+         * Liens SIGNES du logo et de la couverture, prets a afficher (nuls si
+         * l'image est absente ou n'a pas pu etre signee). Poses APRES le mapping,
+         * par {@code ImagesBoutique.signer} : media-service les signe pour quinze
+         * minutes, comme les photos de produit. C'est ce que lit la vitrine
+         * publique et la carte d'administration — jamais l'identifiant brut.
+         */
+        String logoUrl,
+        String couvertureUrl,
         StatutBoutique statut,
         String motifDecision,
         /** Version des CGV acceptees a l'ouverture (preuve). Nulle en vitrine publique. */
@@ -53,8 +62,21 @@ public record BoutiqueResponse(
         return new BoutiqueResponse(complete.id(), null, complete.nom(), complete.description(),
                 null, null, complete.pays(), complete.ville(), complete.adresse(),
                 complete.telephone(), complete.email(), complete.logoDocumentId(),
-                complete.couvertureDocumentId(), complete.statut(), null,
+                complete.couvertureDocumentId(), complete.logoUrl(), complete.couvertureUrl(),
+                complete.statut(), null,
                 null, null,
                 complete.createdAt());
+    }
+
+    /**
+     * La meme boutique, avec les liens signes de ses images. Appele apres le
+     * mapping, une fois media-service interroge. Un record etant immuable, on en
+     * rend une copie.
+     */
+    public BoutiqueResponse avecImages(String logoUrl, String couvertureUrl) {
+        return new BoutiqueResponse(id, authUserId, nom, description, rccm, nif, pays, ville,
+                adresse, telephone, email, logoDocumentId, couvertureDocumentId,
+                logoUrl, couvertureUrl, statut, motifDecision,
+                conditionsVersion, conditionsAccepteesLe, createdAt);
     }
 }

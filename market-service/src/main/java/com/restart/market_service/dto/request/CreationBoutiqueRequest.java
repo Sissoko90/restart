@@ -23,7 +23,9 @@ public record CreationBoutiqueRequest(
         @Size(max = 160, message = "Le nom ne peut depasser 160 caracteres")
         String nom,
 
-        @Size(max = 4000, message = "La description ne peut depasser 4000 caracteres")
+        @NotBlank(message = "La description de la boutique est requise")
+        @Size(min = 20, max = 4000,
+                message = "La description doit faire au moins 20 caracteres et au plus 4000")
         String description,
 
         @NotBlank(message = "Le numero RCCM est requis")
@@ -41,6 +43,19 @@ public record CreationBoutiqueRequest(
         @Email(message = "L'adresse e-mail n'est pas valide")
         @Size(max = 160, message = "L'e-mail ne peut depasser 160 caracteres")
         String email,
+
+        /**
+         * Le LOGO et la COUVERTURE : des identifiants de document media-service,
+         * pas des fichiers. L'interface televerse l'image chez media-service, en
+         * recupere l'identifiant, et l'envoie ici — comme pour les photos de
+         * produit. {@code null} efface l'image ; absente a la modification, elle
+         * doit donc etre RENVOYEE telle quelle pour ne pas disparaitre.
+         */
+        @Size(max = 64, message = "Identifiant de logo invalide")
+        String logoDocumentId,
+
+        @Size(max = 64, message = "Identifiant de couverture invalide")
+        String couvertureDocumentId,
 
         /**
          * La version des CGV + politique de SanKadi acceptee a l'OUVERTURE.

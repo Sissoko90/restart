@@ -1,6 +1,7 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.client.ClientProfilUtilisateur;
 import com.restart.market_service.dto.request.CreationBoutiqueRequest;
 import com.restart.market_service.dto.request.PieceJustificativeRequest;
@@ -48,7 +49,9 @@ class BoutiqueServiceImplTest {
     private BoutiqueDocumentRepository pieces;
     private ProduitRepository produits;
     private ClientProfilUtilisateur profils;
+    private ClientMedia media;
     private CacheDePortee cache;
+    private PublicateurDeNotificationMarket notifications;
     private BoutiqueServiceImpl service;
 
     @BeforeEach
@@ -63,15 +66,28 @@ class BoutiqueServiceImplTest {
         when(profils.pour(anyString())).thenReturn(
                 Mono.just(new ClientProfilUtilisateur.Profil("ML", "USER",
                         "vendeur@exemple.invalid")));
+        media = mock(ClientMedia.class);
+        // Aucune image dans les boutiques de test (logo/couverture nuls) : le
+        // signeur court-circuite et n'appelle pas media. Le stub couvre malgre
+        // tout tout chemin qui demanderait des liens.
+        when(media.liensSignes(any())).thenReturn(Mono.just(java.util.Map.of()));
+        // Par defaut le dossier vendeur est COMPLET (pret=true) : l'ouverture
+        // de boutique passe la verification des pieces exigees. Un test dedie
+        // peut re-stubber pret=false pour verifier le refus.
+        when(media.statutVendeur(anyString())).thenReturn(
+                Mono.just(new ClientMedia.StatutVendeur(true, java.util.List.of())));
         cache = mock(CacheDePortee.class);
         when(cache.evincer(anyString())).thenReturn(Mono.empty());
         when(boutiques.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
-        service = new BoutiqueServiceImpl(boutiques, pieces, produits, profils, cache);
+        notifications = mock(PublicateurDeNotificationMarket.class);
+        when(notifications.diffuserAuxAdmins(anyString(), any())).thenReturn(Mono.empty());
+        service = new BoutiqueServiceImpl(boutiques, pieces, produits, profils, media, cache, notifications);
     }
 
     private static CreationBoutiqueRequest demande(String rccm, String nif) {
-        return new CreationBoutiqueRequest("Sankadi", "Gros et detail", rccm, nif,
+        return new CreationBoutiqueRequest("Sankadi", "Boutique de gros et de detail a Bamako", rccm, nif,
                 "Bamako", "Rue 100", "+22300000000", "contact@sankadi.ml",
+                null, null,
                 BoutiqueServiceImpl.VERSION_CONDITIONS);
     }
 

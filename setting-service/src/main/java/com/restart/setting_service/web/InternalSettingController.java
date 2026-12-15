@@ -1,5 +1,6 @@
 package com.restart.setting_service.web;
 
+import com.restart.setting_service.dto.response.SettingResponse;
 import com.restart.setting_service.dto.response.UserSettingResponse;
 import com.restart.setting_service.service.ISettingService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -80,5 +81,31 @@ public class InternalSettingController {
         // une donnee personnelle, et ce journal part vers Loki.
         return settingService.getUserSettings(userId)
                 .doOnComplete(() -> log.debug("Preferences lues pour un service appelant"));
+    }
+
+    /**
+     * Les réglages SYSTÈME, pour un service.
+     *
+     * <h2>Pourquoi notification-service en a besoin</h2>
+     *
+     * La disponibilité d'un canal (courriel, SMS, push) est une décision de
+     * l'administration, portée par les clés {@code notifications.*-enabled} du
+     * catalogue système. notification-service doit la connaître pour ne pas
+     * proposer ni essayer un canal que l'administration a coupé.
+     *
+     * <p>L'endpoint public {@code /settings/system} existe, mais il passe par la
+     * passerelle, qui exige un jeton d'utilisateur. Un service qui lit une
+     * politique de plateforme n'agit pour personne : il lui faut cette surface
+     * interne, protégée par le secret partagé comme le reste de {@code /internal}.
+     *
+     * <p>Rend TOUT le catalogue (valeur courante, défaut, surcharge) en un seul
+     * appel : l'appelant filtre les clés qui l'intéressent.
+     */
+    @GetMapping("/system")
+    @Operation(summary = "Réglages système, pour un service",
+            description = "Appel de service à service. Exige l'en-tête "
+                    + "X-Internal-Secret, vérifié par la chaîne de sécurité.")
+    public Flux<SettingResponse> reglagesSysteme() {
+        return settingService.getAllSystemSettings();
     }
 }

@@ -280,6 +280,12 @@ notification-service:
   # sont atteintes que lorsque le fournisseur est fige.
   timeout-seconds: ${NOTIFICATION_SERVICE_TIMEOUT_SECONDS:12}
 
+# user-service : pour CONSIGNER au journal d'audit les changements de role
+# (POST /internal/users/audit). Appel interne direct, hors passerelle.
+user-service:
+  url: ${USER_SERVICE_URL:http://localhost:8083}
+  timeout-seconds: ${USER_SERVICE_TIMEOUT_SECONDS:3}
+
 # ==========================================
 # EMAIL CONFIGURATION (SMTP)
 # ==========================================

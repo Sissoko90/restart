@@ -28,6 +28,19 @@ public final class CheminsDesCommandes {
     public static final String ADMIN_COMMANDES = "/admin/orders/commandes";
     public static final String ADMIN_RETOURS = "/admin/orders/retours";
 
+    /**
+     * Les codes promo PUBLICS (affiches a l'accueil). Lecture seule, sans
+     * compte : {@code /orders/promotions/publiques}. Ce prefixe doit etre
+     * declare PUBLIC a la fois ici (SecurityConfig) et a la passerelle.
+     */
+    public static final String PROMOTIONS = "/orders/promotions";
+
+    /** La gestion des codes promo, cote Sankadi. */
+    public static final String ADMIN_PROMOS = "/admin/orders/promotions";
+
+    /** Les demandes de code promo d'une boutique (son espace vendeur). */
+    public static final String BOUTIQUE_PROMOS = "/orders/boutique/promotions";
+
     private CheminsDesCommandes() {
     }
 }

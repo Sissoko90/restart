@@ -2,6 +2,7 @@ package com.restart.media_service.service.impl;
 
 import com.restart.media_service.service.DocumentQualityService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -24,6 +25,15 @@ public class DocumentQualityServiceImpl implements DocumentQualityService {
     private static final double MIN_QUALITY_SCORE = 70.0;
     private static final int MIN_CONTRAST_THRESHOLD = 30;
     private static final double MIN_LAPLACIAN_VARIANCE = 150.0; // Seuil pour détecter le flou (augmenté pour être plus strict)
+
+    /**
+     * Seuil de netteté pour les IMAGES PUBLIQUES (logo/couverture/photo-produit).
+     * Plus BAS que celui des pièces (150) : une photo peut avoir un arrière-plan
+     * volontairement flou (profondeur de champ) sans être « floue ». On ne rejette
+     * donc que le flou FRANC. Réglable à chaud via le config-repo.
+     */
+    @Value("${media.quality.blur-min-variance-public:50.0}")
+    private double seuilNettetePublic;
 
     @Override
     public Mono<QualityAnalysisResult> analyzeImageQuality(byte[] imageData, String mimeType) {
@@ -187,6 +197,28 @@ public class DocumentQualityServiceImpl implements DocumentQualityService {
         .subscribeOn(Schedulers.boundedElastic());
     }
 
+
+    @Override
+    public Mono<SharpnessResult> analyzeImageSharpness(byte[] imageData) {
+        return Mono.fromCallable(() -> {
+            try (ByteArrayInputStream bis = new ByteArrayInputStream(imageData)) {
+                BufferedImage image = ImageIO.read(bis);
+                if (image == null) {
+                    log.warn("Sharpness check - image illisible (null)");
+                    return new SharpnessResult(false, 0.0, false, 0, 0);
+                }
+                double variance = calculateLaplacianVariance(image);
+                boolean nette = variance >= seuilNettetePublic;
+                log.info("Sharpness check - variance: {} (seuil {}), nette: {}",
+                    String.format("%.1f", variance), seuilNettetePublic, nette);
+                return new SharpnessResult(true, variance, nette, image.getWidth(), image.getHeight());
+            } catch (Exception e) {
+                log.error("Sharpness analysis error", e);
+                return new SharpnessResult(false, 0.0, false, 0, 0);
+            }
+        })
+        .subscribeOn(Schedulers.boundedElastic());
+    }
 
     // ========== Méthodes privées d'analyse ==========
 

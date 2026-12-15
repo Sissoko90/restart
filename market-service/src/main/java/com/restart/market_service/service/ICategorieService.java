@@ -12,9 +12,11 @@ public interface ICategorieService {
     /** Les enfants d'un noeud ; {@code null} pour les racines. */
     Flux<CategorieResponse> enfantsDe(UUID parentId);
 
-    Mono<CategorieResponse> creer(String nom, UUID parentId, Integer position);
+    Mono<CategorieResponse> creer(String nom, UUID parentId, Integer position,
+                                  String icone, String couleur, String imageDocumentId);
 
-    Mono<CategorieResponse> renommer(UUID id, String nom, Integer position, Boolean actif);
+    Mono<CategorieResponse> renommer(UUID id, String nom, Integer position, Boolean actif,
+                                     String icone, String couleur, String imageDocumentId);
 
     /**
      * Supprime une categorie.

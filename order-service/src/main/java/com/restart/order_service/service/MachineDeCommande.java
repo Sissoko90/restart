@@ -10,6 +10,7 @@ import com.restart.order_service.repository.CommandeRepository;
 import com.restart.order_service.repository.EvenementCommandeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
@@ -51,13 +52,47 @@ public class MachineDeCommande {
     private final CommandeRepository commandes;
     private final EvenementCommandeRepository evenements;
     private final OrderMetrics metriques;
+    private final com.restart.order_service.service.impl.PublicateurDeNotificationOrder notifications;
+    /** La fenêtre de retour, posée à la livraison. Même source que le service. */
+    private final int fenetreDeRetourEnJours;
 
     public MachineDeCommande(CommandeRepository commandes,
                              EvenementCommandeRepository evenements,
-                             OrderMetrics metriques) {
+                             OrderMetrics metriques,
+                             com.restart.order_service.service.impl.PublicateurDeNotificationOrder notifications,
+                             @Value("${order.retour.fenetre-jours:7}") int fenetreDeRetourEnJours) {
         this.commandes = commandes;
         this.evenements = evenements;
         this.metriques = metriques;
+        this.notifications = notifications;
+        this.fenetreDeRetourEnJours = fenetreDeRetourEnJours;
+    }
+
+    /** Prévient l'ACHETEUR du nouveau statut (best-effort, jamais bloquant). */
+    private Mono<Commande> prevenirAcheteur(Commande commande) {
+        var variables = java.util.Map.of(
+                "numero", commande.getNumero() == null ? "" : commande.getNumero(),
+                "statut", libelleStatut(commande.getStatut()));
+        var demande = com.restart.commons.notification.DemandeDeNotification.tempsReel(
+                commande.getAuthUserId(), "order.statut", variables, "order-service");
+        return notifications.publier(demande).thenReturn(commande);
+    }
+
+    /** Le statut, dit en clair pour l'acheteur (pas le nom technique de l'enum). */
+    private static String libelleStatut(StatutCommande statut) {
+        if (statut == null) {
+            return "";
+        }
+        return switch (statut) {
+            case A_PAYER -> "en attente de paiement";
+            case PAYEE -> "payée";
+            case EXPEDIEE -> "expédiée";
+            case LIVREE -> "livrée";
+            case ANNULEE -> "annulée";
+            case REMBOURSEE -> "remboursée";
+            case RETOUR_EN_COURS -> "retour en cours";
+            default -> statut.name().toLowerCase().replace('_', ' ');
+        };
     }
 
     /**
@@ -88,7 +123,11 @@ public class MachineDeCommande {
             return Mono.error(OrderException.transitionRefusee(depuis.name(), vers.name()));
         }
 
-        return commandes.changerStatut(commande.getId(), depuis, vers)
+        // L'horodatage de l'état (payée/expédiée/livrée…) se pose DANS cette
+        // même requête : une contrainte exige p. ex. `payee_le` dès que le
+        // statut quitte A_PAYER, et un horodatage posé APRÈS, par une seconde
+        // écriture, violait la contrainte au moment du changement de statut.
+        return commandes.changerStatut(commande.getId(), depuis, vers, fenetreDeRetourEnJours)
                 .flatMap(lignes -> {
                     if (lignes == 0) {
                         // L'etat a change entre la lecture et l'ecriture. Ce
@@ -106,7 +145,10 @@ public class MachineDeCommande {
                     metriques.transition(vers.name(), role.name());
                     return inscrireAuRegistre(commande.getId(), depuis, vers, parQui, role, motif)
                             .then(commandes.findById(commande.getId()))
-                            .switchIfEmpty(Mono.error(OrderException::introuvable));
+                            .switchIfEmpty(Mono.error(OrderException::introuvable))
+                            // L'acheteur est prévenu du nouveau statut ; best-effort,
+                            // la transition est déjà écrite quoi qu'il arrive.
+                            .flatMap(this::prevenirAcheteur);
                 });
     }
 

@@ -33,6 +33,35 @@ import reactor.core.publisher.Mono;
 public class SettingController {
 
     private final ISettingService settingService;
+    private final com.restart.setting_service.service.IBanniereService banniereService;
+    private final com.restart.setting_service.service.IThemeService themeService;
+    private final com.restart.setting_service.service.IHeroImageService heroImageService;
+
+    @GetMapping("/theme-actif")
+    @Operation(summary = "Le thème/événement actif",
+            description = "Endpoint PUBLIC : le thème saisonnier en cours (ou 204 si aucun). "
+                    + "Le site l'applique (accent, décor, hero festif).")
+    public Mono<ResponseEntity<com.restart.setting_service.dto.response.ThemeActifResponse>> themeActif() {
+        return themeService.themeActif()
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/bannieres")
+    @Operation(summary = "Les bannières à afficher",
+            description = "Endpoint PUBLIC : les bannières actives et dans leur fenêtre, "
+                    + "triées ; le site les fait tourner une à une.")
+    public Flux<com.restart.setting_service.dto.response.BanniereResponse> getBannieres() {
+        return banniereService.aAfficher();
+    }
+
+    @GetMapping("/hero-images")
+    @Operation(summary = "Les images du hero par défaut",
+            description = "Endpoint PUBLIC : les images actives du hero d'accueil (hors "
+                    + "événement), triées ; le site les fait tourner.")
+    public Flux<com.restart.setting_service.dto.response.HeroImageResponse> getHeroImages() {
+        return heroImageService.actives();
+    }
 
     @GetMapping("/system")
     @Operation(summary = "Tous les paramètres système",
@@ -48,6 +77,14 @@ public class SettingController {
     @Operation(summary = "Un paramètre système")
     public Mono<SettingResponse> getSystemSetting(@PathVariable String key) {
         return settingService.getSystemSetting(key);
+    }
+
+    @GetMapping("/banniere")
+    @Operation(summary = "La bannière promotionnelle globale",
+            description = "Endpoint PUBLIC : un visiteur non connecté peut lire la bannière. "
+                    + "N'expose QUE la bannière, jamais les autres réglages système.")
+    public Mono<com.restart.setting_service.dto.response.BannerResponse> getBanniere() {
+        return settingService.getBanniere();
     }
 
     /**

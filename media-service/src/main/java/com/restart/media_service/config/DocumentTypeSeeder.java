@@ -32,9 +32,33 @@ public class DocumentTypeSeeder implements CommandLineRunner {
         
         seedDocumentTypes()
             .then(seedRoleAssignments())
+            .then(reconcilierExigencesVendeur())
             .doOnSuccess(v -> log.info("Document types seeding completed"))
             .doOnError(e -> log.error("Error seeding document types: {}", e.getMessage()))
             .subscribe();
+    }
+
+    /**
+     * Force RCCM et NIF à OBLIGATOIRES pour MERCHANT, même sur une base déjà
+     * semée (le seeding n'insère que l'absent, il ne met jamais à jour). Sans
+     * cela, une base existante garderait l'ancien {@code mandatory=false} et le
+     * blocage d'ouverture de boutique ne verrait aucune pièce exigée.
+     */
+    private Mono<Void> reconcilierExigencesVendeur() {
+        return Flux.just("RCCM", "NIF")
+            .flatMap(code -> roleRequirementRepository
+                .findByDocumentTypeCodeAndUserRole(code, UserRole.MERCHANT)
+                .flatMap(req -> {
+                    if (Boolean.TRUE.equals(req.getMandatory()) && Boolean.TRUE.equals(req.getIsActive())) {
+                        return Mono.empty();
+                    }
+                    req.setMandatory(true);
+                    req.setIsActive(true);
+                    return roleRequirementRepository.save(req)
+                        .doOnSuccess(s -> log.info("Exigence vendeur: {} MERCHANT marqué obligatoire", code))
+                        .then();
+                }))
+            .then();
     }
     
     private Mono<Void> seedDocumentTypes() {
@@ -165,6 +189,24 @@ public class DocumentTypeSeeder implements CommandLineRunner {
             createPhotoProduitType(),
 
             // ================================================================
+            // Logo et couverture de boutique : mêmes propriétés qu'une photo de
+            // produit — des IMAGES PUBLIQUES, signables sans propriétaire, sans
+            // affectation de rôle (universelles, déposables par tout compte
+            // authentifié). market-service y stocke un document_id dans la
+            // boutique et les sert comme les photos de produit. La vitrine d'une
+            // boutique montre son logo à un visiteur : signableSansProprietaire
+            // est donc juste ici, comme pour la photo de produit, et interdit
+            // pour un RCCM ou une pièce d'identité.
+            createImagePubliqueType("LOGO_BOUTIQUE", "Logo de boutique"),
+            createImagePubliqueType("COUVERTURE_BOUTIQUE", "Couverture de boutique"),
+
+            // Image d'une catégorie du catalogue : même nature publique qu'un
+            // logo de boutique. La vitrine l'affiche en vignette dans « Explorer
+            // par rayon » à tout visiteur, donc signable sans propriétaire.
+            // market-service y stocke un document_id sur la catégorie.
+            createImagePubliqueType("IMAGE_CATEGORIE", "Image de catégorie"),
+
+            // ================================================================
             // Types versés depuis l'ancienne énumération `DocumentType`
             // ================================================================
             // Les deux catalogues ne contenaient PAS les mêmes types : 25 dans
@@ -293,8 +335,12 @@ public class DocumentTypeSeeder implements CommandLineRunner {
             createAssignment("DRIVER_MEDICAL_CERTIFICATE", UserRole.DELIVERY, false, 7),
 
             // MERCHANT - premier jeu d'affectations de ce rôle
-            createAssignment("RCCM", UserRole.MERCHANT, false, 1),
-            createAssignment("NIF", UserRole.MERCHANT, false, 2),
+            // RCCM et NIF sont OBLIGATOIRES pour devenir vendeur : l'ouverture
+            // d'une boutique les exige (voir statutVendeur + blocage market).
+            // Marquer d'autres pièces obligatoires ici les ajoute automatiquement
+            // aux pièces à fournir, sans changer de code.
+            createAssignment("RCCM", UserRole.MERCHANT, true, 1),
+            createAssignment("NIF", UserRole.MERCHANT, true, 2),
             createAssignment("MERCHANT_PATENT", UserRole.MERCHANT, false, 3),
             createAssignment("MERCHANT_BUSINESS_PLAN", UserRole.MERCHANT, false, 4),
 
@@ -354,6 +400,30 @@ public class DocumentTypeSeeder implements CommandLineRunner {
         DocumentTypeConfig config = DocumentTypeConfig.builder()
             .code("PHOTO_PRODUIT")
             .displayName("Photo de produit")
+            .category(DocumentCategory.OTHER)
+            .requiresNumber(false)
+            .requiresExpirationDate(false)
+            .requiresCategory(false)
+            .defaultValidityYears(0)
+            .acceptedMimeTypes(Arrays.asList("image/jpeg", "image/png", "image/jpg", "image/webp"))
+            .maxFileSizeMB(10)
+            .isActive(true)
+            .signableSansProprietaire(true)
+            .build();
+        config.setCreatedBy("SYSTEM");
+        return config;
+    }
+
+    /**
+     * Une image PUBLIQUE de la vitrine (logo/couverture de boutique, image de
+     * categorie). Comme la photo de produit : signable sans proprietaire, images
+     * seules, aucune affectation de role. Factorise ces codes pour qu'ils ne
+     * divergent pas.
+     */
+    private DocumentTypeConfig createImagePubliqueType(String code, String displayName) {
+        DocumentTypeConfig config = DocumentTypeConfig.builder()
+            .code(code)
+            .displayName(displayName)
             .category(DocumentCategory.OTHER)
             .requiresNumber(false)
             .requiresExpirationDate(false)

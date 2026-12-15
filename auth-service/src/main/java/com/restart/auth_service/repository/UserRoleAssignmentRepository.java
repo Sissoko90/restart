@@ -30,6 +30,15 @@ public interface UserRoleAssignmentRepository extends ReactiveCrudRepository<Use
     @Query("SELECT * FROM user_role_assignments WHERE user_id = :userId AND is_active = true")
     Flux<UserRoleAssignment> findActiveRolesByUserId(String userId);
 
+    /**
+     * Les identifiants (user_id) de tous les comptes administrateurs actifs,
+     * sans doublon. Sert à DIFFUSER une notification à l'administration :
+     * notification-service appelle cette liste puis remet à chacun.
+     */
+    @Query("SELECT DISTINCT user_id FROM user_role_assignments "
+            + "WHERE role IN ('ADMIN', 'SUPER_ADMIN') AND is_active = true")
+    Flux<String> idsDesAdmins();
+
     @Query("SELECT * FROM user_role_assignments WHERE email = :email AND role = :role AND is_active = true")
     Mono<UserRoleAssignment> findActiveByEmailAndRole(String email, String role);
 

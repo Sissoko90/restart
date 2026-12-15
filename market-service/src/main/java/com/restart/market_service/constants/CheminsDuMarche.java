@@ -27,6 +27,7 @@ public final class CheminsDuMarche {
     public static final String PRODUITS = "/market/produits";
     public static final String BOUTIQUES = "/market/boutiques";
     public static final String CATEGORIES = "/market/categories";
+    public static final String RECHERCHES = "/market/recherches";
 
     public static final String ADMIN_BOUTIQUES = "/admin/market/boutiques";
     public static final String ADMIN_PRODUITS = "/admin/market/produits";

@@ -52,10 +52,23 @@ public interface CommandeRepository extends ReactiveCrudRepository<Commande, UUI
     @Modifying
     @Query("""
             UPDATE commande
-               SET statut = :vers, updated_at = CURRENT_TIMESTAMP
+               SET statut = :vers,
+                   updated_at = CURRENT_TIMESTAMP,
+                   payee_le = CASE WHEN :vers NOT IN ('A_PAYER', 'ANNULEE')
+                                   THEN COALESCE(payee_le, CURRENT_TIMESTAMP) ELSE payee_le END,
+                   expediee_le = CASE WHEN :vers = 'EXPEDIEE'
+                                   THEN COALESCE(expediee_le, CURRENT_TIMESTAMP) ELSE expediee_le END,
+                   livree_le = CASE WHEN :vers = 'LIVREE'
+                                   THEN COALESCE(livree_le, CURRENT_TIMESTAMP) ELSE livree_le END,
+                   cloturee_le = CASE WHEN :vers = 'CLOTUREE'
+                                   THEN COALESCE(cloturee_le, CURRENT_TIMESTAMP) ELSE cloturee_le END,
+                   retour_possible_jusqu_au = CASE WHEN :vers = 'LIVREE'
+                                   THEN COALESCE(retour_possible_jusqu_au,
+                                                 CURRENT_TIMESTAMP + make_interval(days => :joursRetour))
+                                   ELSE retour_possible_jusqu_au END
              WHERE id = :id AND statut = :attendu
             """)
-    Mono<Integer> changerStatut(UUID id, StatutCommande attendu, StatutCommande vers);
+    Mono<Integer> changerStatut(UUID id, StatutCommande attendu, StatutCommande vers, int joursRetour);
 
     /** Les commandes impayees dont l'echeance est passee. Le stock doit etre rendu. */
     @Query("""

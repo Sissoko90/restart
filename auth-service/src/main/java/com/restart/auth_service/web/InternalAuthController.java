@@ -59,6 +59,9 @@ public class InternalAuthController {
     /** Backfill des profils applicatifs (republication de {@code user.created}). */
     private final IUserRoleManagementService userRoleManagementService;
 
+    /** Pour lister les comptes administrateurs à prévenir. */
+    private final com.restart.auth_service.repository.UserRoleAssignmentRepository roleAssignments;
+
     /**
      * Secret partage entre services.
      *
@@ -108,6 +111,21 @@ public class InternalAuthController {
             return Mono.just(ResponseEntity.notFound().build());
         }
         return internalAccountService.lireCompte(userId).map(ResponseEntity::ok);
+    }
+
+    /**
+     * Les identifiants des comptes administrateurs actifs, pour un service qui
+     * doit DIFFUSER une notification à l'administration (notification-service).
+     * Protégé par le même secret interne ; 404 si le secret manque.
+     */
+    @GetMapping("/admins")
+    public Mono<ResponseEntity<java.util.List<String>>> idsDesAdmins(
+            @RequestHeader(value = EN_TETE_SECRET, required = false) String secret) {
+        if (!secretValide(secret)) {
+            log.warn(WebConstants.LOG_WARN_INTERNAL_SECRET_REFUSE);
+            return Mono.just(ResponseEntity.notFound().build());
+        }
+        return roleAssignments.idsDesAdmins().collectList().map(ResponseEntity::ok);
     }
 
     /**

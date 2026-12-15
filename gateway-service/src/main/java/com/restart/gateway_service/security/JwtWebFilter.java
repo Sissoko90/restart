@@ -390,6 +390,13 @@ public class JwtWebFilter implements WebFilter {
                 // par la passerelle : elle est hors-bande (loopback sur l'hôte
                 // interface-service). Elle n'a donc plus à figurer parmi les
                 // chemins publics ici.
+                // La bannière promotionnelle globale est publique : un visiteur
+                // non connecté doit pouvoir la lire. Chemin EXACT, GET seul en
+                // pratique ; l'ecriture reste sous /admin/settings (authentifiee).
+                || path.equals("/api/v1/settings/banniere")
+                || path.equals("/api/v1/settings/bannieres")
+                || path.equals("/api/v1/settings/theme-actif")
+                || path.equals("/api/v1/settings/hero-images")
                 || path.startsWith("/actuator/")
                 || path.equals("/")
                 || path.startsWith("/.well-known/")

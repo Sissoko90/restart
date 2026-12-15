@@ -1,6 +1,7 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.client.ClientProfilUtilisateur;
 import com.restart.market_service.dto.request.CreationBoutiqueRequest;
 import com.restart.market_service.dto.request.PieceJustificativeRequest;
@@ -57,18 +58,24 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
     private final BoutiqueDocumentRepository pieces;
     private final ProduitRepository produits;
     private final ClientProfilUtilisateur profils;
+    private final ClientMedia media;
     private final CacheDePortee cache;
+    private final PublicateurDeNotificationMarket notifications;
 
     public BoutiqueServiceImpl(BoutiqueRepository boutiques,
                                BoutiqueDocumentRepository pieces,
                                ProduitRepository produits,
                                ClientProfilUtilisateur profils,
-                               CacheDePortee cache) {
+                               ClientMedia media,
+                               CacheDePortee cache,
+                               PublicateurDeNotificationMarket notifications) {
         this.boutiques = boutiques;
         this.pieces = pieces;
         this.produits = produits;
         this.profils = profils;
+        this.media = media;
         this.cache = cache;
+        this.notifications = notifications;
     }
 
     @Override
@@ -92,7 +99,23 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                     "Vous devez lire et accepter les Conditions generales de vente et la "
                             + "politique de SanKadi pour ouvrir une boutique."));
         }
-        return profils.pour(authUserId)
+        // PIÈCES OBLIGATOIRES : on n'ouvre pas une boutique tant que les pièces
+        // exigées pour devenir vendeur (NIF, RCCM, et toute pièce marquée
+        // obligatoire pour MERCHANT) ne sont pas DÉPOSÉES. La liste vient de
+        // media-service (statutVendeur), jamais codée en dur ici : ajouter une
+        // pièce obligatoire côté media l'impose automatiquement ici. L'approbation
+        // se fait ensuite, pendant la modération (la boutique naît EN_ATTENTE).
+        return media.statutVendeur(authUserId).flatMap(st -> {
+            if (!st.pret()) {
+                String manquantes = st.pieces().stream()
+                        .filter(p -> !p.soumise())
+                        .map(ClientMedia.StatutVendeur.Piece::libelle)
+                        .collect(java.util.stream.Collectors.joining(", "));
+                return Mono.<BoutiqueResponse>error(RefusExplique.etatIncompatible(
+                        "Pour ouvrir une boutique, deposez d'abord les pieces obligatoires : "
+                                + (manquantes.isBlank() ? "NIF et RCCM" : manquantes) + "."));
+            }
+            return profils.pour(authUserId)
                 // flatMap + justOrEmpty, et NON map.
                 //
                 // Dans Reactor, un `map` dont la fonction rend null leve une
@@ -123,14 +146,39 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                 })
                 .doOnNext(creee -> log.info("Boutique {} ouverte, en attente de moderation",
                         creee.getId()))
+                // Prévient les ADMINS qu'une boutique attend la modération
+                // (in-app + e-mail). Best-effort : n'interrompt pas l'ouverture.
+                .flatMap(creee -> notifications.diffuserAuxAdmins(
+                                "admin.boutique-a-moderer",
+                                java.util.Map.of("boutique", creee.getNom() == null ? "" : creee.getNom()))
+                        .thenReturn(creee))
                 .map(MarketMapper::versReponse);
+        });
     }
 
     @Override
     public Mono<BoutiqueResponse> mienne(String authUserId) {
         return boutiques.findByAuthUserId(authUserId)
                 .map(MarketMapper::versReponse)
+                .flatMap(r -> ImagesBoutique.signer(media, r))
                 .switchIfEmpty(Mono.error(MarketException.introuvable()));
+    }
+
+    @Override
+    public Mono<BoutiqueResponse> mettreAJourImages(String authUserId,
+                                                    com.restart.market_service.dto.request.ImagesBoutiqueRequest demande) {
+        // Les images seules : pas de validation de description, pas de
+        // re-modération (seules RCCM/NIF la déclenchent). On persiste tout de
+        // suite — l'image vue à l'écran est désormais vraiment enregistrée.
+        return boutiques.findByAuthUserId(authUserId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(boutique -> {
+                    boutique.setLogoDocumentId(demande.logoDocumentId());
+                    boutique.setCouvertureDocumentId(demande.couvertureDocumentId());
+                    return boutiques.save(boutique);
+                })
+                .map(MarketMapper::versReponse)
+                .flatMap(r -> ImagesBoutique.signer(media, r));
     }
 
     @Override
@@ -254,6 +302,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
         return boutiques.parIdentifiantSiApprouvee(boutiqueId)
                 .map(MarketMapper::versReponse)
                 .map(BoutiqueResponse::publique)
+                .flatMap(r -> ImagesBoutique.signer(media, r))
                 // Une boutique en attente, rejetee ou suspendue est
                 // INTROUVABLE pour un visiteur, et non « interdite » : un 403
                 // confirmerait qu'elle existe.
@@ -268,6 +317,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                 .map(MarketMapper::versReponse)
                 .map(BoutiqueResponse::publique)
                 .collectList()
+                .flatMap(liste -> ImagesBoutique.signer(media, liste))
                 .zipWith(boutiques.compterApprouvees())
                 .map(t -> PageResponse.de(t.getT1(), t.getT2(), page, taille));
     }
@@ -287,5 +337,11 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
         boutique.setAdresse(demande.adresse());
         boutique.setTelephone(demande.telephone());
         boutique.setEmail(demande.email());
+        // Logo et couverture : changer une image ne renvoie PAS en moderation
+        // (seules les pieces RCCM/NIF le font, cf. modifier). L'interface renvoie
+        // l'identifiant courant si elle ne change pas l'image, sinon le nouveau,
+        // ou null pour la retirer.
+        boutique.setLogoDocumentId(demande.logoDocumentId());
+        boutique.setCouvertureDocumentId(demande.couvertureDocumentId());
     }
 }

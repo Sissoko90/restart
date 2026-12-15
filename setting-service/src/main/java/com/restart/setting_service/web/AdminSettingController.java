@@ -30,6 +30,97 @@ import reactor.core.publisher.Mono;
 public class AdminSettingController {
 
     private final ISettingService settingService;
+    private final com.restart.setting_service.service.IBanniereService banniereService;
+    private final com.restart.setting_service.service.IThemeService themeService;
+    private final com.restart.setting_service.service.IHeroImageService heroImageService;
+
+    // ------------------------------------------------------------- thèmes
+
+    @GetMapping("/themes")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Configurations des thèmes/événements")
+    public reactor.core.publisher.Flux<com.restart.setting_service.dto.response.ThemeConfigResponse> themes() {
+        return themeService.listerThemes();
+    }
+
+    @PutMapping("/themes/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Activer/configurer un thème (upsert)")
+    public Mono<com.restart.setting_service.dto.response.ThemeConfigResponse> configurerTheme(
+            @PathVariable String id,
+            @Valid @RequestBody com.restart.setting_service.dto.request.ThemeConfigRequest demande) {
+        return themeService.configurerTheme(id, demande);
+    }
+
+    // --------------------------------------------------------------- bannières
+
+    @GetMapping("/bannieres")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Toutes les bannières (gestion)")
+    public reactor.core.publisher.Flux<com.restart.setting_service.dto.response.BanniereResponse> bannieres() {
+        return banniereService.toutes();
+    }
+
+    @PostMapping("/bannieres")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    @Operation(summary = "Créer une bannière")
+    public Mono<com.restart.setting_service.dto.response.BanniereResponse> creerBanniere(
+            @Valid @RequestBody com.restart.setting_service.dto.request.BanniereRequest demande) {
+        return banniereService.creer(demande);
+    }
+
+    @PutMapping("/bannieres/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Modifier une bannière")
+    public Mono<com.restart.setting_service.dto.response.BanniereResponse> modifierBanniere(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody com.restart.setting_service.dto.request.BanniereRequest demande) {
+        return banniereService.modifier(id, demande);
+    }
+
+    @DeleteMapping("/bannieres/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer une bannière")
+    public Mono<Void> supprimerBanniere(@PathVariable java.util.UUID id) {
+        return banniereService.supprimer(id);
+    }
+
+    // ----------------------------------------------------- images du hero
+
+    @GetMapping("/hero-images")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Toutes les images du hero (gestion)")
+    public reactor.core.publisher.Flux<com.restart.setting_service.dto.response.HeroImageResponse> heroImages() {
+        return heroImageService.toutes();
+    }
+
+    @PostMapping("/hero-images")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    @Operation(summary = "Ajouter une image de hero")
+    public Mono<com.restart.setting_service.dto.response.HeroImageResponse> creerHeroImage(
+            @Valid @RequestBody com.restart.setting_service.dto.request.HeroImageRequest demande) {
+        return heroImageService.creer(demande);
+    }
+
+    @PutMapping("/hero-images/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Modifier une image de hero")
+    public Mono<com.restart.setting_service.dto.response.HeroImageResponse> modifierHeroImage(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody com.restart.setting_service.dto.request.HeroImageRequest demande) {
+        return heroImageService.modifier(id, demande);
+    }
+
+    @DeleteMapping("/hero-images/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer une image de hero")
+    public Mono<Void> supprimerHeroImage(@PathVariable java.util.UUID id) {
+        return heroImageService.supprimer(id);
+    }
 
     @PutMapping("/system/{key}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")

@@ -50,6 +50,7 @@ class PanierServiceImplTest {
     private PanierRepository paniers;
     private PanierLigneRepository lignes;
     private ClientMarketCatalogue catalogue;
+    private com.restart.order_service.service.ServiceDePromo promos;
     private PanierServiceImpl service;
 
     private Panier panier;
@@ -59,7 +60,10 @@ class PanierServiceImplTest {
         paniers = mock(PanierRepository.class);
         lignes = mock(PanierLigneRepository.class);
         catalogue = mock(ClientMarketCatalogue.class);
-        service = new PanierServiceImpl(paniers, lignes, catalogue, 50, 20);
+        // Les paniers de test ne portent pas de code promo : le service de
+        // promo n'est donc jamais sollicite. Le mock est la pour le constructeur.
+        promos = mock(com.restart.order_service.service.ServiceDePromo.class);
+        service = new PanierServiceImpl(paniers, lignes, catalogue, promos, 50, 20);
 
         panier = new Panier();
         panier.setId(UUID.randomUUID());

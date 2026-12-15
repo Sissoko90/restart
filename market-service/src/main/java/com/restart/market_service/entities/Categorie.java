@@ -30,6 +30,22 @@ public class Categorie extends BaseEntity {
     @Column("actif")
     private Boolean actif;
 
+    /** Nom d'une icône lucide-react (ex. « Smartphone »). {@code null} = générique. */
+    @Column("icone")
+    private String icone;
+
+    /** Jeton de teinte de la charte (ex. « ocean »). {@code null} = générique. */
+    @Column("couleur")
+    private String couleur;
+
+    /**
+     * Référence media-service d'une image d'illustration (type IMAGE_CATEGORIE).
+     * {@code null} = la vitrine retombe sur l'icône + la teinte. Ce n'est PAS le
+     * binaire : market-service signe cet identifiant à la lecture.
+     */
+    @Column("image_document_id")
+    private String imageDocumentId;
+
     public UUID getParentId() { return parentId; }
     public void setParentId(UUID parentId) { this.parentId = parentId; }
 
@@ -44,4 +60,13 @@ public class Categorie extends BaseEntity {
 
     public Boolean getActif() { return actif; }
     public void setActif(Boolean actif) { this.actif = actif; }
+
+    public String getIcone() { return icone; }
+    public void setIcone(String icone) { this.icone = icone; }
+
+    public String getCouleur() { return couleur; }
+    public void setCouleur(String couleur) { this.couleur = couleur; }
+
+    public String getImageDocumentId() { return imageDocumentId; }
+    public void setImageDocumentId(String imageDocumentId) { this.imageDocumentId = imageDocumentId; }
 }

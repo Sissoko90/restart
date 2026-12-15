@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /** Les declinaisons d'un produit : couleur, taille, prix, stock. */
@@ -16,7 +17,41 @@ public interface ProduitVarianteRepository extends ReactiveCrudRepository<Produi
 
     Flux<ProduitVariante> findByProduitId(UUID produitId);
 
+    /** Toutes les declinaisons d'un lot de produits — pour la vue stock d'une boutique. */
+    Flux<ProduitVariante> findByProduitIdIn(Collection<UUID> produitIds);
+
     Mono<Void> deleteByProduitId(UUID produitId);
+
+    /**
+     * Fixe le stock a une valeur absolue (ajustement d'inventaire par le vendeur).
+     *
+     * <p>Contrairement a {@link #reserver}, il n'y a pas de condition sur le
+     * stock courant : le vendeur declare ce qu'il a reellement. {@code @Modifying}
+     * reste indispensable (sinon la requete est traitee comme une lecture et le
+     * {@code Mono} revient vide — cf. {@link #reserver}).
+     *
+     * @return 1 si la ligne existe, 0 sinon
+     */
+    @Modifying
+    @Query("""
+            UPDATE produit_variante
+               SET stock = :valeur, updated_at = CURRENT_TIMESTAMP
+             WHERE id = :varianteId
+            """)
+    Mono<Integer> ajusterStock(UUID varianteId, int valeur);
+
+    /**
+     * Active ou desactive une declinaison, sans toucher au reste.
+     *
+     * @return 1 si la ligne existe, 0 sinon
+     */
+    @Modifying
+    @Query("""
+            UPDATE produit_variante
+               SET actif = :actif, updated_at = CURRENT_TIMESTAMP
+             WHERE id = :varianteId
+            """)
+    Mono<Integer> changerActivation(UUID varianteId, boolean actif);
 
     /**
      * Retire du stock, si et seulement s'il y en a assez.
@@ -77,4 +112,36 @@ public interface ProduitVarianteRepository extends ReactiveCrudRepository<Produi
              WHERE id = :varianteId
             """)
     Mono<Integer> rendre(UUID varianteId, int quantite);
+
+    /**
+     * Met une declinaison en promotion : prix courant baisse, ancien prix (barre)
+     * conserve en reference. NE RENVOIE PAS en moderation — une promotion est une
+     * BAISSE de prix, pas un changement de contenu a relire. L'appelant garantit
+     * {@code ancien > prix} (une promo est une baisse).
+     *
+     * @return 1 si la ligne existe, 0 sinon
+     */
+    @Modifying
+    @Query("""
+            UPDATE produit_variante
+               SET prix = :prix, ancien_prix = :ancien, updated_at = CURRENT_TIMESTAMP
+             WHERE id = :varianteId
+            """)
+    Mono<Integer> mettrePromo(UUID varianteId, long prix, long ancien);
+
+    /**
+     * Retire la promotion : le prix courant redevient l'ancien prix barre, et la
+     * reference est effacee. Ne touche pas a la moderation. Sans effet si la
+     * declinaison n'etait pas en promo ({@code ancien_prix} deja nul).
+     *
+     * @return 1 si la ligne existe, 0 sinon
+     */
+    @Modifying
+    @Query("""
+            UPDATE produit_variante
+               SET prix = COALESCE(ancien_prix, prix), ancien_prix = NULL,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :varianteId
+            """)
+    Mono<Integer> retirerPromo(UUID varianteId);
 }

@@ -17,5 +17,7 @@ public enum ActionType {
     RESTORE,
     ROLE_CHANGE,
     STATUS_CHANGE,
-    PROFILE_UPDATE
+    PROFILE_UPDATE,
+    /** Décision de modération (boutique, article, avis) — audit cross-service. */
+    MODERATE
 }

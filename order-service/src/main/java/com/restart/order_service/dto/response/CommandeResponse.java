@@ -43,6 +43,12 @@ public record CommandeResponse(
         UUID boutiqueId,
         String pays,
         long montantArticles,
+        /** La remise d'un code promo, figee. 0 si aucun code. Visible a l'acheteur. */
+        long montantRemise,
+        /** Ce que l'acheteur paie reellement : {@code montantArticles - montantRemise}. */
+        long montantAPayer,
+        /** Le code promo applique, ou nul. */
+        String codePromo,
         Long commissionMontant,
         Long montantDuALaBoutique,
         String devise,

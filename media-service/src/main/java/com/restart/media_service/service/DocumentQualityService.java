@@ -24,7 +24,29 @@ public interface DocumentQualityService {
      * @return Mono avec score de qualité et nombre de pages détectées
      */
     Mono<QualityAnalysisResult> analyzePdfQuality(byte[] pdfData);
-    
+
+    /**
+     * Analyse la NETTETÉ seule d'une image (variance de Laplacien), sans juger le
+     * contraste, la luminosité ni la résolution « document ».
+     *
+     * <p>Pour les images PUBLIQUES (logo, couverture, photo de produit) : un logo
+     * clair sur fond blanc est légitime, mais une photo FLOUE ne doit pas finir
+     * sur la vitrine. Ce contrôle ne garde donc que le flou, avec un seuil plus
+     * permissif que celui des pièces scannées (une photo peut avoir un arrière-plan
+     * volontairement flou sans être « floue »).
+     */
+    Mono<SharpnessResult> analyzeImageSharpness(byte[] imageData);
+
+    /**
+     * Résultat d'une analyse de netteté.
+     *
+     * @param decodable      l'image a pu être lue (sinon : corrompue / format non supporté)
+     * @param variance       variance de Laplacien (plus haut = plus net)
+     * @param netteSuffisante variance au-dessus du seuil configuré pour les images publiques
+     */
+    record SharpnessResult(boolean decodable, double variance, boolean netteSuffisante,
+                           int width, int height) {}
+
     /**
      * Résultat de l'analyse de qualité
      */

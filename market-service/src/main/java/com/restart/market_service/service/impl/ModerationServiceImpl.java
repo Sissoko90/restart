@@ -19,6 +19,7 @@ import com.restart.market_service.repository.BoutiqueDocumentRepository;
 import com.restart.market_service.repository.BoutiqueRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.service.IModerationService;
+import com.restart.market_service.service.IProduitService;
 
 import java.util.Map;
 import org.slf4j.Logger;
@@ -34,16 +35,16 @@ import java.util.UUID;
 /**
  * Les trois files de moderation.
  *
- * <h2>Le vendeur est PREVENU, et les avis ne le sont pas encore</h2>
+ * <h2>Chaque decision PREVIENT la personne concernee</h2>
  *
- * Une decision sur une boutique ou sur un article part en courriel au vendeur.
- * Sans cela il devait revenir voir, et pour un refus il attendait une reponse
- * deja arrivee — puis redeposait le meme dossier.
+ * Une decision sur une boutique ou sur un article part en courriel au vendeur ;
+ * une decision sur un avis part a son AUTEUR. Sans cela, la personne devait
+ * revenir voir, et pour un refus elle attendait une reponse deja arrivee, puis
+ * redeposait la meme chose.
  *
- * <p>Les AVIS ne declenchent aucune notification, et c'est une decision a
- * prendre plutot qu'un oubli : prevenir l'auteur d'un avis refuse ouvre une
- * discussion avec quelqu'un qui n'est pas client de la plateforme mais d'une
- * boutique. La question se tranchera avec le besoin.
+ * <p>Prevenir l'auteur d'un avis a d'abord ete differe (cela ouvre un echange
+ * avec quelqu'un qui n'est client que d'une boutique, pas de la plateforme) ;
+ * c'est desormais fait, sur demande explicite.
  *
  * <h2>Le motif est OBLIGATOIRE au refus, et il est RENDU</h2>
  *
@@ -78,12 +79,16 @@ public class ModerationServiceImpl implements IModerationService {
     private final MarketMetrics metriques;
     private final NotificateurDeDecision notificateur;
     private final ClientMedia media;
+    private final IProduitService produitService;
+    private final com.restart.market_service.client.ClientAudit audit;
 
     public ModerationServiceImpl(BoutiqueRepository boutiques, BoutiqueDocumentRepository documents,
                                  ProduitRepository produits,
                                  AvisRepository avis, CacheDePortee cache,
                                  MarketMetrics metriques,
-                                 NotificateurDeDecision notificateur, ClientMedia media) {
+                                 NotificateurDeDecision notificateur, ClientMedia media,
+                                 IProduitService produitService,
+                                 com.restart.market_service.client.ClientAudit audit) {
         this.boutiques = boutiques;
         this.documents = documents;
         this.produits = produits;
@@ -92,6 +97,15 @@ public class ModerationServiceImpl implements IModerationService {
         this.metriques = metriques;
         this.notificateur = notificateur;
         this.media = media;
+        this.produitService = produitService;
+        this.audit = audit;
+    }
+
+    /** Détails lisibles d'une décision de modération, pour le journal d'audit. */
+    private static String detailsAudit(DecisionRequest decision) {
+        String motif = decision.motif() == null || decision.motif().isBlank()
+                ? "" : " — " + decision.motif();
+        return decision.sens().name() + motif;
     }
 
     @Override
@@ -101,15 +115,22 @@ public class ModerationServiceImpl implements IModerationService {
 
     @Override
     public Flux<BoutiqueResponse> boutiquesPourAdmin(StatutBoutique statut, String q,
-                                                     int page, int taille) {
+                                                     boolean recent, int page, int taille) {
         // `statut` -> nom de l'enum (colonne varchar), ou null pour tous.
         // `q` -> motif ILIKE echappe et entoure de %, ou null. On reutilise
         // l'echappement eprouve des recherches produit (meme moteur, meme regle).
+        // `recent` -> plus recentes d'abord (defaut) ou plus anciennes.
         return boutiques.pourAdmin(
                 statut == null ? null : statut.name(),
                 ProduitServiceImpl.motifDeRecherche(q),
+                recent,
                 taille, page * taille)
-                .map(MarketMapper::versReponse);
+                .map(MarketMapper::versReponse)
+                // Signer les logos/couvertures de la page en UN appel, pour que la
+                // carte d'administration montre l'image comme la vitrine.
+                .collectList()
+                .flatMap(liste -> ImagesBoutique.signer(media, liste))
+                .flatMapMany(Flux::fromIterable);
     }
 
     @Override
@@ -147,6 +168,18 @@ public class ModerationServiceImpl implements IModerationService {
     }
 
     @Override
+    public Mono<Void> supprimerProduit(String moderateurId, UUID produitId) {
+        // Suppression DEFINITIVE. Photos, variantes, caracteristiques, points-cles
+        // et mouvements de stock partent par cascade FK (ON DELETE CASCADE). Les
+        // commandes passees gardent leur copie figee (chez order-service).
+        return produits.findById(produitId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(produit -> produits.deleteById(produitId)
+                        .doOnSuccess(v -> log.info("Produit {} SUPPRIME par {}",
+                                produitId, moderateurId)));
+    }
+
+    @Override
     public Mono<BoutiqueResponse> deciderBoutique(String moderateurId, UUID boutiqueId,
                                                   DecisionRequest decision) {
         exigerUnMotif(decision);
@@ -177,6 +210,10 @@ public class ModerationServiceImpl implements IModerationService {
                     log.info("Boutique {} : {} par {}", sauvee.getId(),
                             sauvee.getStatut(), moderateurId);
                 })
+                // JOURNAL D'AUDIT : qui a décidé quoi sur cette boutique.
+                // Best-effort (ClientAudit avale ses erreurs).
+                .flatMap(sauvee -> audit.consignerModeration(moderateurId, "BOUTIQUE",
+                        sauvee.getId().toString(), detailsAudit(decision)).thenReturn(sauvee))
                 .map(MarketMapper::versReponse);
     }
 
@@ -201,14 +238,33 @@ public class ModerationServiceImpl implements IModerationService {
     }
 
     @Override
-    public Flux<ProduitResponse> produitsAModerer(int page, int taille) {
-        return produits.aModerer(taille, page * taille)
-                // Les files de moderation rendent une vue SOBRE : ni photos
-                // signees, ni variantes. Le moderateur ouvre ensuite la fiche,
-                // ou tout est charge. Enrichir la liste ferait un appel a
-                // media-service pour un ecran de tri.
-                .map(produit -> MarketMapper.versReponse(produit, null, List.of(),
-                        List.of(), List.of()));
+    public Flux<ProduitResponse> produitsAModerer(boolean recent, int page, int taille) {
+        // La file de moderation est ENRICHIE : photos signees, variantes,
+        // caracteristiques et points-cles. Le moderateur juge ce qui sera
+        // publie — il lui faut les images et les textes sous les yeux, pas une
+        // vue sobre. Le cout (un appel groupe a media-service par lot) est
+        // justifie sur un ecran que seuls les moderateurs ouvrent, et borne par
+        // la taille de page. Meme moteur que la fiche publique.
+        return produits.aModerer(recent, taille, page * taille)
+                .collectList()
+                .flatMap(produitService::enrichirPourModeration)
+                .flatMapMany(Flux::fromIterable);
+    }
+
+    @Override
+    public Flux<ProduitResponse> produitsPourAdmin(StatutModeration statut, String q, UUID boutiqueId,
+                                                   boolean recent, int page, int taille) {
+        // Meme enrichissement que la file d'attente, mais filtrable par statut
+        // (null = tous), boutique (null = toutes) et recherche. C'est ce qui
+        // permet de retrouver un article APPROUVE ou REJETE apres decision.
+        return produits.pourAdmin(
+                        statut == null ? null : statut.name(),
+                        boutiqueId,
+                        ProduitServiceImpl.motifDeRecherche(q),
+                        recent, taille, page * taille)
+                .collectList()
+                .flatMap(produitService::enrichirPourModeration)
+                .flatMapMany(Flux::fromIterable);
     }
 
     @Override
@@ -245,13 +301,39 @@ public class ModerationServiceImpl implements IModerationService {
                                 boutique.getAuthUserId(), sauve.getNom(),
                                 sens(decision), decision.motif())))
                         .thenReturn(sauve))
+                // JOURNAL D'AUDIT : qui a décidé quoi sur cet article.
+                .flatMap(sauve -> audit.consignerModeration(moderateurId, "PRODUIT",
+                        sauve.getId().toString(), detailsAudit(decision)).thenReturn(sauve))
                 .map(produit -> MarketMapper.versReponse(produit, null, List.of(),
-                        List.of(), List.of()));
+                        List.of(), List.of(), List.of()));
     }
 
     @Override
-    public Flux<AvisResponse> avisAModerer(int page, int taille) {
-        return avis.aModerer(taille, page * taille).map(MarketMapper::versReponse);
+    public Flux<AvisResponse> avisAModerer(boolean recent, int page, int taille) {
+        return avis.aModerer(recent, taille, page * taille).map(MarketMapper::versReponse);
+    }
+
+    @Override
+    public Flux<AvisResponse> avisPourAdmin(StatutModeration statut, boolean recent, int page, int taille) {
+        // Filtrable par statut (null = tous) : c'est ce qui permet de revoir un
+        // avis APPROUVE ou REJETE apres decision, au lieu de le voir disparaitre.
+        return avis.pourAdmin(statut == null ? null : statut.name(), recent, taille, page * taille)
+                .map(MarketMapper::versReponse);
+    }
+
+    @Override
+    public Mono<AvisResponse> corrigerAvis(UUID avisId, String commentaire) {
+        // On corrige le TEXTE (fautes d'orthographe), pas la note ni le statut :
+        // corriger n'est pas decider. Chaine vide = pas de commentaire.
+        String propre = commentaire == null || commentaire.isBlank() ? null : commentaire.trim();
+        return avis.findById(avisId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(unAvis -> {
+                    unAvis.setCommentaire(propre);
+                    return avis.save(unAvis);
+                })
+                .doOnNext(sauve -> log.info("Avis {} corrige (texte)", sauve.getId()))
+                .map(MarketMapper::versReponse);
     }
 
     @Override
@@ -283,6 +365,14 @@ public class ModerationServiceImpl implements IModerationService {
                     log.info("Avis {} : {} par {}", sauve.getId(),
                             sauve.getStatutModeration(), moderateurId);
                 })
+                // JOURNAL D'AUDIT : la DÉCISION est tracée (distinct du choix,
+                // assumé, de ne pas notifier l'auteur de l'avis).
+                // L'AUTEUR de l'avis est prévenu de la décision (courriel + in-app).
+                .flatMap(sauve -> notifier(notificateur.avis(
+                        sauve.getAuthUserId(), sens(decision), decision.motif()))
+                        .thenReturn(sauve))
+                .flatMap(sauve -> audit.consignerModeration(moderateurId, "AVIS",
+                        sauve.getId().toString(), detailsAudit(decision)).thenReturn(sauve))
                 .map(MarketMapper::versReponse);
     }
 

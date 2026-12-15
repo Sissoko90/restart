@@ -33,4 +33,14 @@ public interface IPanierService {
 
     /** Vide le panier sans le fermer : l'acheteur continue avec le meme panier. */
     Mono<PanierResponse> vider(PorteeDeLAcheteur portee);
+
+    /**
+     * Applique un code promo au panier. Le code est valide contre le panier
+     * courant : un code inconnu, expire, desactive, sous le minimum ou sans
+     * article concerne est REFUSE avec un motif lisible, et rien n'est pose.
+     */
+    Mono<PanierResponse> appliquerCode(PorteeDeLAcheteur portee, String code);
+
+    /** Retire le code promo du panier. Sans effet s'il n'y en avait pas. */
+    Mono<PanierResponse> retirerCode(PorteeDeLAcheteur portee);
 }

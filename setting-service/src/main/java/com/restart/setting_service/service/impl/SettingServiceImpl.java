@@ -70,6 +70,20 @@ public class SettingServiceImpl implements ISettingService {
     }
 
     @Override
+    public Mono<com.restart.setting_service.dto.response.BannerResponse> getBanniere() {
+        // On assemble les quatre clés banner.* (valeur courante ou défaut). Un
+        // endpoint dédié : il n'expose QUE la bannière, pas tout le catalogue.
+        return getAllSystemSettings()
+                .filter(s -> s.getKey() != null && s.getKey().startsWith("banner."))
+                .collectMap(SettingResponse::getKey, SettingResponse::getValue)
+                .map(m -> new com.restart.setting_service.dto.response.BannerResponse(
+                        "true".equalsIgnoreCase(m.getOrDefault("banner.active", "false")),
+                        m.getOrDefault("banner.message", ""),
+                        m.getOrDefault("banner.link", ""),
+                        m.getOrDefault("banner.tone", "promo")));
+    }
+
+    @Override
     @Transactional
     public Mono<SettingResponse> updateSystemSetting(String key, String value, String updatedBy) {
         SettingsProperties.Definition definition = requireDefinition(key);

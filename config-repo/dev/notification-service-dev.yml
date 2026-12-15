@@ -547,7 +547,11 @@ management:
 # s'applique a tout le monde — ce qui est un repli acceptable, et non une
 # ouverture : le defaut du SMS et du push est le REFUS.
 setting-service:
-  url: ${SETTING_SERVICE_URL:http://localhost:8087}
+  # 8090, le port REEL de setting-service. Le defaut etait 8087 — celui de
+  # media-service : les lectures de consentement (et desormais de disponibilite
+  # des canaux) partaient vers le mauvais service, echouaient, et retombaient en
+  # silence sur la politique de defaut. Un repli qui masque une cible fausse.
+  url: ${SETTING_SERVICE_URL:http://localhost:8090}
   # Court : cet appel est sur le chemin de chaque notification a coordonnee, et
   # il est fait en PARALLELE de la lecture des coordonnees — le pire cas reste
   # donc trois secondes, pas six.
@@ -559,6 +563,13 @@ user-service:
   # user-service repond depuis son cache. Au-dela, la notification est marquee
   # ECHOUE — donc reprise plus tard, et non perdue.
   timeout-seconds: ${USER_SERVICE_TIMEOUT_SECONDS:3}
+
+# auth-service : la liste des comptes administrateurs, pour DIFFUSER une
+# notification a l'administration (destinataire special « role:ADMIN »). Appel
+# interne direct, hors passerelle.
+auth-service:
+  url: ${AUTH_SERVICE_URL:http://localhost:8082}
+  timeout-seconds: ${AUTH_SERVICE_TIMEOUT_SECONDS:3}
 
 sms:
   provider: ${SMS_PROVIDER:afriksms}

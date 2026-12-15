@@ -105,7 +105,8 @@ public class DocumentTypeValidationServiceImpl implements DocumentTypeValidation
                 config.getDisplayName(),
                 obligatoire,
                 config.getAcceptedMimeTypes(),
-                config.getMaxFileSizeMB());
+                config.getMaxFileSizeMB(),
+                config.estSignableSansProprietaire());
     }
 
     @Override

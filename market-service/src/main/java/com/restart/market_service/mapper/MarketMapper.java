@@ -4,13 +4,17 @@ import com.restart.market_service.dto.response.AvisResponse;
 import com.restart.market_service.dto.response.BoutiqueResponse;
 import com.restart.market_service.dto.response.CaracteristiqueResponse;
 import com.restart.market_service.dto.response.CategorieResponse;
+import com.restart.market_service.dto.response.MouvementStockResponse;
+import com.restart.market_service.dto.response.PointCleResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.dto.response.VarianteResponse;
 import com.restart.market_service.entities.Avis;
 import com.restart.market_service.entities.Boutique;
 import com.restart.market_service.entities.Categorie;
+import com.restart.market_service.entities.MouvementStock;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitCaracteristique;
+import com.restart.market_service.entities.ProduitPointCle;
 import com.restart.market_service.entities.ProduitVariante;
 
 import java.util.List;
@@ -38,6 +42,9 @@ public final class MarketMapper {
                 boutique.getRccm(), boutique.getNif(), boutique.getPays(),
                 boutique.getVille(), boutique.getAdresse(), boutique.getTelephone(),
                 boutique.getEmail(), boutique.getLogoDocumentId(), boutique.getCouvertureDocumentId(),
+                // logoUrl / couvertureUrl : poses apres coup par ImagesBoutique.signer
+                // (un appel a media-service), le mapper ne connait que l'identifiant.
+                null, null,
                 boutique.getStatut(), boutique.getMotifDecision(),
                 boutique.getConditionsVersion(), boutique.getConditionsAccepteesLe(),
                 boutique.getCreatedAt());
@@ -46,7 +53,8 @@ public final class MarketMapper {
     public static ProduitResponse versReponse(Produit produit, String nomDeLaBoutique,
                                               List<String> photos,
                                               List<VarianteResponse> variantes,
-                                              List<CaracteristiqueResponse> caracteristiques) {
+                                              List<CaracteristiqueResponse> caracteristiques,
+                                              List<PointCleResponse> pointsCles) {
         return new ProduitResponse(
                 produit.getId(), produit.getBoutiqueId(), nomDeLaBoutique,
                 produit.getCategorieId(), produit.getNom(), produit.getDescription(),
@@ -58,6 +66,7 @@ public final class MarketMapper {
                 photos == null ? List.of() : photos,
                 variantes == null ? List.of() : variantes,
                 caracteristiques == null ? List.of() : caracteristiques,
+                pointsCles == null ? List.of() : pointsCles,
                 produit.getCreatedAt());
     }
 
@@ -74,19 +83,31 @@ public final class MarketMapper {
     public static VarianteResponse versReponse(ProduitVariante variante, boolean voitGros) {
         return new VarianteResponse(variante.getId(), variante.getSku(),
                 variante.getCouleur(), variante.getTaille(), variante.getPrix(),
+                // Le prix barre (promo) est PUBLIC, comme le prix de detail : pas de scope.
+                variante.getAncienPrix(),
                 voitGros ? variante.getPrixGros() : null,
                 voitGros ? variante.getQuantiteMiniGros() : null,
-                variante.getStock(), variante.getActif());
+                variante.getStock(), variante.getSeuilAlerteStock(), variante.getActif());
     }
 
     public static CaracteristiqueResponse versReponse(ProduitCaracteristique c) {
         return new CaracteristiqueResponse(c.getCle(), c.getValeur(), c.getPosition());
     }
 
+    public static PointCleResponse versReponse(ProduitPointCle p) {
+        return new PointCleResponse(p.getTexte(), p.getPosition());
+    }
+
+    public static MouvementStockResponse versReponse(MouvementStock m) {
+        return new MouvementStockResponse(m.getType(), m.getQuantite(),
+                m.getStockAvant(), m.getStockApres(), m.getMotif(), m.getCreatedAt());
+    }
+
     public static CategorieResponse versReponse(Categorie categorie) {
         return new CategorieResponse(categorie.getId(), categorie.getParentId(),
                 categorie.getNom(), categorie.getSlug(), categorie.getPosition(),
-                categorie.getActif());
+                categorie.getActif(), categorie.getIcone(), categorie.getCouleur(),
+                categorie.getImageDocumentId(), null);
     }
 
     public static AvisResponse versReponse(Avis avis) {

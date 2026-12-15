@@ -13,8 +13,20 @@ public class Panier extends BaseEntity {
 
     private StatutPanier statut = StatutPanier.OUVERT;
 
+    /** Le code promo applique au panier, ou nul. Normalise en MAJUSCULES. */
+    @Column("code_promo")
+    private String codePromo;
+
     public String getAuthUserId() {
         return authUserId;
+    }
+
+    public String getCodePromo() {
+        return codePromo;
+    }
+
+    public void setCodePromo(String codePromo) {
+        this.codePromo = codePromo;
     }
 
     public void setAuthUserId(String authUserId) {

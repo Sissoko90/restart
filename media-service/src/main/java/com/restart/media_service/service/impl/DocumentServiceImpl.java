@@ -14,6 +14,7 @@ import com.restart.media_service.exception.InvalidFileTypeException;
 import com.restart.media_service.exception.MediaNotFoundException;
 import com.restart.media_service.exception.StorageException;
 import com.restart.media_service.exception.UnauthorizedAccessException;
+import com.restart.media_service.repository.DocumentTypeConfigRepository;
 import com.restart.media_service.repository.MediaAccessLogRepository;
 import com.restart.media_service.repository.MediaFileRepository;
 import com.restart.media_service.repository.UserDocumentRequirementRepository;
@@ -50,6 +51,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final MediaFileRepository mediaFileRepository;
     private final MediaAccessLogRepository accessLogRepository;
     private final UserDocumentRequirementRepository requirementRepository;
+    private final DocumentTypeConfigRepository documentTypeConfigRepository;
 
     private final StorageService storageService;
     private final DocumentValidationService validationService;
@@ -167,7 +169,12 @@ public class DocumentServiceImpl implements DocumentService {
                             fileData, fileName, mimeType,
                             request, ipAddress, userAgent,
                             validation.uploadAttempts()
-                        );
+                        )
+                        // Prévient les ADMINS qu'une PIÈCE attend la modération.
+                        // Les images publiques (photo produit, logo…) ne sont PAS
+                        // des pièces : elles ne déclenchent aucune alerte admin.
+                        // Best-effort : n'interrompt jamais l'envoi déjà réussi.
+                        .flatMap(reponse -> notifierAdminsSiPiece(type).thenReturn(reponse));
                     });
             })
             .doOnSuccess(response -> {
@@ -300,6 +307,14 @@ public class DocumentServiceImpl implements DocumentService {
         if (!ctx.estUneImage()) {
             return Mono.just(ctx);
         }
+        // Les images PUBLIQUES (photo de produit, logo, couverture) sont servies
+        // telles quelles sur le site : la compression JPEG avec perte (qualite
+        // 0.85, et ré-encodage d'un PNG) les rend floues, surtout sur le texte et
+        // les contours. On les laisse donc intactes — comme on ne les chiffre ni
+        // ne les filigrane. Les pieces privees restent compressees.
+        if (ctx.type.imagePublique()) {
+            return Mono.just(ctx);
+        }
 
         final int tailleAvant = ctx.donnees.length;
         return imageCompressionService.compressImage(ctx.donnees)
@@ -341,6 +356,36 @@ public class DocumentServiceImpl implements DocumentService {
      * Ce refus <b>compte une tentative</b>.
      */
     private Mono<ContexteEnvoi> analyserLaQualite(ContexteEnvoi ctx) {
+        // IMAGE PUBLIQUE (logo/couverture/photo-produit) : on NE JUGE PAS la
+        // qualité « document » (contraste, luminosité, lisibilité OCR) — un logo
+        // clair sur fond blanc est normal. Mais une image ILLISIBLE (corrompue) ou
+        // FRANCHEMENT FLOUE n'a rien à faire sur la vitrine : contrôle de NETTETÉ
+        // dédié (variance de Laplacien, seuil photo permissif).
+        if (ctx.type.imagePublique()) {
+            return qualityService.analyzeImageSharpness(ctx.donnees)
+                .flatMap(net -> {
+                    if (!net.decodable()) {
+                        documentMetricsService.incrementQualityRejectedCounter("ILLISIBLE");
+                        return incrementUploadAttempt(ctx.userId, ctx.type.code(), ctx.currentAttempts)
+                            .then(Mono.error(new InvalidFileTypeException(
+                                "Image illisible ou corrompue. Choisissez une photo JPG ou PNG valide.")));
+                    }
+                    if (!net.netteSuffisante()) {
+                        documentMetricsService.incrementQualityRejectedCounter("FLOUE");
+                        return incrementUploadAttempt(ctx.userId, ctx.type.code(), ctx.currentAttempts)
+                            .then(Mono.error(new InvalidFileTypeException(
+                                "Image trop floue. Choisissez une photo nette et bien au point.")));
+                    }
+                    log.info("Netteté OK - variance {}", String.format("%.1f", net.variance()));
+                    // Le reste du pipeline lit ctx.qualite (statut, métadonnées) :
+                    // on pose un résultat « image publique nette » explicite plutôt
+                    // que de le laisser nul (NPE en aval).
+                    ctx.qualite = new DocumentQualityService.QualityAnalysisResult(
+                        100.0, true, null, net.width(), net.height(), 1);
+                    return Mono.just(ctx);
+                });
+        }
+
         return analyzeDocumentQuality(ctx.donnees, ctx.mimeType)
             .onErrorResume(e -> {
                 log.error("Quality analysis failed: {}", e.getMessage());
@@ -370,9 +415,12 @@ public class DocumentServiceImpl implements DocumentService {
             });
     }
 
-    /** 6. Filigrane, pour les images seulement. */
+    /** 6. Filigrane, pour les images seulement — sauf les images PUBLIQUES. */
     private Mono<ContexteEnvoi> apposerLeFiligrane(ContexteEnvoi ctx) {
-        if (!ctx.estUneImage()) {
+        // Pas de filigrane sur un logo, une couverture ou une photo de produit :
+        // ce sont des images d'AFFICHAGE (vitrine, catalogue). Un filigrane les
+        // dénaturerait — un logo marqué n'est plus le logo de la boutique.
+        if (!ctx.estUneImage() || ctx.type.imagePublique()) {
             return Mono.just(ctx);
         }
 
@@ -390,6 +438,16 @@ public class DocumentServiceImpl implements DocumentService {
 
     /** 7. Chiffrement AES-256-GCM, a cle derivee par document. */
     private Mono<ContexteEnvoi> chiffrer(ContexteEnvoi ctx) {
+        // IMAGE PUBLIQUE : on NE CHIFFRE PAS. Elle est servie telle quelle par une
+        // URL signée MinIO (vitrine, carte admin, réglages) : un objet chiffré
+        // reviendrait au navigateur en octets illisibles — une image cassée. Ces
+        // images sont publiques par nature, le chiffrement au repos n'y protège
+        // rien. Les pièces privées (CNI, RCCM…), elles, restent chiffrées.
+        if (ctx.type.imagePublique()) {
+            ctx.donneesChiffrees = ctx.donnees;
+            log.info("Image publique : stockage en clair (servie par URL signée)");
+            return Mono.just(ctx);
+        }
         return unifiedEncryptionService.encryptDocument(ctx.donnees, ctx.userId, ctx.type.code())
             .doOnSuccess(chiffrees -> log.info("Document encrypted"))
             .onErrorResume(e -> {
@@ -971,7 +1029,12 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public Flux<DocumentListResponse> getUserDocuments(String userId) {
-        return mediaFileRepository.findByUserIdOrderByCreatedAtDesc(userId)
+        // Le DOSSIER d'une personne ne contient pas ses images publiques
+        // (logo/couverture, photo de produit) : ce sont des reglages de boutique,
+        // pas des pieces justificatives. On les retire de cette liste.
+        return codesPublics()
+            .flatMapMany(publics -> mediaFileRepository.findByUserIdOrderByCreatedAtDesc(userId)
+                .filter(f -> !publics.contains(f.getDocumentTypeCode())))
             .map(this::buildDocumentListResponse);
     }
 
@@ -1129,6 +1192,20 @@ public class DocumentServiceImpl implements DocumentService {
      * de suivi est calculé par notification-service ({@code CalculateurDeLien}),
      * pas ici : media ne publie que le modèle et ses variables.
      */
+    /**
+     * Prévient les ADMINS qu'une PIÈCE attend la modération. Ne s'applique PAS
+     * aux images publiques (photo produit, logo…), qui ne sont pas des pièces.
+     * Best-effort.
+     */
+    private Mono<Void> notifierAdminsSiPiece(TypeDeDocumentResolu type) {
+        if (type.imagePublique()) {
+            return Mono.empty();
+        }
+        return publicateurNotification.diffuserAuxAdmins(
+                "admin.piece-a-moderer",
+                Map.of("piece", type.libelle() == null ? "" : type.libelle()));
+    }
+
     private Mono<Void> notifierDecision(MediaFile doc, boolean approuve, String motif) {
         String destinataire = doc.getUserId();
         if (destinataire == null || destinataire.isBlank()) {
@@ -1200,10 +1277,28 @@ public class DocumentServiceImpl implements DocumentService {
     public Flux<DocumentListResponse> getPendingDocuments() {
         log.info("Fetching all pending documents for admin review");
 
-        return mediaFileRepository.findByStatusOrderByCreatedAtAsc(DocumentStatus.UPLOADED)
-            .map(this::mapToDocumentListResponse)
+        // EXCLURE les images PUBLIQUES (logo/couverture de boutique, photo de
+        // produit) : ce ne sont pas des pieces de dossier a valider a la main.
+        // Elles passent l'analyse automatique (antivirus, qualite) comme tout
+        // depot, mais n'ont rien a faire dans la file de l'administration.
+        return codesPublics()
+            .flatMapMany(publics -> mediaFileRepository
+                .findByStatusOrderByCreatedAtAsc(DocumentStatus.UPLOADED)
+                .filter(f -> !publics.contains(f.getDocumentTypeCode()))
+                .map(this::mapToDocumentListResponse))
             .doOnComplete(() -> log.info("Pending documents fetched successfully"))
             .doOnError(error -> log.error("Error fetching pending documents: {}", error.getMessage()));
+    }
+
+    /**
+     * Les codes des types d'images PUBLIQUES (signables sans proprietaire). Ils
+     * ne sont pas des pieces de dossier : on les retire des listes de validation
+     * et du dossier d'une personne. Source unique : le catalogue des types.
+     */
+    private Mono<java.util.Set<String>> codesPublics() {
+        return documentTypeConfigRepository.findBySignableSansProprietaireTrue()
+            .map(type -> type.getCode())
+            .collect(java.util.stream.Collectors.toSet());
     }
 
     @Override

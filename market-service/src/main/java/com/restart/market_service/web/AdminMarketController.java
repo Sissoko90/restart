@@ -1,5 +1,7 @@
 package com.restart.market_service.web;
 
+import com.restart.market_service.dto.request.CorrectionAvisRequest;
+import com.restart.market_service.dto.request.CorrectionProduitRequest;
 import com.restart.market_service.dto.request.DecisionRequest;
 import com.restart.market_service.dto.response.AvisResponse;
 import com.restart.market_service.dto.response.BoutiqueResponse;
@@ -7,8 +9,10 @@ import com.restart.market_service.dto.response.CategorieResponse;
 import com.restart.market_service.dto.response.DocumentBoutiqueResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.enums.StatutBoutique;
+import com.restart.market_service.enums.StatutModeration;
 import com.restart.market_service.service.ICategorieService;
 import com.restart.market_service.service.IModerationService;
+import com.restart.market_service.service.IProduitService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -55,12 +59,14 @@ import java.util.UUID;
 public class AdminMarketController {
 
     private final IModerationService moderation;
+    private final IProduitService produits;
     private final ICategorieService categories;
     private final Pagination pagination;
 
-    public AdminMarketController(IModerationService moderation, ICategorieService categories,
-                                 Pagination pagination) {
+    public AdminMarketController(IModerationService moderation, IProduitService produits,
+                                 ICategorieService categories, Pagination pagination) {
         this.moderation = moderation;
+        this.produits = produits;
         this.categories = categories;
         this.pagination = pagination;
     }
@@ -70,12 +76,17 @@ public class AdminMarketController {
     @GetMapping("/boutiques")
     @Operation(summary = "Les boutiques, filtrables par statut et recherche",
             description = "Sans filtre : tous statuts, les plus recentes d'abord. "
-                    + "`statut` restreint a un etat ; `q` cherche sur nom, RCCM, NIF, ville.")
+                    + "`statut` restreint a un etat ; `q` cherche sur nom, RCCM, NIF, ville ; "
+                    + "`tri=ancien` inverse l'ordre (plus anciennes d'abord), `recent` par defaut.")
     public Flux<BoutiqueResponse> boutiques(@RequestParam(required = false) StatutBoutique statut,
                                             @RequestParam(required = false) String q,
+                                            @RequestParam(required = false, defaultValue = "recent") String tri,
                                             @RequestParam(required = false) Integer page,
                                             @RequestParam(required = false) Integer taille) {
-        return moderation.boutiquesPourAdmin(statut, q,
+        // `recent` par defaut : seul `tri=ancien` demande l'ordre inverse. Une
+        // valeur inconnue retombe donc sur « plus recentes », l'ordre attendu.
+        boolean recent = !"ancien".equalsIgnoreCase(tri);
+        return moderation.boutiquesPourAdmin(statut, q, recent,
                 pagination.page(page), pagination.taille(taille));
     }
 
@@ -111,9 +122,27 @@ public class AdminMarketController {
 
     @GetMapping("/produits")
     @Operation(summary = "Les articles en attente")
-    public Flux<ProduitResponse> produits(@RequestParam(required = false) Integer page,
+    public Flux<ProduitResponse> produits(@RequestParam(required = false, defaultValue = "recent") String tri,
+                                          @RequestParam(required = false) Integer page,
                                           @RequestParam(required = false) Integer taille) {
-        return moderation.produitsAModerer(pagination.page(page), pagination.taille(taille));
+        boolean recent = !"ancien".equalsIgnoreCase(tri);
+        return moderation.produitsAModerer(recent, pagination.page(page), pagination.taille(taille));
+    }
+
+    @GetMapping("/produits/filtrer")
+    @Operation(summary = "Les articles, filtrables par statut/boutique/recherche",
+            description = "Sans `statut` : tous statuts. Permet de revoir les articles "
+                    + "APPROUVE et REJETE, pas seulement la file d'attente.")
+    public Flux<ProduitResponse> produitsFiltres(
+            @RequestParam(required = false) StatutModeration statut,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID boutique,
+            @RequestParam(required = false, defaultValue = "recent") String tri,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer taille) {
+        boolean recent = !"ancien".equalsIgnoreCase(tri);
+        return moderation.produitsPourAdmin(statut, q, boutique, recent,
+                pagination.page(page), pagination.taille(taille));
     }
 
     @PostMapping("/produits/{produitId}/decision")
@@ -124,13 +153,58 @@ public class AdminMarketController {
         return moderation.deciderProduit(jeton.getSubject(), produitId, decision);
     }
 
+    @PutMapping("/produits/{produitId}")
+    @Operation(summary = "Corriger un article avant validation",
+            description = "Le moderateur corrige nom, description, prix, rayon, "
+                    + "caracteristiques et points-cles d'un article EN ATTENTE. "
+                    + "L'article RESTE en attente : corriger n'est pas decider.")
+    public Mono<ProduitResponse> corrigerProduit(
+            @PathVariable UUID produitId, @Valid @RequestBody CorrectionProduitRequest correction) {
+        return produits.corrigerProduit(produitId, correction);
+    }
+
+    @DeleteMapping("/produits/{produitId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer DEFINITIVEMENT un article",
+            description = "Efface l'article et tout ce qui en depend (variantes, photos, "
+                    + "caracteristiques, points-cles, mouvements de stock) par cascade. "
+                    + "Irreversible. Les commandes passees gardent leur copie figee.")
+    public Mono<Void> supprimerProduit(@AuthenticationPrincipal Jwt jeton,
+                                       @PathVariable UUID produitId) {
+        return moderation.supprimerProduit(jeton.getSubject(), produitId);
+    }
+
     // ------------------------------------------------------------------ avis
 
     @GetMapping("/avis")
     @Operation(summary = "Les avis en attente")
-    public Flux<AvisResponse> avis(@RequestParam(required = false) Integer page,
+    public Flux<AvisResponse> avis(@RequestParam(required = false, defaultValue = "recent") String tri,
+                                   @RequestParam(required = false) Integer page,
                                    @RequestParam(required = false) Integer taille) {
-        return moderation.avisAModerer(pagination.page(page), pagination.taille(taille));
+        boolean recent = !"ancien".equalsIgnoreCase(tri);
+        return moderation.avisAModerer(recent, pagination.page(page), pagination.taille(taille));
+    }
+
+    @GetMapping("/avis/filtrer")
+    @Operation(summary = "Les avis, filtrables par statut",
+            description = "Sans `statut` : tous statuts. Permet de revoir les avis "
+                    + "APPROUVE et REJETE, pas seulement la file d'attente.")
+    public Flux<AvisResponse> avisFiltres(
+            @RequestParam(required = false) StatutModeration statut,
+            @RequestParam(required = false, defaultValue = "recent") String tri,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer taille) {
+        boolean recent = !"ancien".equalsIgnoreCase(tri);
+        return moderation.avisPourAdmin(statut, recent, pagination.page(page), pagination.taille(taille));
+    }
+
+    @PutMapping("/avis/{avisId}")
+    @Operation(summary = "Corriger le texte d'un avis avant validation",
+            description = "Le moderateur corrige le commentaire (fautes d'orthographe). "
+                    + "L'avis NE change PAS de statut : corriger n'est pas decider.")
+    public Mono<AvisResponse> corrigerAvis(
+            @PathVariable UUID avisId, @Valid @RequestBody CorrectionAvisRequest correction) {
+        return moderation.corrigerAvis(avisId, correction.commentaire());
     }
 
     @PostMapping("/avis/{avisId}/decision")
@@ -150,8 +224,11 @@ public class AdminMarketController {
     @Operation(summary = "Creer une categorie")
     public Mono<CategorieResponse> creerCategorie(@RequestParam String nom,
                                                   @RequestParam(required = false) UUID parent,
-                                                  @RequestParam(required = false) Integer position) {
-        return categories.creer(nom, parent, position);
+                                                  @RequestParam(required = false) Integer position,
+                                                  @RequestParam(required = false) String icone,
+                                                  @RequestParam(required = false) String couleur,
+                                                  @RequestParam(required = false) String imageDocumentId) {
+        return categories.creer(nom, parent, position, icone, couleur, imageDocumentId);
     }
 
     @PutMapping("/categories/{categorieId}")
@@ -162,8 +239,11 @@ public class AdminMarketController {
             @PathVariable UUID categorieId,
             @RequestParam(required = false) String nom,
             @RequestParam(required = false) Integer position,
-            @RequestParam(required = false) Boolean actif) {
-        return categories.renommer(categorieId, nom, position, actif);
+            @RequestParam(required = false) Boolean actif,
+            @RequestParam(required = false) String icone,
+            @RequestParam(required = false) String couleur,
+            @RequestParam(required = false) String imageDocumentId) {
+        return categories.renommer(categorieId, nom, position, actif, icone, couleur, imageDocumentId);
     }
 
     @DeleteMapping("/categories/{categorieId}")

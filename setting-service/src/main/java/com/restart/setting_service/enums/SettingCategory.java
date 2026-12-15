@@ -11,23 +11,29 @@ package com.restart.setting_service.enums;
 public enum SettingCategory {
 
     /** Comportement général de la plateforme (maintenance, inscriptions...). */
-    SYSTEM;
+    SYSTEM,
 
-    // NOTIFICATIONS a été RETIRÉE, pour la même raison que SECURITY ci-dessous
-    // et avec la même règle : une catégorie sans aucune clé laisserait croire
-    // qu'il existe des paramètres de notification ici, et une interface les
-    // afficherait comme une section vide.
-    //
-    // Ses trois clés — notifications.{email,sms,push}-enabled — étaient écrites
-    // dans le catalogue, exposées, modifiables, et lues par PERSONNE. Un
-    // administrateur qui désactivait les SMS ne changeait rien : ils
-    // continuaient de partir, et de se payer. L'interrupteur vit désormais là
-    // où il est appliqué, dans notification-service et son config-repo devenu
-    // modifiable à chaud.
-    //
-    // Le consentement PAR PERSONNE reste dans ce service, dans le magasin par
-    // utilisateur, sous les clés `notifications.canal.<canal>`. Il n'est pas
-    // catégorisé : ce magasin accepte des clés libres.
+    /**
+     * Disponibilité des canaux de notification, décidée par l'administration.
+     *
+     * <h2>Pourquoi cette catégorie est REVENUE</h2>
+     *
+     * Elle avait été retirée (V3) pour une seule raison : ses clés étaient
+     * modifiables mais <b>lues par personne</b>. Un administrateur qui coupait
+     * les SMS ne changeait rien — ils continuaient de partir.
+     *
+     * <p>Elle revient parce que ce défaut est corrigé : notification-service lit
+     * désormais ces clés (via {@code /internal/settings/system}) et les APPLIQUE
+     * sur le chemin d'envoi — un canal désactivé ici n'est plus proposé à la
+     * personne ni essayé à l'envoi. L'interrupteur a enfin un effet, donc il a
+     * sa place dans l'administration.
+     *
+     * <p>Distincte du consentement PAR PERSONNE (clés {@code notifications.canal.<canal>}
+     * du magasin par utilisateur) : « la plateforme autorise ce canal » et « moi
+     * j'accepte ce canal » sont deux questions, et la première prime — un canal
+     * coupé par l'administration ne part pour personne, quel qu'ait été son choix.
+     */
+    NOTIFICATIONS;
 
     // SECURITY a été RETIRÉE : la politique de sécurité est portée par
     // security-service, typée, bornée et publiée dans Redis. La garder ici

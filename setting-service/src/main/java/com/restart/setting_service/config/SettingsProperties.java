@@ -27,6 +27,7 @@ import java.util.Map;
 public class SettingsProperties {
 
     private System system = new System();
+    private Notifications notifications = new Notifications();
     private Cache cache = new Cache();
 
     /**
@@ -43,6 +44,26 @@ public class SettingsProperties {
     @Data
     public static class System {
         private boolean registrationEnabled = true;
+    }
+
+    /**
+     * Disponibilité des canaux de notification, décidée par l'administration.
+     *
+     * <p>Trois canaux SORTENT de l'application — courriel, SMS, push — et c'est
+     * à l'administration de décider lesquels la plateforme propose et utilise.
+     * {@code IN_APP}/{@code WEBSOCKET} n'y figurent pas : ils remettent dans la
+     * boîte de la personne, sur sa propre session, et les couper reviendrait à
+     * lui cacher ses messages.
+     *
+     * <p>Défaut à {@code true} : une plateforme neuve propose tous ses canaux.
+     * Couper un canal (le SMS, qui se paie, par exemple) est une décision
+     * explicite de l'administration, pas un état de départ.
+     */
+    @Data
+    public static class Notifications {
+        private boolean courrielEnabled = true;
+        private boolean smsEnabled = true;
+        private boolean pushEnabled = true;
     }
 
     @Data
@@ -66,6 +87,25 @@ public class SettingsProperties {
         Map<String, Definition> catalog = new LinkedHashMap<>();
 
         put(catalog, "system.registration-enabled", system.isRegistrationEnabled(), SettingCategory.SYSTEM);
+
+        // Disponibilité des canaux de notification. REVENUES dans le catalogue
+        // (elles avaient été retirées en V3) parce que notification-service les
+        // lit et les APPLIQUE désormais : voir SettingCategory.NOTIFICATIONS. Un
+        // canal à `false` ici n'est plus proposé à la personne ni essayé à
+        // l'envoi, pour tout le monde.
+        put(catalog, "notifications.courriel-enabled", notifications.isCourrielEnabled(), SettingCategory.NOTIFICATIONS);
+        put(catalog, "notifications.sms-enabled", notifications.isSmsEnabled(), SettingCategory.NOTIFICATIONS);
+        put(catalog, "notifications.push-enabled", notifications.isPushEnabled(), SettingCategory.NOTIFICATIONS);
+
+        // Bannière promotionnelle GLOBALE, publiée par l'administration et lue
+        // par le bandeau en tête du site. Quatre clés plutôt qu'un JSON opaque :
+        // chacune est typée et validée comme les autres réglages. `active` à
+        // false = aucun bandeau ; `message` vide = rien à annoncer.
+        put(catalog, "banner.active", false, SettingCategory.SYSTEM);
+        putTexte(catalog, "banner.message", "", SettingCategory.SYSTEM);
+        putTexte(catalog, "banner.link", "", SettingCategory.SYSTEM);
+        // Teinte d'affichage : « promo » (doré), « info » (forêt), « warning ».
+        putTexte(catalog, "banner.tone", "promo", SettingCategory.SYSTEM);
 
         // ------------------------------------------------------------------
         // CE QUI A QUITTE CE CATALOGUE, et pourquoi
@@ -139,5 +179,9 @@ public class SettingsProperties {
 
     private void put(Map<String, Definition> catalog, String key, int value, SettingCategory category) {
         catalog.put(key, new Definition(key, String.valueOf(value), category, SettingType.INTEGER));
+    }
+
+    private void putTexte(Map<String, Definition> catalog, String key, String value, SettingCategory category) {
+        catalog.put(key, new Definition(key, value, category, SettingType.STRING));
     }
 }

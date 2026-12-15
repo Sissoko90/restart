@@ -34,6 +34,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -82,10 +83,14 @@ class ModerationServiceImplTest {
         notificateur = mock(NotificateurDeDecision.class);
         when(notificateur.boutique(any(), any(), any(), any())).thenReturn(Mono.empty());
         when(notificateur.produit(any(), any(), any(), any())).thenReturn(Mono.empty());
+        when(notificateur.avis(any(), any(), any())).thenReturn(Mono.empty());
         documents = mock(BoutiqueDocumentRepository.class);
         media = mock(ClientMedia.class);
+        var produitService = mock(com.restart.market_service.service.IProduitService.class);
+        var audit = mock(com.restart.market_service.client.ClientAudit.class);
+        when(audit.consignerModeration(any(), any(), any(), any())).thenReturn(Mono.empty());
         service = new ModerationServiceImpl(boutiques, documents, produits, avis, cache,
-                new MarketMetrics(new SimpleMeterRegistry()), notificateur, media);
+                new MarketMetrics(new SimpleMeterRegistry()), notificateur, media, produitService, audit);
     }
 
     private static Boutique boutique(StatutBoutique statut) {
@@ -418,15 +423,15 @@ class ModerationServiceImplTest {
         @Test
         @DisplayName("la liste admin traduit le statut en nom d'enum et delegue")
         void listeAdmin() {
-            when(boutiques.pourAdmin(any(), any(), anyInt(), anyInt()))
+            when(boutiques.pourAdmin(any(), any(), anyBoolean(), anyInt(), anyInt()))
                     .thenReturn(Flux.just(boutique(StatutBoutique.SUSPENDUE)));
 
-            StepVerifier.create(service.boutiquesPourAdmin(StatutBoutique.SUSPENDUE, null, 0, 20))
+            StepVerifier.create(service.boutiquesPourAdmin(StatutBoutique.SUSPENDUE, null, true, 0, 20))
                     .assertNext(r -> assertThat(r.statut()).isEqualTo(StatutBoutique.SUSPENDUE))
                     .verifyComplete();
 
-            // statut -> nom d'enum ; q nul -> motif nul ; taille/decalage calcules.
-            verify(boutiques).pourAdmin(eq("SUSPENDUE"), isNull(), eq(20), eq(0));
+            // statut -> nom d'enum ; q nul -> motif nul ; recent transmis ; taille/decalage calcules.
+            verify(boutiques).pourAdmin(eq("SUSPENDUE"), isNull(), eq(true), eq(20), eq(0));
         }
 
         @Test

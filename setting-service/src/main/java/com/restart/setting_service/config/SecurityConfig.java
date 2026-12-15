@@ -33,6 +33,13 @@ public class SecurityConfig {
     private static final CheminsPublics CHEMINS_PUBLICS = CheminsPublics.sondes()
             .pageDErreur()
             .documentationViaPasserelle()
+            // La bannière promotionnelle globale est PUBLIQUE : un visiteur non
+            // connecté doit pouvoir la lire. Seul cet endpoint est ouvert ; le
+            // reste des réglages reste sous authentification.
+            .cheminExact("/settings/banniere")
+            .cheminExact("/settings/bannieres")
+            .cheminExact("/settings/theme-actif")
+            .cheminExact("/settings/hero-images")
             .construire();
 
     /**

@@ -199,6 +199,13 @@ public class DocumentController {
             .doOnError(error -> log.error("Failed to fetch requirements: {}", error.getMessage()));
     }
 
+    @GetMapping("/vendeur/pieces")
+    public Mono<com.restart.media_service.dto.response.StatutVendeurResponse> piecesVendeur(
+            ServerWebExchange exchange) {
+        String userId = exchange.getAttribute("userId");
+        return documentRequirementService.statutVendeur(userId);
+    }
+
     @DeleteMapping("/{documentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> deleteDocument(

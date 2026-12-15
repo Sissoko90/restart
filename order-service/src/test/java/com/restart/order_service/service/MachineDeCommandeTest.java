@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -61,7 +62,12 @@ class MachineDeCommandeTest {
         evenements = mock(EvenementCommandeRepository.class);
         registre = new SimpleMeterRegistry();
         metriques = new OrderMetrics(registre);
-        machine = new MachineDeCommande(commandes, evenements, metriques);
+        // La machine previent l'acheteur a chaque transition : on neutralise la
+        // publication (pas de courtier dans un test unitaire).
+        var notifications = mock(
+                com.restart.order_service.service.impl.PublicateurDeNotificationOrder.class);
+        when(notifications.publier(any())).thenReturn(Mono.empty());
+        machine = new MachineDeCommande(commandes, evenements, metriques, notifications, 7);
 
         commande = new Commande();
         commande.setId(UUID.randomUUID());
@@ -77,7 +83,7 @@ class MachineDeCommandeTest {
     /** Le verrou de la base : 1 si l'etat attendu correspond, 0 sinon. */
     private void laBaseEstA(StatutCommande etatReel) {
         when(commandes.changerStatut(any(UUID.class), any(StatutCommande.class),
-                any(StatutCommande.class)))
+                any(StatutCommande.class), anyInt()))
                 .thenAnswer(appel -> Mono.just(
                         appel.getArgument(1) == etatReel ? 1 : 0));
     }
@@ -103,7 +109,7 @@ class MachineDeCommandeTest {
             // LE POINT DU TEST : aucune ecriture, et aucun evenement. Une
             // transition refusee qui aurait tout de meme inscrit au registre
             // laisserait un historique qui raconte ce qui ne s'est pas passe.
-            verify(commandes, never()).changerStatut(any(), any(), any());
+            verify(commandes, never()).changerStatut(any(), any(), any(), anyInt());
             verify(evenements, never()).save(any());
         }
 

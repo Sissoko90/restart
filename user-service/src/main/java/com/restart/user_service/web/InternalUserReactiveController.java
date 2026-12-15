@@ -63,6 +63,24 @@ import reactor.core.publisher.Mono;
 public class InternalUserReactiveController {
 
     private final UserService userService;
+    private final com.restart.user_service.service.AuditLogService auditLogService;
+
+    /**
+     * Consigne une action MÉTIER au journal d'audit, pour un autre service
+     * (modération market, changement de rôle auth…). Le journal d'audit n'était
+     * alimenté que par l'authentification ; cet endpoint lui ouvre les décisions
+     * sensibles de toute la plateforme. Appel interne (X-Internal-Secret vérifié
+     * par la chaîne de filtres). Best-effort côté appelant : une écriture
+     * d'audit ne doit jamais annuler l'action déjà faite.
+     */
+    @org.springframework.web.bind.annotation.PostMapping("/audit")
+    @Operation(summary = "Consigner une action au journal d'audit",
+            description = "Appel de service à service. Exige X-Internal-Secret.")
+    public Mono<ResponseEntity<Void>> consignerAudit(
+            @org.springframework.web.bind.annotation.RequestBody
+            com.restart.user_service.dto.request.AuditLogCreateDTO dto) {
+        return auditLogService.logAction(dto).thenReturn(ResponseEntity.accepted().<Void>build());
+    }
 
     /**
      * Profil applicatif d'un compte, par son identifiant d'authentification.

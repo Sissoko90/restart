@@ -60,6 +60,26 @@ public class Commande extends BaseEntity {
 
     private String devise;
 
+    /* ----------------------------------------------------------------------
+       LA REMISE EST FIGEE A PART
+
+       montant_articles reste BRUT (somme des lignes), et la decomposition
+       articles = commission + du_a_la_boutique n'est PAS touchee : elle decrit
+       la vente et la commission dessus. L'acheteur paie
+       montant_articles - montant_remise. `remise_source` dit qui absorbe la
+       remise (PLATEFORME = Sankadi ; BOUTIQUE = la boutique) ; le net
+       reellement verse se derivera au moment du versement.
+       -------------------------------------------------------------------- */
+
+    @Column("code_promo")
+    private String codePromo;
+
+    @Column("montant_remise")
+    private Long montantRemise = 0L;
+
+    @Column("remise_source")
+    private String remiseSource;
+
     @Column("a_payer_jusqu_au")
     private LocalDateTime aPayerJusquAu;
 
@@ -215,6 +235,30 @@ public class Commande extends BaseEntity {
 
     public void setDevise(String devise) {
         this.devise = devise;
+    }
+
+    public String getCodePromo() {
+        return codePromo;
+    }
+
+    public void setCodePromo(String codePromo) {
+        this.codePromo = codePromo;
+    }
+
+    public Long getMontantRemise() {
+        return montantRemise;
+    }
+
+    public void setMontantRemise(Long montantRemise) {
+        this.montantRemise = montantRemise;
+    }
+
+    public String getRemiseSource() {
+        return remiseSource;
+    }
+
+    public void setRemiseSource(String remiseSource) {
+        this.remiseSource = remiseSource;
     }
 
     public LocalDateTime getAPayerJusquAu() {

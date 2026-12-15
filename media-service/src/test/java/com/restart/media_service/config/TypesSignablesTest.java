@@ -33,43 +33,56 @@ class TypesSignablesTest {
 
     private final DocumentTypeSeeder seeder = new DocumentTypeSeeder(null, null);
 
+    /**
+     * Les SEULS types signables sans proprietaire, et c'est une liste fermee par
+     * decision de securite : une photo de produit et les deux images PUBLIQUES
+     * d'une boutique (logo, couverture). Toutes trois sont faites pour etre vues
+     * d'un tiers. Ajouter un code ici est une decision assumee de publication —
+     * jamais un RCCM, un NIF ou une piece d'identite.
+     */
+    private static final List<String> SIGNABLES_ATTENDUS =
+            List.of("PHOTO_PRODUIT", "LOGO_BOUTIQUE", "COUVERTURE_BOUTIQUE");
+
     @Test
-    @DisplayName("un seul type est signable, et c'est la photo de produit")
-    void unSeulTypeEstSignable() {
+    @DisplayName("seuls la photo de produit et les images de boutique sont signables")
+    void seulsLesTypesPublicsSontSignables() {
         List<DocumentTypeConfig> signables = seeder.getInitialDocumentTypes().stream()
                 .filter(DocumentTypeConfig::estSignableSansProprietaire)
                 .toList();
 
         assertThat(signables)
                 .withFailMessage("""
-                        Un type autre que la photo de produit est devenu signable \
-                        sans proprietaire. C'est une fuite : le document d'une \
-                        personne (RCCM, NIF, piece d'identite) deviendrait \
-                        lisible par un tiers via /internal/media/liens. \
-                        Types signables trouves : %s""",
+                        Un type HORS de la liste publique est devenu signable sans \
+                        proprietaire. C'est une fuite : le document d'une personne \
+                        (RCCM, NIF, piece d'identite) deviendrait lisible par un \
+                        tiers via /internal/media/liens. Attendus : %s. \
+                        Trouves : %s""",
+                        SIGNABLES_ATTENDUS,
                         signables.stream().map(DocumentTypeConfig::getCode).toList())
                 .extracting(DocumentTypeConfig::getCode)
-                .containsExactly("PHOTO_PRODUIT");
+                .containsExactlyInAnyOrderElementsOf(SIGNABLES_ATTENDUS);
     }
 
     @Test
-    @DisplayName("la photo de produit n'accepte que des images, jamais un PDF")
-    void laPhotoNAccepteQueDesImages() {
-        DocumentTypeConfig photo = seeder.getInitialDocumentTypes().stream()
-                .filter(type -> "PHOTO_PRODUIT".equals(type.getCode()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError(
-                        "Le type PHOTO_PRODUIT a disparu du seeder : plus aucune "
-                                + "photo de produit ne pourrait etre deposee."));
+    @DisplayName("tout type signable n'accepte que des images, jamais un PDF")
+    void lesTypesSignablesNAcceptentQueDesImages() {
+        List<DocumentTypeConfig> signables = seeder.getInitialDocumentTypes().stream()
+                .filter(DocumentTypeConfig::estSignableSansProprietaire)
+                .toList();
 
-        assertThat(photo.getAcceptedMimeTypes())
-                .withFailMessage("""
-                        La photo de produit accepte un type non-image : %s. \
-                        Une fiche produit affiche une image, pas un document ; \
-                        et ce type etant signable pour des tiers, un PDF \
-                        accepte ici serait un document arbitraire rendu public.""",
-                        photo.getAcceptedMimeTypes())
-                .isNotEmpty()
-                .allSatisfy(mime -> assertThat(mime).startsWith("image/"));
+        assertThat(signables)
+                .withFailMessage("Aucun type signable trouve : la chaine d'affichage "
+                        + "des images publiques serait morte.")
+                .isNotEmpty();
+
+        assertThat(signables)
+                .allSatisfy(type -> assertThat(type.getAcceptedMimeTypes())
+                        .withFailMessage("""
+                                Le type signable %s accepte un type non-image : %s. \
+                                Signable pour des tiers, un PDF accepte ici serait un \
+                                document arbitraire rendu public.""",
+                                type.getCode(), type.getAcceptedMimeTypes())
+                        .isNotEmpty()
+                        .allSatisfy(mime -> assertThat(mime).startsWith("image/")));
     }
 }

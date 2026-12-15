@@ -59,6 +59,18 @@ public class ReactiveKafkaConfig {
         return KafkaSender.create(SenderOptions.create(props));
     }
 
+    /** Producteur des demandes de notification (statut de commande → acheteur). */
+    @Bean
+    public KafkaSender<String, String> notificationKafkaSender() {
+        Map<String, Object> props = new HashMap<>();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.ACKS_CONFIG, "all");
+        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        return KafkaSender.create(SenderOptions.create(props));
+    }
+
     /**
      * Repli lorsque l'auto-configuration Jackson n'est pas active (contexte de
      * test allégé). En fonctionnement normal, Spring Boot fournit déjà cet objet.

@@ -40,5 +40,6 @@ public record ProduitResponse(
         List<String> photos,
         List<VarianteResponse> variantes,
         List<CaracteristiqueResponse> caracteristiques,
+        List<PointCleResponse> pointsCles,
         LocalDateTime createdAt) {
 }

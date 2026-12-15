@@ -90,9 +90,12 @@ public class AvisServiceImpl implements IAvisService {
 
     @Override
     public Mono<AvisResponse> mien(String authUserId, UUID produitId) {
+        // Pas d'avis encore : on rend un Mono VIDE (→ 204 par le controleur), pas
+        // un 404. « Je n'ai pas encore note » est l'etat NORMAL d'un premier
+        // affichage de fiche, pas une ressource introuvable : un 404 y polluait
+        // la console du navigateur a chaque produit non encore note.
         return avis.findByProduitIdAndAuthUserId(produitId, authUserId)
-                .map(MarketMapper::versReponse)
-                .switchIfEmpty(Mono.error(MarketException.introuvable()));
+                .map(MarketMapper::versReponse);
     }
 
     private Mono<com.restart.market_service.entities.Produit> visible(

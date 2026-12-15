@@ -14,6 +14,7 @@ import com.restart.order_service.repository.PanierLigneRepository;
 import com.restart.order_service.repository.PanierRepository;
 import com.restart.order_service.security.PorteeDeLAcheteur;
 import com.restart.order_service.service.IPanierService;
+import com.restart.order_service.service.ServiceDePromo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,6 +58,7 @@ public class PanierServiceImpl implements IPanierService {
     private final PanierRepository paniers;
     private final PanierLigneRepository lignes;
     private final ClientMarketCatalogue catalogue;
+    private final ServiceDePromo promos;
     private final int lignesMaximum;
     private final int quantiteMaximumParLigne;
 
@@ -64,11 +66,13 @@ public class PanierServiceImpl implements IPanierService {
             PanierRepository paniers,
             PanierLigneRepository lignes,
             ClientMarketCatalogue catalogue,
+            ServiceDePromo promos,
             @Value("${order.panier.lignes-maximum:50}") int lignesMaximum,
             @Value("${order.panier.quantite-maximum-par-ligne:20}") int quantiteMaximumParLigne) {
         this.paniers = paniers;
         this.lignes = lignes;
         this.catalogue = catalogue;
+        this.promos = promos;
         this.lignesMaximum = lignesMaximum;
         this.quantiteMaximumParLigne = quantiteMaximumParLigne;
     }
@@ -81,7 +85,7 @@ public class PanierServiceImpl implements IPanierService {
                 // son panier quand on n'en a pas n'est pas une faute, et un 404
                 // obligerait chaque client a traiter ce cas a part.
                 .switchIfEmpty(Mono.fromSupplier(
-                        () -> new PanierResponse(null, List.of(), List.of(), 0L, null)));
+                        () -> new PanierResponse(null, List.of(), List.of(), 0L, null, null, 0L, 0L)));
     }
 
     @Override
@@ -157,7 +161,39 @@ public class PanierServiceImpl implements IPanierService {
                         .thenReturn(panier))
                 .flatMap(panier -> enrichir(portee, panier))
                 .switchIfEmpty(Mono.fromSupplier(
-                        () -> new PanierResponse(null, List.of(), List.of(), 0L, null)));
+                        () -> new PanierResponse(null, List.of(), List.of(), 0L, null, null, 0L, 0L)));
+    }
+
+    @Override
+    public Mono<PanierResponse> appliquerCode(PorteeDeLAcheteur portee, String code) {
+        return paniers.ouvertDe(portee.authUserId())
+                .switchIfEmpty(Mono.error(new RefusExplique(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Aucun panier ouvert")))
+                // On enrichit d'abord pour connaitre les sous-totaux REELS du
+                // jour (prix relus chez market), puis on valide le code contre
+                // eux. Valider sur un total stocke serait faux des qu'un prix
+                // bouge.
+                .flatMap(panier -> enrichir(portee, panier)
+                        .flatMap(vue -> promos.evaluer(code,
+                                        sousTotauxParBoutique(vue.lignes()),
+                                        devisesParBoutique(vue.lignes()), vue.totalDisponible())
+                                .flatMap(eval -> {
+                                    panier.setCodePromo(eval.code().getCode());
+                                    panier.preparerAvantEcriture();
+                                    return paniers.save(panier).then(enrichir(portee, panier));
+                                })));
+    }
+
+    @Override
+    public Mono<PanierResponse> retirerCode(PorteeDeLAcheteur portee) {
+        return paniers.ouvertDe(portee.authUserId())
+                .flatMap(panier -> {
+                    panier.setCodePromo(null);
+                    panier.preparerAvantEcriture();
+                    return paniers.save(panier).then(enrichir(portee, panier));
+                })
+                .switchIfEmpty(Mono.fromSupplier(
+                        () -> new PanierResponse(null, List.of(), List.of(), 0L, null, null, 0L, 0L)));
     }
 
     /** Le panier ouvert, ou un nouveau. */
@@ -191,11 +227,53 @@ public class PanierServiceImpl implements IPanierService {
                 .flatMap(mesLignes -> {
                     if (mesLignes.isEmpty()) {
                         return Mono.just(new PanierResponse(
-                                panier.getId(), List.of(), List.of(), 0L, null));
+                                panier.getId(), List.of(), List.of(), 0L, null,
+                                panier.getCodePromo(), 0L, 0L));
                     }
                     return catalogue.decrire(demandeDeDescription(portee, mesLignes))
-                            .map(decrites -> composer(panier, mesLignes, decrites));
+                            .flatMap(decrites -> appliquerRemise(
+                                    panier, composer(panier, mesLignes, decrites)));
                 });
+    }
+
+    /**
+     * Calcule la remise du code pose sur le panier (best-effort) et la reporte
+     * dans la reponse. Un code devenu invalide ne casse pas l'affichage : la
+     * remise retombe a 0, et le passage en caisse le refusera clairement.
+     */
+    private Mono<PanierResponse> appliquerRemise(Panier panier, PanierResponse base) {
+        if (panier.getCodePromo() == null) {
+            return Mono.just(base);
+        }
+        Map<UUID, Long> parBoutique = sousTotauxParBoutique(base.lignes());
+        return promos.remiseBestEffort(panier.getCodePromo(), parBoutique,
+                        devisesParBoutique(base.lignes()), base.totalDisponible())
+                .map(remise -> new PanierResponse(
+                        base.panierId(), base.lignes(), base.lignesIndisponibles(),
+                        base.totalDisponible(), base.devise(),
+                        panier.getCodePromo(), remise, base.totalDisponible() - remise));
+    }
+
+    /** Sous-total disponible par boutique, pour l'application d'un code de boutique. */
+    private static Map<UUID, Long> sousTotauxParBoutique(List<LignePanierResponse> disponibles) {
+        Map<UUID, Long> parBoutique = new java.util.HashMap<>();
+        for (LignePanierResponse l : disponibles) {
+            if (l.boutiqueId() != null && l.montantLigne() != null) {
+                parBoutique.merge(l.boutiqueId(), l.montantLigne(), Long::sum);
+            }
+        }
+        return parBoutique;
+    }
+
+    /** Devise par boutique : un code en montant fixe ne s'applique qu'a sa devise. */
+    private static Map<UUID, String> devisesParBoutique(List<LignePanierResponse> disponibles) {
+        Map<UUID, String> parBoutique = new java.util.HashMap<>();
+        for (LignePanierResponse l : disponibles) {
+            if (l.boutiqueId() != null && l.devise() != null) {
+                parBoutique.putIfAbsent(l.boutiqueId(), l.devise());
+            }
+        }
+        return parBoutique;
     }
 
     private ClientMarketStock.ReservationDeStock demandeDeDescription(
@@ -261,7 +339,9 @@ public class PanierServiceImpl implements IPanierService {
                     panier.getId(), indisponibles.size(), mesLignes.size());
         }
 
-        return new PanierResponse(panier.getId(), disponibles, indisponibles, total, devise);
+        // Base SANS remise : appliquerRemise la pose ensuite (calcul asynchrone).
+        return new PanierResponse(panier.getId(), disponibles, indisponibles, total, devise,
+                null, 0L, total);
     }
 
     private LignePanierResponse ligneIndisponible(PanierLigne ligne, String motif) {

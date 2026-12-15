@@ -3,6 +3,7 @@ package com.restart.notification_service.service.impl;
 import com.restart.commons.notification.CanalDeNotification;
 import com.restart.commons.notification.CompteRenduDeRemise;
 import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.notification_service.client.DisponibiliteDesCanaux;
 import com.restart.notification_service.entities.Notification;
 import com.restart.notification_service.entities.RemiseParCanal;
 import com.restart.notification_service.metrics.NotificationMetrics;
@@ -65,12 +66,21 @@ public class ServiceDeNotificationImpl implements IServiceDeNotification {
 
     private static final Logger log = LoggerFactory.getLogger(ServiceDeNotificationImpl.class);
 
+    /**
+     * Destinataire SPÉCIAL : « diffuser à tous les administrateurs ». Un service
+     * publie une demande avec ce destinataire, et on la détend en une remise par
+     * compte admin (résolus auprès d'auth-service).
+     */
+    public static final String DESTINATAIRE_ADMINS = "role:ADMIN";
+
     private final NotificationRepository notifications;
     private final RemiseParCanalRepository remises;
     private final MoteurDeModeles moteur;
     private final ResolveurDeCoordonnees resolveur;
+    private final DisponibiliteDesCanaux disponibilite;
     private final NotificationMetrics metriques;
     private final ObjectMapper json;
+    private final com.restart.notification_service.client.ClientComptesAdmin comptesAdmin;
 
     /**
      * Les canaux, indexes par leur enum.
@@ -87,15 +97,19 @@ public class ServiceDeNotificationImpl implements IServiceDeNotification {
                                      RemiseParCanalRepository remises,
                                      MoteurDeModeles moteur,
                                      ResolveurDeCoordonnees resolveur,
+                                     DisponibiliteDesCanaux disponibilite,
                                      NotificationMetrics metriques,
                                      ObjectMapper json,
+                                     com.restart.notification_service.client.ClientComptesAdmin comptesAdmin,
                                      List<CanalDeRemise> canauxDisponibles) {
         this.notifications = notifications;
         this.remises = remises;
         this.moteur = moteur;
         this.resolveur = resolveur;
+        this.disponibilite = disponibilite;
         this.metriques = metriques;
         this.json = json;
+        this.comptesAdmin = comptesAdmin;
         canauxDisponibles.forEach(c -> this.canaux.put(c.canal(), c));
         log.info("Canaux de remise enregistres : {}", this.canaux.keySet());
     }
@@ -103,6 +117,15 @@ public class ServiceDeNotificationImpl implements IServiceDeNotification {
     @Override
     public Mono<CompteRenduDeRemise> traiter(DemandeDeNotification demande) {
         metriques.demandeRecue(demande.serviceEmetteur());
+
+        // DIFFUSION À L'ADMINISTRATION : le destinataire « role:ADMIN » n'est pas
+        // un compte, c'est une consigne. On résout la liste des admins puis on
+        // remet à chacun une COPIE (nouvel identifiant de demande, sinon le
+        // contrôle de doublon n'en retiendrait qu'une seule).
+        if (DESTINATAIRE_ADMINS.equalsIgnoreCase(demande.destinataireId())) {
+            return diffuserAuxAdmins(demande);
+        }
+
         var chrono = metriques.demarrerChrono();
 
         return validee(demande)
@@ -120,6 +143,27 @@ public class ServiceDeNotificationImpl implements IServiceDeNotification {
                         })
                         .switchIfEmpty(Mono.defer(() -> enregistrerPuisRemettre(demande))))
                 .doFinally(fin -> metriques.arreterChrono(chrono));
+    }
+
+    /**
+     * Détend une demande « role:ADMIN » en une remise par compte administrateur.
+     * Chaque copie reçoit un nouvel identifiant de demande (le contrôle de
+     * doublon se fait par identifiant). Best-effort sur la résolution : aucun
+     * admin résolu = aucune remise, et non une erreur.
+     */
+    private Mono<CompteRenduDeRemise> diffuserAuxAdmins(DemandeDeNotification demande) {
+        return comptesAdmin.idsDesAdmins()
+                .flatMapMany(reactor.core.publisher.Flux::fromIterable)
+                .concatMap(id -> traiter(copiePour(demande, id)))
+                .then(Mono.fromSupplier(() -> new CompteRenduDeRemise(
+                        demande.demandeId(), List.of(), true, Instant.now())));
+    }
+
+    /** Une copie de la demande vers un destinataire précis, avec un id neuf. */
+    private static DemandeDeNotification copiePour(DemandeDeNotification demande, String destinataireId) {
+        return new DemandeDeNotification(
+                java.util.UUID.randomUUID(), destinataireId, demande.canaux(), demande.modele(),
+                demande.variables(), demande.urgence(), demande.serviceEmetteur(), null, Instant.now());
     }
 
     /**
@@ -307,6 +351,18 @@ public class ServiceDeNotificationImpl implements IServiceDeNotification {
         if (!implementation.estActif()) {
             return enregistrer(enregistree.getId(), canal,
                     CompteRenduDeRemise.Etat.REFUSE, "canal inactif");
+        }
+
+        // La DISPONIBILITE decidee par l'administration, distincte de estActif()
+        // (« techniquement operationnel ») : un canal que l'administration a
+        // coupe ne part pour personne, meme si le canal fonctionne et que la
+        // personne l'avait accepte. REFUSE et non ECHOUE : c'est une decision de
+        // politique, definitive pour cette notification, pas un incident a
+        // rejouer. Verifie AVANT le consentement : inutile de demander la
+        // permission d'un canal que la plateforme n'offre pas.
+        if (!disponibilite.autorise(canal)) {
+            return enregistrer(enregistree.getId(), canal,
+                    CompteRenduDeRemise.Etat.REFUSE, "canal desactive par l'administration");
         }
 
         // ECHOUE et non REFUSE, et c'est toute la difference.

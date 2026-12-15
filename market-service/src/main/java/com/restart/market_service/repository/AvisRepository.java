@@ -29,8 +29,25 @@ public interface AvisRepository extends ReactiveCrudRepository<Avis, UUID> {
     Mono<Avis> findByProduitIdAndAuthUserId(UUID produitId, String authUserId);
 
     @Query("SELECT * FROM avis WHERE statut_moderation = 'EN_ATTENTE' "
-            + "ORDER BY created_at LIMIT :limite OFFSET :decalage")
-    Flux<Avis> aModerer(int limite, int decalage);
+            + "ORDER BY CASE WHEN :recent THEN created_at END DESC, "
+            + "         CASE WHEN NOT :recent THEN created_at END ASC "
+            + "LIMIT :limite OFFSET :decalage")
+    Flux<Avis> aModerer(boolean recent, int limite, int decalage);
+
+    /**
+     * Les avis, FILTRABLES par statut (null = tous).
+     *
+     * <p>Comme pour les articles : sans ce filtre, un avis approuve ou rejete
+     * « disparait » apres decision, et le moderateur ne peut plus le revoir.
+     *
+     * @param statut le nom de l'enum {@link com.restart.market_service.enums.StatutModeration}, ou {@code null}
+     */
+    @Query("SELECT * FROM avis "
+            + "WHERE (:statut IS NULL OR statut_moderation = :statut) "
+            + "ORDER BY CASE WHEN :recent THEN created_at END DESC, "
+            + "         CASE WHEN NOT :recent THEN created_at END ASC "
+            + "LIMIT :limite OFFSET :decalage")
+    Flux<Avis> pourAdmin(String statut, boolean recent, int limite, int decalage);
 
     /** Tous les avis d'une personne : pour l'effacement RGPD. */
     Flux<Avis> findByAuthUserId(String authUserId);

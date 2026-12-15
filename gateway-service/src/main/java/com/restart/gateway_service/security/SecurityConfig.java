@@ -163,6 +163,13 @@ public class SecurityConfig {
                         // et l'interface Swagger resterait vide : la page se
                         // chargerait, et chaque document serait refuse en 401.
                         .pathMatchers("/api/v1/docs/**").permitAll()
+                        // Bannière promotionnelle globale : lecture PUBLIQUE (GET),
+                        // un visiteur non connecté doit la voir. L'écriture reste
+                        // sous /api/v1/admin/settings (authentifiée, rôle admin).
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/banniere").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/bannieres").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/theme-actif").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/hero-images").permitAll()
                         // `/swagger-resources/**` a ete RETIRE : chemin springfox,
                         // la plateforme emploie springdoc 2.7. Rien ne le sert,
                         // donc l'ouvrir n'ajoutait qu'une exemption ayant l'air
@@ -303,7 +310,12 @@ public class SecurityConfig {
                                 "/api/v1/market/produits",
                                 "/api/v1/market/produits/**",
                                 "/api/v1/market/categories",
+                                "/api/v1/market/recherches/**",
                                 "/api/v1/market/boutiques/**").permitAll()
+
+                        // Les codes promo affiches a l'accueil : publics, en
+                        // lecture seule. Miroir du permitAll d'order-service.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/orders/promotions/publiques").permitAll()
 
                         .pathMatchers("/api/v1/admin/geo/**").hasRole("ADMIN")
                         .pathMatchers("/api/v1/admin/**").authenticated()

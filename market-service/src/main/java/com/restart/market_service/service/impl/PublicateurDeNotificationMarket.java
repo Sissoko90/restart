@@ -46,6 +46,25 @@ public class PublicateurDeNotificationMarket {
         this.json = json;
     }
 
+    /** Destinataire spécial lu par notification-service : « tous les admins ». */
+    private static final String DESTINATAIRE_ADMINS = "role:ADMIN";
+
+    /**
+     * Diffuse une notification à TOUS les administrateurs (in-app + e-mail).
+     * notification-service détend le destinataire {@code role:ADMIN} en une
+     * remise par compte admin. Best-effort, comme {@link #publier}.
+     */
+    public Mono<Void> diffuserAuxAdmins(String modele, java.util.Map<String, String> variables) {
+        DemandeDeNotification demande = new DemandeDeNotification(
+                java.util.UUID.randomUUID(), DESTINATAIRE_ADMINS,
+                java.util.List.of(com.restart.commons.notification.CanalDeNotification.COURRIEL,
+                        com.restart.commons.notification.CanalDeNotification.IN_APP,
+                        com.restart.commons.notification.CanalDeNotification.WEBSOCKET),
+                modele, variables, DemandeDeNotification.Urgence.NORMALE, "market-service",
+                null, java.time.Instant.now());
+        return publier(demande);
+    }
+
     public Mono<Void> publier(DemandeDeNotification demande) {
         final String valeur;
         try {

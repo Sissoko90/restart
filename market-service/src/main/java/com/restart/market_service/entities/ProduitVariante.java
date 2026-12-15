@@ -29,8 +29,16 @@ public class ProduitVariante extends BaseEntity {
     @Column("prix")
     private Long prix;
 
+    /** Prix barre (promo). {@code null} = pas de promo. Une promo est une BAISSE : {@code ancienPrix > prix}, verifie au service. */
+    @Column("ancien_prix")
+    private Long ancienPrix;
+
     @Column("stock")
     private Integer stock;
+
+    /** Seuil « stock faible » de l'onglet Stocks. {@code null} = repli applicatif (5). */
+    @Column("seuil_alerte_stock")
+    private Integer seuilAlerteStock;
 
     /** Prix de GROS, en plus petite unité monétaire. {@code null} = pas d'offre de gros sur cette variante. */
     @Column("prix_gros")
@@ -58,8 +66,14 @@ public class ProduitVariante extends BaseEntity {
     public Long getPrix() { return prix; }
     public void setPrix(Long prix) { this.prix = prix; }
 
+    public Long getAncienPrix() { return ancienPrix; }
+    public void setAncienPrix(Long ancienPrix) { this.ancienPrix = ancienPrix; }
+
     public Integer getStock() { return stock; }
     public void setStock(Integer stock) { this.stock = stock; }
+
+    public Integer getSeuilAlerteStock() { return seuilAlerteStock; }
+    public void setSeuilAlerteStock(Integer seuilAlerteStock) { this.seuilAlerteStock = seuilAlerteStock; }
 
     public Long getPrixGros() { return prixGros; }
     public void setPrixGros(Long prixGros) { this.prixGros = prixGros; }

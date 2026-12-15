@@ -71,7 +71,25 @@ public record TypeDeDocumentResolu(
         String libelle,
         boolean obligatoire,
         java.util.List<String> typesMimeAcceptes,
-        Integer tailleMaxMo) {
+        Integer tailleMaxMo,
+        /**
+         * Image PUBLIQUE (signable sans propriétaire : logo/couverture de
+         * boutique, photo de produit). Ce ne sont pas des pièces scannées : le
+         * contrôle de qualité « document » (contraste, luminosité, lisibilité
+         * OCR) et le filigrane ne doivent PAS s'y appliquer — un logo clair sur
+         * fond blanc est normal, pas « de mauvaise qualité ».
+         */
+        boolean imagePublique) {
+
+    /**
+     * Constructeur de compatibilité : un type NON public par défaut. Les
+     * appelants qui ne connaissent pas encore la notion d'image publique (tests,
+     * anciens chemins) restent valides sans changement.
+     */
+    public TypeDeDocumentResolu(String code, String libelle, boolean obligatoire,
+                                java.util.List<String> typesMimeAcceptes, Integer tailleMaxMo) {
+        this(code, libelle, obligatoire, typesMimeAcceptes, tailleMaxMo, false);
+    }
 
     /**
      * La limite effective en octets.

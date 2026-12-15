@@ -1,6 +1,7 @@
 package com.restart.market_service.service;
 
 import com.restart.market_service.dto.request.CreationBoutiqueRequest;
+import com.restart.market_service.dto.request.ImagesBoutiqueRequest;
 import com.restart.market_service.dto.request.PieceJustificativeRequest;
 import com.restart.market_service.dto.response.BoutiqueResponse;
 import com.restart.market_service.dto.response.PageResponse;
@@ -31,6 +32,12 @@ public interface IBoutiqueService {
      * moderation : ce sont les pieces sur lesquelles la validation a porte.
      */
     Mono<BoutiqueResponse> modifier(String authUserId, CreationBoutiqueRequest demande);
+
+    /**
+     * Met à jour les SEULES images (logo, couverture), sans toucher au reste du
+     * dossier ni redemander une description. Persiste l'image dès son dépôt.
+     */
+    Mono<BoutiqueResponse> mettreAJourImages(String authUserId, ImagesBoutiqueRequest demande);
 
     /** Rattache une piece au dossier. Renvoie la boutique en moderation. */
     Mono<Void> rattacherUnePiece(String authUserId, PieceJustificativeRequest demande);

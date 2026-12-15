@@ -2,15 +2,18 @@ package com.restart.order_service.web;
 
 import com.restart.order_service.constants.CheminsDesCommandes;
 import com.restart.order_service.dto.response.CommandeResponse;
+import com.restart.order_service.dto.response.StatistiquesDeVente;
 import com.restart.order_service.enums.RoleDeTransition;
 import com.restart.order_service.enums.StatutCommande;
 import com.restart.order_service.exception.OrderException;
 import com.restart.order_service.security.ResolveurDePortee;
 import com.restart.order_service.service.ICommandeService;
+import com.restart.order_service.service.StatistiquesDeVenteService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -42,10 +45,13 @@ public class BoutiqueCommandeController {
 
     private final ICommandeService commandes;
     private final ResolveurDePortee portees;
+    private final StatistiquesDeVenteService statistiques;
 
-    public BoutiqueCommandeController(ICommandeService commandes, ResolveurDePortee portees) {
+    public BoutiqueCommandeController(ICommandeService commandes, ResolveurDePortee portees,
+                                      StatistiquesDeVenteService statistiques) {
         this.commandes = commandes;
         this.portees = portees;
+        this.statistiques = statistiques;
     }
 
     /**
@@ -61,6 +67,24 @@ public class BoutiqueCommandeController {
                 .flatMapMany(portee -> portee.boutiqueId() == null
                         ? Flux.error(OrderException.introuvable())
                         : commandes.commandesDeLaBoutique(portee.boutiqueId()));
+    }
+
+    /**
+     * Les STATISTIQUES DE VENTE de MA boutique sur une fenetre de jours.
+     *
+     * <p>Meme regle que les commandes recues : la boutique vient du jeton, et un
+     * compte sans boutique recoit 404 (pas une synthese a zero, qui laisserait
+     * croire a une boutique sans ventes). La fenetre est bornee : une valeur
+     * absurde ne doit pas lancer un balayage integral de la table.
+     */
+    @GetMapping("/stats")
+    public Mono<StatistiquesDeVente> mesStatistiquesDeVente(
+            @RequestParam(name = "jours", defaultValue = "30") int jours) {
+        int fenetre = Math.max(1, Math.min(365, jours));
+        return portees.courante()
+                .flatMap(portee -> portee.boutiqueId() == null
+                        ? Mono.error(OrderException.introuvable())
+                        : statistiques.pourLaBoutique(portee.boutiqueId(), fenetre));
     }
 
     /**

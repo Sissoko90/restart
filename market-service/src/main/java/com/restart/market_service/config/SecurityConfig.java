@@ -217,6 +217,7 @@ public class SecurityConfig {
                                 CheminsDuMarche.PRODUITS,
                                 CheminsDuMarche.PRODUITS + "/**",
                                 CheminsDuMarche.CATEGORIES,
+                                CheminsDuMarche.RECHERCHES + "/**",
                                 CheminsDuMarche.BOUTIQUES,
                                 CheminsDuMarche.BOUTIQUES + "/**").permitAll()
                         // Tout le reste — la boite de reception et le flux temps

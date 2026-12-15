@@ -19,4 +19,12 @@ public interface DocumentTypeConfigRepository extends ReactiveMongoRepository<Do
     Flux<DocumentTypeConfig> findByCategoryAndIsActiveTrue(DocumentCategory category, Boolean isActive);
     
     Mono<Boolean> existsByCode(String code);
+
+    /**
+     * Les types d'images PUBLIQUES (signables sans proprietaire : photo de
+     * produit, logo et couverture de boutique). Ils ne sont PAS des pieces de
+     * dossier : ils ne passent pas par la validation humaine de l'administration
+     * et n'apparaissent pas dans le dossier d'une personne.
+     */
+    Flux<DocumentTypeConfig> findBySignableSansProprietaireTrue();
 }

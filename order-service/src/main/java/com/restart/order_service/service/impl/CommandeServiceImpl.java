@@ -8,6 +8,7 @@ import com.restart.order_service.entities.Commande;
 import com.restart.order_service.entities.CommandeLigne;
 import com.restart.order_service.entities.Panier;
 import com.restart.order_service.entities.PanierLigne;
+import com.restart.order_service.entities.PromoCode;
 import com.restart.order_service.enums.RoleDeTransition;
 import com.restart.order_service.enums.StatutCommande;
 import com.restart.order_service.enums.StatutPanier;
@@ -21,6 +22,7 @@ import com.restart.order_service.repository.PanierRepository;
 import com.restart.order_service.security.PorteeDeLAcheteur;
 import com.restart.order_service.service.ICommandeService;
 import com.restart.order_service.service.MachineDeCommande;
+import com.restart.order_service.service.ServiceDePromo;
 import com.restart.order_service.util.CalculDesMontants;
 import com.restart.order_service.util.NumeroDeCommande;
 import org.slf4j.Logger;
@@ -33,6 +35,7 @@ import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -80,9 +83,9 @@ public class CommandeServiceImpl implements ICommandeService {
     private final ClientMarketStock stock;
     private final MachineDeCommande machine;
     private final OrderMetrics metriques;
+    private final ServiceDePromo promos;
     private final BigDecimal tauxDeCommission;
     private final long delaiDePaiementMinutes;
-    private final long fenetreDeRetourEnJours;
 
     public CommandeServiceImpl(
             CommandeRepository commandes,
@@ -92,9 +95,9 @@ public class CommandeServiceImpl implements ICommandeService {
             ClientMarketStock stock,
             MachineDeCommande machine,
             OrderMetrics metriques,
+            ServiceDePromo promos,
             @Value("${order.commission.taux-pourcent:5.00}") BigDecimal tauxDeCommission,
-            @Value("${order.paiement.delai-minutes:30}") long delaiDePaiementMinutes,
-            @Value("${order.retour.fenetre-jours:7}") long fenetreDeRetourEnJours) {
+            @Value("${order.paiement.delai-minutes:30}") long delaiDePaiementMinutes) {
         this.commandes = commandes;
         this.lignesDeCommande = lignesDeCommande;
         this.paniers = paniers;
@@ -102,9 +105,9 @@ public class CommandeServiceImpl implements ICommandeService {
         this.stock = stock;
         this.machine = machine;
         this.metriques = metriques;
+        this.promos = promos;
         this.tauxDeCommission = tauxDeCommission;
         this.delaiDePaiementMinutes = delaiDePaiementMinutes;
-        this.fenetreDeRetourEnJours = fenetreDeRetourEnJours;
     }
 
     @Override
@@ -212,23 +215,65 @@ public class CommandeServiceImpl implements ICommandeService {
             List<ClientMarketStock.LigneReservee> reservees,
             PassageEnCaisseRequest livraison) {
 
-        Map<UUID, List<ClientMarketStock.LigneReservee>> parBoutique = reservees.stream()
-                .collect(Collectors.groupingBy(ClientMarketStock.LigneReservee::boutiqueId));
+        // LinkedHashMap : l'ordre des boutiques est stable, ce dont depend la
+        // repartition de la remise (la derniere commande absorbe l'arrondi).
+        LinkedHashMap<UUID, List<ClientMarketStock.LigneReservee>> parBoutique = reservees.stream()
+                .collect(Collectors.groupingBy(ClientMarketStock.LigneReservee::boutiqueId,
+                        LinkedHashMap::new, Collectors.toList()));
 
-        return Flux.fromIterable(parBoutique.entrySet())
-                // concatMap : les commandes sont ecrites une a une. En
-                // parallele, deux insertions pourraient tirer le meme numero,
-                // et le second echouerait sur la contrainte d'unicite.
-                .concatMap(entree -> ecrireUneCommande(portee, entree.getKey(), entree.getValue(),
-                        livraison))
-                .collectList()
-                .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites));
+        LinkedHashMap<UUID, Long> montantParBoutique = new LinkedHashMap<>();
+        Map<UUID, String> deviseParBoutique = new java.util.HashMap<>();
+        parBoutique.forEach((boutique, ls) -> {
+            montantParBoutique.put(boutique,
+                    ls.stream().mapToLong(r -> r.prixUnitaire() * r.quantite()).sum());
+            // Toutes les lignes d'une commande partagent la boutique, donc la
+            // devise : la premiere suffit (cf. commande.setDevise plus bas).
+            deviseParBoutique.put(boutique, ls.get(0).devise());
+        });
+        long total = montantParBoutique.values().stream().mapToLong(Long::longValue).sum();
+
+        return resoudreRemise(panier, montantParBoutique, deviseParBoutique, total)
+                .flatMap(plan -> Flux.fromIterable(parBoutique.entrySet())
+                        // concatMap : les commandes sont ecrites une a une. En
+                        // parallele, deux insertions pourraient tirer le meme
+                        // numero, et le second echouerait sur la contrainte
+                        // d'unicite.
+                        .concatMap(entree -> ecrireUneCommande(portee, entree.getKey(),
+                                entree.getValue(), livraison, plan.code(),
+                                plan.parts().getOrDefault(entree.getKey(), 0L)))
+                        .collectList()
+                        .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites)));
+    }
+
+    /** Le code promo retenu et sa repartition par boutique ; vide si aucun code. */
+    private record PlanDeRemise(PromoCode code, Map<UUID, Long> parts) {
+    }
+
+    /**
+     * Valide le code du panier contre les montants REELS reserves, consomme UN
+     * usage (atomique), et repartit la remise. Aucun code → plan vide. Un code
+     * devenu invalide entre l'affichage et ici FAIT ECHOUER le passage en caisse,
+     * avec un motif lisible : mieux vaut un refus clair qu'un prix silencieusement
+     * different de celui annonce.
+     */
+    private Mono<PlanDeRemise> resoudreRemise(Panier panier,
+                                              LinkedHashMap<UUID, Long> montantParBoutique,
+                                              Map<UUID, String> deviseParBoutique,
+                                              long total) {
+        if (panier.getCodePromo() == null) {
+            return Mono.just(new PlanDeRemise(null, Map.of()));
+        }
+        return promos.evaluer(panier.getCodePromo(), montantParBoutique, deviseParBoutique, total)
+                .flatMap(eval -> promos.honorerUnUsage(eval.code())
+                        .thenReturn(new PlanDeRemise(eval.code(),
+                                promos.repartir(eval.code(), eval.remise(), montantParBoutique))));
     }
 
     private Mono<CommandeResponse> ecrireUneCommande(
             PorteeDeLAcheteur portee, UUID boutiqueId,
             List<ClientMarketStock.LigneReservee> reservees,
-            PassageEnCaisseRequest livraison) {
+            PassageEnCaisseRequest livraison,
+            PromoCode code, long remisePart) {
 
         long montantArticles = reservees.stream()
                 .mapToLong(r -> r.prixUnitaire() * r.quantite())
@@ -244,10 +289,21 @@ public class CommandeServiceImpl implements ICommandeService {
         // produit : c'est lui qui determinera la livraison et la fiscalite.
         commande.setPays(portee.pays());
         commande.setStatut(StatutCommande.A_PAYER);
+        // DECOMPOSITION BRUTE, intacte (articles = commission + du). La remise
+        // est figee A PART, sans la toucher : voir la javadoc de Commande.
         commande.setMontantArticles(decomposition.montantArticles());
         commande.setCommissionTauxPourcent(tauxDeCommission);
         commande.setCommissionMontant(decomposition.commission());
         commande.setMontantDuALaBoutique(decomposition.duALaBoutique());
+        // La remise du code promo, figee pour cette commande. On ne pose le
+        // code et la source QUE si une remise s'applique reellement ici : une
+        // commande sans part de remise n'a rien a declarer (et la contrainte
+        // commande_remise_tracee l'exige).
+        if (code != null && remisePart > 0) {
+            commande.setCodePromo(code.getCode());
+            commande.setMontantRemise(remisePart);
+            commande.setRemiseSource(code.getPortee().name());
+        }
         // La devise vient du produit, et non d'un defaut : deux boutiques de
         // pays differents ne vendent pas dans la meme monnaie. Toutes les
         // lignes d'une commande partagent la boutique, donc la devise.
@@ -322,6 +378,12 @@ public class CommandeServiceImpl implements ICommandeService {
                     ligne.setPrixUnitaire(r.prixUnitaire());
                     ligne.setQuantite(r.quantite());
                     ligne.setMontantLigne(r.prixUnitaire() * r.quantite());
+                    // Promo et canal, decides a l'achat par market-service : on les
+                    // fige comme le reste de l'instantane. `depuis` retombe sur
+                    // DETAIL si market (ancienne version) n'a rien transmis.
+                    ligne.setSousPromotion(r.sousPromotion());
+                    ligne.setPrixReference(r.prixReference());
+                    ligne.setCanal(com.restart.order_service.enums.CanalVente.depuis(r.canal()));
                     ligne.preparerAvantEcriture();
                     return lignesDeCommande.save(ligne);
                 })
@@ -455,45 +517,15 @@ public class CommandeServiceImpl implements ICommandeService {
                     if (vers == StatutCommande.ANNULEE) {
                         return annulerEtRendreLeStock(commande, parQui, role, motif);
                     }
+                    // Les dates d'état (payée, expédiée, livrée, fenêtre de
+                    // retour…) sont posées ATOMIQUEMENT par la machine, dans la
+                    // même requête que le changement de statut : une contrainte
+                    // exige `payee_le` dès que le statut quitte A_PAYER, et un
+                    // horodatage posé après, par une seconde écriture, violait
+                    // la contrainte au moment du changement de statut (500).
                     return machine.faireAvancer(commande, vers, parQui, role, motif)
-                            .flatMap(this::posterTransition)
                             .flatMap(apres -> avecLignes(apres, role != RoleDeTransition.ACHETEUR));
                 });
-    }
-
-    /**
-     * Ce qui suit une transition : les dates constatees.
-     *
-     * <p>Les dates sont posees ICI et non par l'appelant. Laisser chaque
-     * appelant poser sa date produirait un etat {@code LIVREE} sans
-     * {@code livreeLe} — que la contrainte de base refuserait, mais seulement
-     * sur les deux cas qu'elle couvre.
-     */
-    private Mono<Commande> posterTransition(Commande commande) {
-        LocalDateTime maintenant = LocalDateTime.now();
-        switch (commande.getStatut()) {
-            case PAYEE -> commande.setPayeeLe(maintenant);
-            case EXPEDIEE -> commande.setExpedieeLe(maintenant);
-            case LIVREE -> {
-                commande.setLivreeLe(maintenant);
-                // La fenetre de retour s'ouvre A LA LIVRAISON et sa date est
-                // STOCKEE. Recalculee depuis `livreeLe` plus un delai
-                // configure, elle changerait sous les pieds d'un acheteur a qui
-                // on a annonce sept jours.
-                commande.setRetourPossibleJusquAu(
-                        maintenant.plusDays(fenetreDeRetourEnJours));
-            }
-            case CLOTUREE -> commande.setClotureeLe(maintenant);
-            default -> {
-                // PREPAREE, RETOUR_EN_COURS, REMBOURSEE : aucune date propre.
-                // Le registre des transitions porte deja l'horodatage, et une
-                // colonne de plus par etat ferait une table que personne ne
-                // tient a jour.
-                return Mono.just(commande);
-            }
-        }
-        commande.preparerAvantEcriture();
-        return commandes.save(commande);
     }
 
     @Override
@@ -546,10 +578,14 @@ public class CommandeServiceImpl implements ICommandeService {
      */
     private CommandeResponse rendre(Commande commande, List<LigneCommandeResponse> lignes,
                                     boolean montrerLaCommission) {
+        long remise = commande.getMontantRemise() == null ? 0L : commande.getMontantRemise();
         return new CommandeResponse(
                 commande.getId(), commande.getNumero(), commande.getStatut(),
                 commande.getBoutiqueId(), commande.getPays(),
                 commande.getMontantArticles(),
+                remise,
+                commande.getMontantArticles() - remise,
+                commande.getCodePromo(),
                 montrerLaCommission ? commande.getCommissionMontant() : null,
                 montrerLaCommission ? commande.getMontantDuALaBoutique() : null,
                 commande.getDevise(), commande.getAPayerJusquAu(), commande.getPayeeLe(),

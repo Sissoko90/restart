@@ -1,18 +1,25 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.client.ClientMedia;
+import com.restart.market_service.dto.request.AjustementStockRequest;
+import com.restart.market_service.dto.request.CaracteristiqueRequest;
+import com.restart.market_service.dto.request.CorrectionProduitRequest;
 import com.restart.market_service.dto.request.CreationProduitRequest;
 import com.restart.market_service.dto.request.PhotoRequest;
+import com.restart.market_service.dto.request.VarianteRequest;
 import com.restart.market_service.entities.Boutique;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitPhoto;
+import com.restart.market_service.entities.ProduitVariante;
 import com.restart.market_service.enums.StatutBoutique;
 import com.restart.market_service.enums.StatutModeration;
 import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.exception.RefusExplique;
 import com.restart.market_service.repository.BoutiqueRepository;
+import com.restart.market_service.repository.MouvementStockRepository;
 import com.restart.market_service.repository.ProduitCaracteristiqueRepository;
 import com.restart.market_service.repository.ProduitPhotoRepository;
+import com.restart.market_service.repository.ProduitPointCleRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.repository.ProduitVarianteRepository;
 import com.restart.market_service.metrics.MarketMetrics;
@@ -60,6 +67,8 @@ class ProduitServiceImplTest {
     private ProduitPhotoRepository photos;
     private ProduitVarianteRepository variantes;
     private ProduitCaracteristiqueRepository caracteristiques;
+    private ProduitPointCleRepository pointsCles;
+    private MouvementStockRepository mouvements;
     private BoutiqueRepository boutiques;
     private ClientMedia media;
     private MarketMetrics metriques;
@@ -75,6 +84,8 @@ class ProduitServiceImplTest {
         photos = mock(ProduitPhotoRepository.class);
         variantes = mock(ProduitVarianteRepository.class);
         caracteristiques = mock(ProduitCaracteristiqueRepository.class);
+        pointsCles = mock(ProduitPointCleRepository.class);
+        mouvements = mock(MouvementStockRepository.class);
         boutiques = mock(BoutiqueRepository.class);
         media = mock(ClientMedia.class);
 
@@ -100,6 +111,9 @@ class ProduitServiceImplTest {
         when(photos.saveAll(anyList())).thenReturn(Flux.empty());
         when(variantes.findByProduitId(any())).thenReturn(Flux.empty());
         when(caracteristiques.findByProduitIdOrderByPositionAsc(any())).thenReturn(Flux.empty());
+        when(pointsCles.findByProduitIdOrderByPositionAsc(any())).thenReturn(Flux.empty());
+        when(pointsCles.deleteByProduitId(any())).thenReturn(Mono.empty());
+        when(pointsCles.saveAll(anyList())).thenReturn(Flux.empty());
         when(media.liensSignes(anyList())).thenReturn(Mono.just(Map.of()));
         // any(UUID.class) et non any() : ReactiveCrudRepository declare aussi
         // findById(Publisher), donc la surcharge serait ambigue.
@@ -109,7 +123,7 @@ class ProduitServiceImplTest {
         registre = new SimpleMeterRegistry();
         metriques = new MarketMetrics(registre);
         service = new ProduitServiceImpl(produits, photos, variantes, caracteristiques,
-                boutiques, media, metriques);
+                pointsCles, mouvements, boutiques, media, metriques);
     }
 
     private static Boutique boutique(StatutBoutique statut) {
@@ -561,5 +575,116 @@ class ProduitServiceImplTest {
     private double compteur(String nom) {
         var compteur = registre.find(nom).counter();
         return compteur == null ? 0d : compteur.count();
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Promo, stock et correction")
+    class PromoStockCorrection {
+
+        private static VarianteRequest variante(long prix, Long ancienPrix, int stock) {
+            return new VarianteRequest("SKU-1", "Rouge", "M", prix, ancienPrix,
+                    null, null, stock, null);
+        }
+
+        @Test
+        @DisplayName("un prix barre <= prix est refuse : une promo est une baisse")
+        void promoDoitEtreUneBaisse() {
+            Produit p = approuve();
+            when(boutiques.findByAuthUserId(MOI))
+                    .thenReturn(Mono.just(boutique(StatutBoutique.APPROUVEE)));
+            when(produits.findById(any(UUID.class))).thenReturn(Mono.just(p));
+            when(variantes.deleteByProduitId(any())).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.remplacerLesVariantes(MOI, p.getId(),
+                            List.of(variante(1000L, 1000L, 5))))
+                    .expectErrorSatisfies(e -> assertThat(e)
+                            .isInstanceOf(RefusExplique.class)
+                            .hasMessageContaining("superieur"))
+                    .verify();
+            verify(variantes, never()).saveAll(anyList());
+        }
+
+        @Test
+        @DisplayName("un prix barre > prix est accepte")
+        void promoValide() {
+            Produit p = approuve();
+            when(boutiques.findByAuthUserId(MOI))
+                    .thenReturn(Mono.just(boutique(StatutBoutique.APPROUVEE)));
+            when(produits.findById(any(UUID.class))).thenReturn(Mono.just(p));
+            when(variantes.deleteByProduitId(any())).thenReturn(Mono.empty());
+            when(variantes.saveAll(anyList())).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.remplacerLesVariantes(MOI, p.getId(),
+                            List.of(variante(800L, 1000L, 5))))
+                    .verifyComplete();
+            verify(variantes).saveAll(anyList());
+        }
+
+        @Test
+        @DisplayName("ajuster le stock journalise et NE renvoie PAS en moderation")
+        void ajustementSansRemoderation() {
+            Produit p = approuve();
+            UUID varianteId = UUID.randomUUID();
+            ProduitVariante v = new ProduitVariante();
+            v.setId(varianteId);
+            v.setProduitId(p.getId());
+            v.setStock(10);
+            when(boutiques.findByAuthUserId(MOI))
+                    .thenReturn(Mono.just(boutique(StatutBoutique.APPROUVEE)));
+            when(produits.findById(any(UUID.class))).thenReturn(Mono.just(p));
+            when(variantes.findById(varianteId)).thenReturn(Mono.just(v));
+            when(variantes.ajusterStock(eq(varianteId), eq(3))).thenReturn(Mono.just(1));
+            when(mouvements.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
+
+            StepVerifier.create(service.ajusterStock(MOI, p.getId(), varianteId,
+                            new AjustementStockRequest(3, "inventaire")))
+                    .assertNext(m -> {
+                        assertThat(m.quantite()).isEqualTo(-7); // 3 - 10
+                        assertThat(m.stockAvant()).isEqualTo(10);
+                        assertThat(m.stockApres()).isEqualTo(3);
+                    })
+                    .verifyComplete();
+            // Le statut n'a pas ete touche : aucun save(produit) de re-moderation.
+            verify(produits, never()).save(any());
+            verify(mouvements).save(any());
+        }
+
+        @Test
+        @DisplayName("corriger un article EN ATTENTE change le rayon et le texte, sans decider")
+        void correctionEnAttente() {
+            Produit p = approuve();
+            p.setStatutModeration(StatutModeration.EN_ATTENTE);
+            UUID nouveauRayon = UUID.randomUUID();
+            when(produits.findById(any(UUID.class))).thenReturn(Mono.just(p));
+            when(caracteristiques.deleteByProduitId(any())).thenReturn(Mono.empty());
+            when(caracteristiques.saveAll(anyList())).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.corrigerProduit(p.getId(),
+                            new CorrectionProduitRequest("Bazin riche corrige", "Texte propre",
+                                    null, nouveauRayon, null, null,
+                                    List.of(new CaracteristiqueRequest("Matiere", "Coton")), null)))
+                    .assertNext(r -> {
+                        assertThat(r.nom()).isEqualTo("Bazin riche corrige");
+                        assertThat(r.categorieId()).isEqualTo(nouveauRayon);
+                        assertThat(r.statutModeration()).isEqualTo(StatutModeration.EN_ATTENTE);
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("corriger un article deja APPROUVE est refuse")
+        void correctionRefuseeSiDecide() {
+            Produit p = approuve(); // statut APPROUVE
+            when(produits.findById(any(UUID.class))).thenReturn(Mono.just(p));
+
+            StepVerifier.create(service.corrigerProduit(p.getId(),
+                            new CorrectionProduitRequest("x", null, null, null, null, null, null, null)))
+                    .expectErrorSatisfies(e -> assertThat(e)
+                            .isInstanceOf(RefusExplique.class)
+                            .hasMessageContaining("plus en attente"))
+                    .verify();
+            verify(produits, never()).save(any());
+        }
     }
 }

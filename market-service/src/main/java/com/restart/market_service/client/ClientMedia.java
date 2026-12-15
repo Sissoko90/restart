@@ -45,6 +45,7 @@ public class ClientMedia {
 
     static final String DISJONCTEUR = "media-service-document";
     static final String CHEMIN = "/internal/media/liens";
+    static final String CHEMIN_VENDEUR = "/internal/media/vendeur/";
     static final String EN_TETE_SECRET = "X-Internal-Secret";
 
     private static final ParameterizedTypeReference<Map<String, String>> CARTE =
@@ -106,7 +107,33 @@ public class ClientMedia {
                 });
     }
 
+    /**
+     * L'état des pièces exigées pour que cet utilisateur ouvre une boutique.
+     *
+     * <p>Contrairement aux photos, on NE fait PAS de fail-open : si media-service
+     * est injoignable, l'erreur remonte et l'ouverture est refusée — on n'ouvre
+     * jamais une boutique sans avoir vérifié que les pièces obligatoires (NIF,
+     * RCCM…) sont déposées.
+     */
+    public Mono<StatutVendeur> statutVendeur(String userId) {
+        if (urlDuService.isBlank() || userId == null || userId.isBlank()) {
+            return Mono.just(new StatutVendeur(false, List.of()));
+        }
+        Mono<StatutVendeur> appel = webClient.get()
+                .uri(urlDuService + CHEMIN_VENDEUR + userId)
+                .header(EN_TETE_SECRET, secretInterne)
+                .retrieve()
+                .bodyToMono(StatutVendeur.class);
+        return disjoncteur.proteger(DISJONCTEUR, appel.timeout(delaiMaximal));
+    }
+
     /** Doit correspondre a {@code InternalMediaController.Demande}. */
     private record Demande(List<String> documentIds) {
+    }
+
+    /** Miroir de {@code StatutVendeurResponse} de media-service. */
+    public record StatutVendeur(boolean pret, List<Piece> pieces) {
+        public record Piece(String code, String libelle, boolean requiertNumero, boolean soumise) {
+        }
     }
 }

@@ -1,28 +1,39 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.client.ClientMedia;
+import com.restart.market_service.dto.request.AjustementStockRequest;
 import com.restart.market_service.dto.request.CaracteristiqueRequest;
+import com.restart.market_service.dto.request.CorrectionProduitRequest;
 import com.restart.market_service.dto.request.CreationProduitRequest;
 import com.restart.market_service.dto.request.PhotoRequest;
+import com.restart.market_service.dto.request.PointCleRequest;
 import com.restart.market_service.dto.request.VarianteRequest;
 import com.restart.market_service.dto.response.CaracteristiqueResponse;
+import com.restart.market_service.dto.response.MouvementStockResponse;
 import com.restart.market_service.dto.response.PageResponse;
+import com.restart.market_service.dto.response.PointCleResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
+import com.restart.market_service.dto.response.StockLigneResponse;
 import com.restart.market_service.dto.response.VarianteResponse;
 import com.restart.market_service.entities.Boutique;
+import com.restart.market_service.entities.MouvementStock;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitCaracteristique;
 import com.restart.market_service.entities.ProduitPhoto;
+import com.restart.market_service.entities.ProduitPointCle;
 import com.restart.market_service.entities.ProduitVariante;
 import com.restart.market_service.enums.StatutBoutique;
 import com.restart.market_service.enums.StatutModeration;
+import com.restart.market_service.enums.TypeMouvementStock;
 import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.exception.RefusExplique;
 import com.restart.market_service.mapper.MarketMapper;
 import com.restart.market_service.metrics.MarketMetrics;
 import com.restart.market_service.repository.BoutiqueRepository;
+import com.restart.market_service.repository.MouvementStockRepository;
 import com.restart.market_service.repository.ProduitCaracteristiqueRepository;
 import com.restart.market_service.repository.ProduitPhotoRepository;
+import com.restart.market_service.repository.ProduitPointCleRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.repository.ProduitVarianteRepository;
 import com.restart.market_service.security.PorteeDuCatalogue;
@@ -67,10 +78,15 @@ public class ProduitServiceImpl implements IProduitService {
     /** Sans devise explicite, celle du marche. Jamais nulle : la base la refuse. */
     private static final String DEVISE_PAR_DEFAUT = "XOF";
 
+    /** Seuil « stock faible » par defaut, quand une variante n'en declare pas. */
+    private static final int SEUIL_ALERTE_PAR_DEFAUT = 5;
+
     private final ProduitRepository produits;
     private final ProduitPhotoRepository photos;
     private final ProduitVarianteRepository variantes;
     private final ProduitCaracteristiqueRepository caracteristiques;
+    private final ProduitPointCleRepository pointsCles;
+    private final MouvementStockRepository mouvements;
     private final BoutiqueRepository boutiques;
     private final ClientMedia media;
     private final MarketMetrics metriques;
@@ -78,12 +94,16 @@ public class ProduitServiceImpl implements IProduitService {
     public ProduitServiceImpl(ProduitRepository produits, ProduitPhotoRepository photos,
                               ProduitVarianteRepository variantes,
                               ProduitCaracteristiqueRepository caracteristiques,
+                              ProduitPointCleRepository pointsCles,
+                              MouvementStockRepository mouvements,
                               BoutiqueRepository boutiques, ClientMedia media,
                               MarketMetrics metriques) {
         this.produits = produits;
         this.photos = photos;
         this.variantes = variantes;
         this.caracteristiques = caracteristiques;
+        this.pointsCles = pointsCles;
+        this.mouvements = mouvements;
         this.boutiques = boutiques;
         this.media = media;
         this.metriques = metriques;
@@ -237,6 +257,84 @@ public class ProduitServiceImpl implements IProduitService {
     }
 
     @Override
+    public Mono<ProduitResponse> corrigerProduit(UUID produitId, CorrectionProduitRequest demande) {
+        return produits.findById(produitId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(produit -> {
+                    // On ne corrige qu'un article EN ATTENTE : un article deja
+                    // tranche se re-decide, il ne se reecrit pas en douce.
+                    if (produit.getStatutModeration() != StatutModeration.EN_ATTENTE) {
+                        return Mono.<Produit>error(RefusExplique.etatIncompatible(
+                                "Cet article n'est plus en attente de moderation : "
+                                + "il ne peut etre corrige que tant qu'il attend une decision."));
+                    }
+                    // PATCH partiel : on n'ecrase que ce qui est fourni.
+                    if (demande.nom() != null) produit.setNom(demande.nom());
+                    if (demande.description() != null) produit.setDescription(demande.description());
+                    if (demande.prix() != null) produit.setPrix(demande.prix());
+                    if (demande.categorieId() != null) produit.setCategorieId(demande.categorieId());
+                    if (demande.accessibleParticulier() != null) {
+                        produit.setAccessibleParticulier(demande.accessibleParticulier());
+                    }
+                    if (demande.accessiblePro() != null) {
+                        produit.setAccessiblePro(demande.accessiblePro());
+                    }
+                    // Le statut NE CHANGE PAS : corriger n'est pas decider.
+                    return produits.save(produit)
+                            .flatMap(sauve -> majCaracteristiques(produitId, demande.caracteristiques())
+                                    .then(majPointsCles(produitId, demande.pointsCles()))
+                                    .thenReturn(sauve));
+                })
+                .flatMap(produit -> enrichir(List.of(produit), true))
+                .map(liste -> liste.get(0));
+    }
+
+    @Override
+    public Mono<List<ProduitResponse>> enrichirPourModeration(List<Produit> liste) {
+        // fiche=true : variantes, caracteristiques et points-cles inclus.
+        // portee=null : contexte admin/proprietaire, tout est visible (y compris
+        // le prix de gros). C'est le MEME moteur que la fiche publique.
+        return enrichir(liste, true, null);
+    }
+
+    /** Remplace les caracteristiques si la liste est fournie ({@code null} = ne touche pas). */
+    private Mono<Void> majCaracteristiques(UUID produitId, List<CaracteristiqueRequest> demandees) {
+        if (demandees == null) {
+            return Mono.empty();
+        }
+        return caracteristiques.deleteByProduitId(produitId)
+                .thenMany(Flux.fromIterable(demandees).index().map(paire -> {
+                    ProduitCaracteristique c = new ProduitCaracteristique();
+                    c.setProduitId(produitId);
+                    c.setCle(paire.getT2().cle());
+                    c.setValeur(paire.getT2().valeur());
+                    c.setPosition(paire.getT1().intValue());
+                    return c;
+                }))
+                .collectList()
+                .flatMapMany(caracteristiques::saveAll)
+                .then();
+    }
+
+    /** Remplace les points-cles si la liste est fournie ({@code null} = ne touche pas). */
+    private Mono<Void> majPointsCles(UUID produitId, List<PointCleRequest> demandees) {
+        if (demandees == null) {
+            return Mono.empty();
+        }
+        return pointsCles.deleteByProduitId(produitId)
+                .thenMany(Flux.fromIterable(demandees).index().map(paire -> {
+                    ProduitPointCle p = new ProduitPointCle();
+                    p.setProduitId(produitId);
+                    p.setTexte(paire.getT2().texte());
+                    p.setPosition(paire.getT1().intValue());
+                    return p;
+                }))
+                .collectList()
+                .flatMapMany(pointsCles::saveAll)
+                .then();
+    }
+
+    @Override
     public Mono<Void> remplacerLesPhotos(String authUserId, UUID produitId,
                                          List<PhotoRequest> demandees) {
         if (demandees != null && demandees.stream().filter(PhotoRequest::principale).count() > 1) {
@@ -281,17 +379,29 @@ public class ProduitServiceImpl implements IProduitService {
                             variante.setCouleur(demande.couleur());
                             variante.setTaille(demande.taille());
                             variante.setPrix(demande.prix());
+                            variante.setAncienPrix(demande.ancienPrix());
                             variante.setPrixGros(demande.prixGros());
                             // Defaut 1 quand le client ne precise rien : le prix
                             // de gros s'applique alors des la premiere unite.
                             variante.setQuantiteMiniGros(
                                     demande.quantiteMiniGros() == null ? 1 : demande.quantiteMiniGros());
                             variante.setStock(demande.stock());
+                            variante.setSeuilAlerteStock(demande.seuilAlerteStock());
                             variante.setActif(Boolean.TRUE);
                             return variante;
                         })
                         .collectList()
                         .flatMap(liste -> {
+                            // Une promo est une BAISSE : un prix barre doit etre
+                            // STRICTEMENT superieur au prix. Sinon le « −X % » ment,
+                            // ou la remise est nulle/negative.
+                            if (liste.stream().anyMatch(v -> v.getAncienPrix() != null
+                                    && v.getPrix() != null
+                                    && v.getAncienPrix() <= v.getPrix())) {
+                                return Mono.<Void>error(RefusExplique.demandeInvalide(
+                                        "Le prix barre doit etre superieur au prix de vente : "
+                                        + "une promotion est une baisse."));
+                            }
                             // Pros ⇒ une offre de gros reelle : au moins une
                             // variante doit porter un prix de gros, sinon cocher
                             // « professionnels » ne veut rien dire.
@@ -345,10 +455,168 @@ public class ProduitServiceImpl implements IProduitService {
 
     @Override
     public Mono<Void> supprimer(String authUserId, UUID produitId) {
-        // Photos, variantes et caracteristiques partent par ON DELETE CASCADE,
-        // declare en base. Les supprimer ici en plus ferait deux endroits ou la
-        // regle vit, et l'un des deux finirait par oublier une table.
+        // Photos, variantes, caracteristiques et points-cles partent par ON DELETE
+        // CASCADE, declare en base. Les supprimer ici en plus ferait deux endroits
+        // ou la regle vit, et l'un des deux finirait par oublier une table.
         return mien(authUserId, produitId).flatMap(produits::delete);
+    }
+
+    @Override
+    public Mono<Void> remplacerLesPointsCles(String authUserId, UUID produitId,
+                                             List<PointCleRequest> demandees) {
+        return mien(authUserId, produitId)
+                .flatMap(produit -> pointsCles.deleteByProduitId(produitId)
+                        .thenMany(Flux.fromIterable(demandees == null
+                                ? List.<PointCleRequest>of() : demandees))
+                        .index()
+                        .map(paire -> {
+                            ProduitPointCle p = new ProduitPointCle();
+                            p.setProduitId(produitId);
+                            p.setTexte(paire.getT2().texte());
+                            p.setPosition(paire.getT1().intValue());
+                            return p;
+                        })
+                        .collectList()
+                        .flatMapMany(pointsCles::saveAll)
+                        // Les points-cles s'affichent sur la fiche : les changer
+                        // renvoie en moderation, comme toute autre partie du contenu.
+                        .then(renvoyerEnModeration(produit)))
+                .then();
+    }
+
+    @Override
+    public Mono<MouvementStockResponse> ajusterStock(String authUserId, UUID produitId,
+                                                     UUID varianteId, AjustementStockRequest demande) {
+        return mien(authUserId, produitId)
+                .flatMap(produit -> laVariante(produitId, varianteId)
+                        .flatMap(variante -> {
+                            int avant = variante.getStock() == null ? 0 : variante.getStock();
+                            int apres = demande.nouveauStock();
+                            // Fixer le stock NE RENVOIE PAS en moderation : la
+                            // quantite disponible n'est pas du contenu a relire.
+                            return variantes.ajusterStock(varianteId, apres)
+                                    .flatMap(n -> n == 0
+                                            ? Mono.error(MarketException.introuvable())
+                                            : journaliser(variante, produit,
+                                                    TypeMouvementStock.AJUSTEMENT, apres - avant,
+                                                    avant, apres, demande.motif(), authUserId));
+                        }));
+    }
+
+    @Override
+    public Mono<Void> changerActivationVariante(String authUserId, UUID produitId,
+                                                UUID varianteId, boolean actif) {
+        return mien(authUserId, produitId)
+                .flatMap(produit -> laVariante(produitId, varianteId)
+                        .flatMap(variante -> variantes.changerActivation(varianteId, actif)
+                                .flatMap(n -> n == 0
+                                        ? Mono.error(MarketException.introuvable())
+                                        : Mono.empty())))
+                .then();
+    }
+
+    @Override
+    public Mono<ProduitResponse> definirPromotion(String authUserId, UUID produitId, int pourcentage) {
+        return mien(authUserId, produitId)
+                .flatMap(produit -> variantes.findByProduitId(produitId)
+                        // concatMap : des UPDATE un a un, comme ailleurs, pour un
+                        // ordre d'ecriture stable sur les declinaisons d'un article.
+                        .concatMap(v -> appliquerPromo(v, pourcentage))
+                        .then(Mono.just(produit)))
+                .flatMap(produit -> enrichir(List.of(produit), true))
+                .map(liste -> liste.get(0));
+    }
+
+    /**
+     * Pose ou retire la promotion sur UNE declinaison, sans re-moderation.
+     *
+     * <p>La reference est l'ANCIEN prix s'il existe deja (on recalcule toujours
+     * depuis lui, pas depuis le prix promo courant : passer de -10 % a -20 %
+     * doit partir du plein tarif, pas du tarif deja remise). Une promo est une
+     * baisse : le prix calcule est force strictement sous la reference.
+     */
+    private Mono<Integer> appliquerPromo(ProduitVariante v, int pourcentage) {
+        long base = v.getAncienPrix() != null ? v.getAncienPrix()
+                : (v.getPrix() == null ? 0L : v.getPrix());
+        if (pourcentage <= 0) {
+            // Retirer : le prix redevient la reference, sans effet si pas en promo.
+            return variantes.retirerPromo(v.getId());
+        }
+        if (base <= 1) {
+            // Trop bas pour une baisse qui garde un prix d'au moins 1.
+            return Mono.just(0);
+        }
+        long nouveau = Math.round(base * (100.0 - pourcentage) / 100.0);
+        if (nouveau < 1) {
+            nouveau = 1;
+        }
+        if (nouveau >= base) {
+            nouveau = base - 1;
+        }
+        return variantes.mettrePromo(v.getId(), nouveau, base);
+    }
+
+    @Override
+    public Mono<PageResponse<MouvementStockResponse>> mouvements(String authUserId, UUID produitId,
+                                                                UUID varianteId, int page, int taille) {
+        return mien(authUserId, produitId)
+                .flatMap(produit -> laVariante(produitId, varianteId)
+                        .flatMap(variante -> mouvements.parVariante(varianteId, taille, page * taille)
+                                .map(MarketMapper::versReponse)
+                                .collectList()
+                                .flatMap(liste -> mouvements.countByVarianteId(varianteId)
+                                        .map(total -> PageResponse.de(liste, total, page, taille)))));
+    }
+
+    @Override
+    public Mono<List<StockLigneResponse>> stockDeLaBoutique(String authUserId) {
+        return maBoutique(authUserId)
+                .flatMap(boutique -> produits.findByBoutiqueId(boutique.getId()).collectList()
+                        .flatMap(listeProduits -> {
+                            if (listeProduits.isEmpty()) {
+                                return Mono.just(List.<StockLigneResponse>of());
+                            }
+                            Map<UUID, String> nomParProduit = listeProduits.stream()
+                                    .collect(java.util.stream.Collectors.toMap(
+                                            Produit::getId, Produit::getNom));
+                            return variantes.findByProduitIdIn(nomParProduit.keySet())
+                                    .map(v -> {
+                                        int stock = v.getStock() == null ? 0 : v.getStock();
+                                        int seuil = v.getSeuilAlerteStock() == null
+                                                ? SEUIL_ALERTE_PAR_DEFAUT : v.getSeuilAlerteStock();
+                                        return new StockLigneResponse(v.getProduitId(),
+                                                nomParProduit.getOrDefault(v.getProduitId(), ""),
+                                                v.getId(), v.getSku(), v.getCouleur(), v.getTaille(),
+                                                stock, v.getSeuilAlerteStock(), stock <= seuil,
+                                                v.getActif());
+                                    })
+                                    .collectList();
+                        }));
+    }
+
+    /** La declinaison, verifiee rattachee au produit (sinon introuvable). */
+    private Mono<ProduitVariante> laVariante(UUID produitId, UUID varianteId) {
+        return variantes.findById(varianteId)
+                .filter(v -> produitId.equals(v.getProduitId()))
+                .switchIfEmpty(Mono.error(MarketException.introuvable()));
+    }
+
+    /** Ecrit une ligne d'historique de stock. */
+    private Mono<MouvementStockResponse> journaliser(ProduitVariante variante, Produit produit,
+                                                     TypeMouvementStock type, int quantite,
+                                                     Integer avant, Integer apres, String motif,
+                                                     String auteur) {
+        MouvementStock m = new MouvementStock();
+        m.setVarianteId(variante.getId());
+        m.setProduitId(produit != null ? produit.getId() : variante.getProduitId());
+        m.setBoutiqueId(produit != null ? produit.getBoutiqueId() : null);
+        m.setType(type);
+        m.setQuantite(quantite);
+        m.setStockAvant(avant);
+        m.setStockApres(apres);
+        m.setMotif(motif);
+        m.setAuteur(auteur);
+        return mouvements.save(m).map(MarketMapper::versReponse);
     }
 
     // ================================================================
@@ -533,7 +801,7 @@ public class ProduitServiceImpl implements IProduitService {
 
         if (!fiche) {
             return nomBoutique.map(nom -> MarketMapper.versReponse(produit, nom, urls,
-                    List.of(), List.of()));
+                    List.of(), List.of(), List.of()));
         }
 
         // Le prix de gros n'est montre qu'a qui y a droit : un pro sur un article
@@ -549,9 +817,12 @@ public class ProduitServiceImpl implements IProduitService {
         Mono<List<CaracteristiqueResponse>> sesCaracteristiques =
                 caracteristiques.findByProduitIdOrderByPositionAsc(produit.getId())
                         .map(MarketMapper::versReponse).collectList();
+        Mono<List<PointCleResponse>> sesPointsCles =
+                pointsCles.findByProduitIdOrderByPositionAsc(produit.getId())
+                        .map(MarketMapper::versReponse).collectList();
 
-        return Mono.zip(nomBoutique, sesVariantes, sesCaracteristiques)
+        return Mono.zip(nomBoutique, sesVariantes, sesCaracteristiques, sesPointsCles)
                 .map(t -> MarketMapper.versReponse(produit, t.getT1(), urls,
-                        t.getT2(), t.getT3()));
+                        t.getT2(), t.getT3(), t.getT4()));
     }
 }

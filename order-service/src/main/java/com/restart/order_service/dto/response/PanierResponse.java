@@ -26,5 +26,15 @@ public record PanierResponse(
         List<LignePanierResponse> lignes,
         List<LignePanierResponse> lignesIndisponibles,
         long totalDisponible,
-        String devise) {
+        String devise,
+        /** Le code promo applique, ou nul. */
+        String codePromo,
+        /**
+         * La remise calculee a l'affichage, best-effort : 0 si le code n'est plus
+         * valide (expire, plafond atteint, sous le minimum). Le passage en caisse
+         * revalide et refuse un code devenu invalide.
+         */
+        long remise,
+        /** {@code totalDisponible - remise}. */
+        long totalApresRemise) {
 }

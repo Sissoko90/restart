@@ -18,8 +18,18 @@ import java.util.UUID;
  * @param boutiqueId la boutique, que order-service ne connait pas autrement et
  *                   dont il a besoin pour decouper le panier en une commande
  *                   par boutique
- * @param devise     portee par le produit, et non devinee : deux boutiques de
- *                   pays differents ne vendent pas dans la meme monnaie
+ * @param devise        portee par le produit, et non devinee : deux boutiques
+ *                      de pays differents ne vendent pas dans la meme monnaie
+ * @param sousPromotion vrai si le prix applique est un prix barre actif (promo
+ *                      au detail). order-service le fige sur la ligne pour que
+ *                      les ventes « sous promotion » soient distinguables plus
+ *                      tard sans relire la variante (qui aura change).
+ * @param prixReference l'ancien prix (barre) quand la ligne est en promo, sinon
+ *                      {@code null} — de quoi recalculer la remise consentie
+ * @param canal         {@code "DETAIL"} ou {@code "GROS"} : le tarif qui s'est
+ *                      applique a CET acheteur pour CETTE quantite, decide par
+ *                      {@code tarifer}. Permet la ventilation detail/gros des
+ *                      ventes sans la redeviner apres coup.
  */
 public record LigneReserveeResponse(
         UUID produitId,
@@ -32,5 +42,8 @@ public record LigneReserveeResponse(
         String sku,
         long prixUnitaire,
         String devise,
-        int quantite) {
+        int quantite,
+        boolean sousPromotion,
+        Long prixReference,
+        String canal) {
 }

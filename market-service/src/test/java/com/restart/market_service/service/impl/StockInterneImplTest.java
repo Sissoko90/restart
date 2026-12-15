@@ -5,6 +5,7 @@ import com.restart.market_service.dto.request.RestitutionStockRequest;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitVariante;
 import com.restart.market_service.exception.MarketException;
+import com.restart.market_service.repository.MouvementStockRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.repository.ProduitVarianteRepository;
 import com.restart.market_service.security.PorteeDuCatalogue;
@@ -52,6 +53,7 @@ class StockInterneImplTest {
 
     private ProduitRepository produits;
     private ProduitVarianteRepository variantes;
+    private MouvementStockRepository mouvements;
     private ResolveurDePortee portees;
     private StockInterneImpl service;
 
@@ -62,8 +64,13 @@ class StockInterneImplTest {
     void preparer() {
         produits = mock(ProduitRepository.class);
         variantes = mock(ProduitVarianteRepository.class);
+        mouvements = mock(MouvementStockRepository.class);
+        // L'historique est best-effort et detache : on rend un save() inoffensif
+        // pour que la souscription independante ne lance pas de NPE en test.
+        when(mouvements.save(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(a -> Mono.just(a.getArgument(0)));
         portees = mock(ResolveurDePortee.class);
-        service = new StockInterneImpl(produits, variantes, portees);
+        service = new StockInterneImpl(produits, variantes, mouvements, portees);
 
         produit = new Produit();
         produit.setId(UUID.randomUUID());
@@ -277,6 +284,41 @@ class StockInterneImplTest {
                         assertThat(l.nomProduit()).isEqualTo("Bazin");
                         assertThat(l.couleur()).isEqualTo("rouge");
                         assertThat(l.quantite()).isEqualTo(2);
+                        // Par defaut : vente au detail, hors promotion.
+                        assertThat(l.canal()).isEqualTo("DETAIL");
+                        assertThat(l.sousPromotion()).isFalse();
+                        assertThat(l.prixReference()).isNull();
+                    })
+                    .verifyComplete();
+        }
+
+        /**
+         * Un prix barre ACTIF au detail (ancien prix strictement superieur au
+         * prix courant) rend une ligne « sous promotion », avec l'ancien prix en
+         * reference. C'est ce que order-service fige pour distinguer plus tard
+         * les ventes promo sans relire la variante.
+         */
+        @Test
+        @DisplayName("un prix barre au detail rend une ligne sous promotion")
+        void prixBarreRendSousPromotion() {
+            variante.setAncienPrix(7000L); // > 5000, une vraie baisse
+            leProduitEstVisible();
+            when(variantes.findById(any(UUID.class))).thenReturn(Mono.just(variante));
+            when(variantes.reserver(any(UUID.class), anyInt())).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.reserver(demande(produit.getId(), variante.getId(), 1)))
+                    .assertNext(lignes -> {
+                        var l = lignes.get(0);
+                        assertThat(l.sousPromotion())
+                                .withFailMessage("Le prix barre actif n'est pas vu comme "
+                                        + "une promotion : la vente promo serait indistinguable.")
+                                .isTrue();
+                        assertThat(l.prixReference()).isEqualTo(7000L);
+                        assertThat(l.prixUnitaire())
+                                .withFailMessage("Le prix facture doit rester le prix courant, "
+                                        + "pas l'ancien prix barre.")
+                                .isEqualTo(5000L);
+                        assertThat(l.canal()).isEqualTo("DETAIL");
                     })
                     .verifyComplete();
         }

@@ -29,6 +29,9 @@ public interface ISettingService {
      */
     Mono<SettingResponse> getSystemSetting(String key);
 
+    /** La bannière promotionnelle globale (réglages {@code banner.*}), pour l'endpoint public. */
+    Mono<com.restart.setting_service.dto.response.BannerResponse> getBanniere();
+
     /**
      * Surcharge un paramètre système.
      * @throws com.restart.setting_service.exception.InvalidSettingValueException si la valeur ne correspond pas au type

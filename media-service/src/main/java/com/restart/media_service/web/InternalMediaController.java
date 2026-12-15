@@ -84,6 +84,17 @@ public class InternalMediaController {
     private final MediaFileRepository fichiers;
     private final DocumentTypeConfigRepository types;
     private final StorageService stockage;
+    private final com.restart.media_service.service.DocumentRequirementService exigences;
+
+    @org.springframework.web.bind.annotation.GetMapping("/vendeur/{userId}")
+    @Operation(summary = "Pièces exigées pour devenir vendeur, et leur état de dépôt",
+            description = "Appel de service a service (market-service). Dit si "
+                    + "l'utilisateur a déposé toutes les pièces obligatoires pour "
+                    + "ouvrir une boutique (pret=true/false).")
+    public Mono<com.restart.media_service.dto.response.StatutVendeurResponse> statutVendeur(
+            @org.springframework.web.bind.annotation.PathVariable String userId) {
+        return exigences.statutVendeur(userId);
+    }
 
     @PostMapping("/liens")
     @Operation(summary = "Liens signes pour des documents publiables",
