@@ -132,6 +132,26 @@ public class BoutiqueController {
         return boutiques.mettreAJourImages(jeton.getSubject(), demande);
     }
 
+    @PatchMapping("/moi/vitrine")
+    @Operation(summary = "Mettre a jour l'identite de vitrine",
+            description = "Histoire, reseaux et video : enregistres aussitot, sans re-moderation. "
+                    + "N'exige pas le reste du dossier.")
+    public Mono<BoutiqueResponse> vitrineMoi(
+            @AuthenticationPrincipal Jwt jeton,
+            @Valid @RequestBody com.restart.market_service.dto.request.VitrineBoutiqueRequest demande) {
+        return boutiques.mettreAJourVitrine(jeton.getSubject(), demande);
+    }
+
+    @PatchMapping("/moi/galerie")
+    @Operation(summary = "Remplacer la galerie d'affiches",
+            description = "Etat complet et ordonne de la galerie. Les fichiers sont deposes chez "
+                    + "media-service ; seuls leurs identifiants arrivent ici.")
+    public Mono<BoutiqueResponse> galerieMoi(
+            @AuthenticationPrincipal Jwt jeton,
+            @Valid @RequestBody com.restart.market_service.dto.request.GalerieBoutiqueRequest demande) {
+        return boutiques.mettreAJourGalerie(jeton.getSubject(), demande);
+    }
+
     @PostMapping("/moi/pieces")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Rattacher une piece justificative",

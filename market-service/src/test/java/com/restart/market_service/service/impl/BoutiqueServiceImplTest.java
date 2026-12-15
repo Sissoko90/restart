@@ -81,7 +81,13 @@ class BoutiqueServiceImplTest {
         when(boutiques.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
         notifications = mock(PublicateurDeNotificationMarket.class);
         when(notifications.diffuserAuxAdmins(anyString(), any())).thenReturn(Mono.empty());
-        service = new BoutiqueServiceImpl(boutiques, pieces, produits, profils, media, cache, notifications);
+        // Galerie d'affiches : vide par defaut (aucune), pour que la vitrine
+        // n'echoue pas sur un depot non stubbe.
+        var galerie = mock(com.restart.market_service.repository.BoutiqueImageRepository.class);
+        when(galerie.findByBoutiqueIdOrderByOrdreAsc(any()))
+                .thenReturn(reactor.core.publisher.Flux.empty());
+        service = new BoutiqueServiceImpl(boutiques, pieces, produits, profils, media, cache,
+                notifications, galerie);
     }
 
     private static CreationBoutiqueRequest demande(String rccm, String nif) {
@@ -416,6 +422,45 @@ class BoutiqueServiceImplTest {
                     .expectErrorSatisfies(erreur -> assertThat(erreur)
                             .isInstanceOf(MarketException.class)
                             .hasMessageContaining("404"))
+                    .verify();
+        }
+    }
+
+    @org.junit.jupiter.api.Nested
+    @DisplayName("L'identite de vitrine refuse les liens dangereux")
+    class VitrineLiens {
+
+        private com.restart.market_service.dto.request.VitrineBoutiqueRequest avec(
+                String siteWeb, String facebook, String instagram, String whatsapp, String videoUrl) {
+            return new com.restart.market_service.dto.request.VitrineBoutiqueRequest(
+                    "Mon histoire", siteWeb, facebook, instagram, whatsapp, videoUrl);
+        }
+
+        @Test
+        @DisplayName("une video dont l'hote est maquille est refusee")
+        void videoHoteMaquille() {
+            // contains() naif passerait ; l'hote EXACT est evil.com.
+            StepVerifier.create(service.mettreAJourVitrine(MOI,
+                            avec(null, null, null, null, "https://evil.com/#youtube.com")))
+                    .expectError(MarketException.class)
+                    .verify();
+        }
+
+        @Test
+        @DisplayName("un lien en schema javascript: est refuse")
+        void schemaJavascript() {
+            StepVerifier.create(service.mettreAJourVitrine(MOI,
+                            avec("javascript:alert(1)", null, null, null, null)))
+                    .expectError(MarketException.class)
+                    .verify();
+        }
+
+        @Test
+        @DisplayName("un faux hote Facebook est refuse")
+        void fauxHoteReseau() {
+            StepVerifier.create(service.mettreAJourVitrine(MOI,
+                            avec(null, "https://facebook.com.evil.co/x", null, null, null)))
+                    .expectError(MarketException.class)
                     .verify();
         }
     }

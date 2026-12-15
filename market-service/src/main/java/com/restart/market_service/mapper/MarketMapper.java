@@ -45,6 +45,11 @@ public final class MarketMapper {
                 // logoUrl / couvertureUrl : poses apres coup par ImagesBoutique.signer
                 // (un appel a media-service), le mapper ne connait que l'identifiant.
                 null, null,
+                // Identite de vitrine. La galerie est vide ici : le service la
+                // charge et la signe pour la vitrine d'UNE boutique.
+                boutique.getHistoire(), boutique.getSiteWeb(), boutique.getFacebook(),
+                boutique.getInstagram(), boutique.getWhatsapp(), boutique.getVideoUrl(),
+                java.util.List.of(),
                 boutique.getStatut(), boutique.getMotifDecision(),
                 boutique.getConditionsVersion(), boutique.getConditionsAccepteesLe(),
                 boutique.getCreatedAt());

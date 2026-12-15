@@ -3,6 +3,7 @@ package com.restart.market_service.dto.response;
 import com.restart.market_service.enums.StatutBoutique;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -49,6 +50,15 @@ public record BoutiqueResponse(
          */
         String logoUrl,
         String couvertureUrl,
+        /* --- Identité de VITRINE (page signature). Publique. --- */
+        String histoire,
+        String siteWeb,
+        String facebook,
+        String instagram,
+        String whatsapp,
+        String videoUrl,
+        /** La galerie d'affiches (liens signés), vide hors vitrine d'une boutique. */
+        List<ImageVitrineResponse> galerie,
         StatutBoutique statut,
         String motifDecision,
         /** Version des CGV acceptees a l'ouverture (preuve). Nulle en vitrine publique. */
@@ -63,6 +73,9 @@ public record BoutiqueResponse(
                 null, null, complete.pays(), complete.ville(), complete.adresse(),
                 complete.telephone(), complete.email(), complete.logoDocumentId(),
                 complete.couvertureDocumentId(), complete.logoUrl(), complete.couvertureUrl(),
+                // L'identité de vitrine est PUBLIQUE : on la garde.
+                complete.histoire(), complete.siteWeb(), complete.facebook(), complete.instagram(),
+                complete.whatsapp(), complete.videoUrl(), complete.galerie(),
                 complete.statut(), null,
                 null, null,
                 complete.createdAt());
@@ -76,7 +89,19 @@ public record BoutiqueResponse(
     public BoutiqueResponse avecImages(String logoUrl, String couvertureUrl) {
         return new BoutiqueResponse(id, authUserId, nom, description, rccm, nif, pays, ville,
                 adresse, telephone, email, logoDocumentId, couvertureDocumentId,
-                logoUrl, couvertureUrl, statut, motifDecision,
+                logoUrl, couvertureUrl,
+                histoire, siteWeb, facebook, instagram, whatsapp, videoUrl, galerie,
+                statut, motifDecision,
+                conditionsVersion, conditionsAccepteesLe, createdAt);
+    }
+
+    /** La meme boutique avec sa galerie (liens signes) remplacee. */
+    public BoutiqueResponse avecGalerie(List<ImageVitrineResponse> galerie) {
+        return new BoutiqueResponse(id, authUserId, nom, description, rccm, nif, pays, ville,
+                adresse, telephone, email, logoDocumentId, couvertureDocumentId,
+                logoUrl, couvertureUrl,
+                histoire, siteWeb, facebook, instagram, whatsapp, videoUrl, galerie,
+                statut, motifDecision,
                 conditionsVersion, conditionsAccepteesLe, createdAt);
     }
 }

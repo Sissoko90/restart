@@ -60,6 +60,27 @@ public class Boutique extends BaseEntity {
     @Column("couverture_document_id")
     private String couvertureDocumentId;
 
+    /* --- Identité de VITRINE (publique), ajoutée pour la page signature.
+       Ne touche pas au dossier administratif ; se modifie sans re-modération. --- */
+
+    @Column("histoire")
+    private String histoire;
+
+    @Column("site_web")
+    private String siteWeb;
+
+    @Column("facebook")
+    private String facebook;
+
+    @Column("instagram")
+    private String instagram;
+
+    @Column("whatsapp")
+    private String whatsapp;
+
+    @Column("video_url")
+    private String videoUrl;
+
     @Column("statut")
     private StatutBoutique statut;
 
@@ -84,6 +105,19 @@ public class Boutique extends BaseEntity {
     public void setConditionsVersion(String conditionsVersion) { this.conditionsVersion = conditionsVersion; }
     public LocalDateTime getConditionsAccepteesLe() { return conditionsAccepteesLe; }
     public void setConditionsAccepteesLe(LocalDateTime conditionsAccepteesLe) { this.conditionsAccepteesLe = conditionsAccepteesLe; }
+
+    public String getHistoire() { return histoire; }
+    public void setHistoire(String histoire) { this.histoire = histoire; }
+    public String getSiteWeb() { return siteWeb; }
+    public void setSiteWeb(String siteWeb) { this.siteWeb = siteWeb; }
+    public String getFacebook() { return facebook; }
+    public void setFacebook(String facebook) { this.facebook = facebook; }
+    public String getInstagram() { return instagram; }
+    public void setInstagram(String instagram) { this.instagram = instagram; }
+    public String getWhatsapp() { return whatsapp; }
+    public void setWhatsapp(String whatsapp) { this.whatsapp = whatsapp; }
+    public String getVideoUrl() { return videoUrl; }
+    public void setVideoUrl(String videoUrl) { this.videoUrl = videoUrl; }
 
     /** Le proprietaire est-il professionnel au sens de ce service. */
     public boolean estProfessionnelle() {

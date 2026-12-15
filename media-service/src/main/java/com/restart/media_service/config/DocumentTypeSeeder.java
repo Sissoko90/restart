@@ -206,6 +206,12 @@ public class DocumentTypeSeeder implements CommandLineRunner {
             // market-service y stocke un document_id sur la catégorie.
             createImagePubliqueType("IMAGE_CATEGORIE", "Image de catégorie"),
 
+            // Affiches de la galerie « signature » d'une boutique : même nature
+            // publique qu'un logo de boutique. La vitrine les montre à tout
+            // visiteur, donc signable sans propriétaire. market-service stocke
+            // les document_id dans boutique_image.
+            createImagePubliqueType("IMAGE_BOUTIQUE", "Image de boutique"),
+
             // ================================================================
             // Types versés depuis l'ancienne énumération `DocumentType`
             // ================================================================

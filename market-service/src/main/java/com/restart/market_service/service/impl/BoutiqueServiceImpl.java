@@ -61,6 +61,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
     private final ClientMedia media;
     private final CacheDePortee cache;
     private final PublicateurDeNotificationMarket notifications;
+    private final com.restart.market_service.repository.BoutiqueImageRepository galerie;
 
     public BoutiqueServiceImpl(BoutiqueRepository boutiques,
                                BoutiqueDocumentRepository pieces,
@@ -68,7 +69,8 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                                ClientProfilUtilisateur profils,
                                ClientMedia media,
                                CacheDePortee cache,
-                               PublicateurDeNotificationMarket notifications) {
+                               PublicateurDeNotificationMarket notifications,
+                               com.restart.market_service.repository.BoutiqueImageRepository galerie) {
         this.boutiques = boutiques;
         this.pieces = pieces;
         this.produits = produits;
@@ -76,6 +78,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
         this.media = media;
         this.cache = cache;
         this.notifications = notifications;
+        this.galerie = galerie;
     }
 
     @Override
@@ -161,6 +164,9 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
         return boutiques.findByAuthUserId(authUserId)
                 .map(MarketMapper::versReponse)
                 .flatMap(r -> ImagesBoutique.signer(media, r))
+                // Le proprietaire voit sa galerie dans ses reglages : on la
+                // charge et la signe ici aussi (comme la vitrine publique).
+                .flatMap(r -> avecGalerieSignee(r, r.id()))
                 .switchIfEmpty(Mono.error(MarketException.introuvable()));
     }
 
@@ -179,6 +185,129 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                 })
                 .map(MarketMapper::versReponse)
                 .flatMap(r -> ImagesBoutique.signer(media, r));
+    }
+
+    @Override
+    public Mono<BoutiqueResponse> mettreAJourVitrine(
+            String authUserId,
+            com.restart.market_service.dto.request.VitrineBoutiqueRequest demande) {
+        // Identite de vitrine : persistee aussitot, SANS re-moderation (comme le
+        // logo). Rien du dossier administratif n'est touche.
+        //
+        // VALIDATION STRICTE DES LIENS. Ces champs sont rendus PUBLIQUEMENT : la
+        // video en iframe, les reseaux en <a href>. Un schema javascript: ou un
+        // hote maquille (evil.com/#youtube.com) serait un XSS stocke. On exige
+        // donc http(s) et un hote EXACT en liste blanche (jamais un contains()).
+        //
+        // Mono.defer : la validation leve une erreur REACTIVE (Mono.error), pas un
+        // throw synchrone depuis une methode qui rend un Mono.
+        return Mono.defer(() -> {
+            verifierUrl(demande.videoUrl(), HOTES_VIDEO, true,
+                    "La video doit etre un lien YouTube ou Vimeo");
+            verifierUrl(demande.siteWeb(), null, false, "Le site web doit etre un lien http(s) valide");
+            verifierUrl(demande.facebook(), HOTES_FACEBOOK, false, "Le lien Facebook est invalide");
+            verifierUrl(demande.instagram(), HOTES_INSTAGRAM, false, "Le lien Instagram est invalide");
+            verifierWhatsapp(demande.whatsapp());
+            return boutiques.findByAuthUserId(authUserId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(boutique -> {
+                    boutique.setHistoire(vide(demande.histoire()));
+                    boutique.setSiteWeb(vide(demande.siteWeb()));
+                    boutique.setFacebook(vide(demande.facebook()));
+                    boutique.setInstagram(vide(demande.instagram()));
+                    boutique.setWhatsapp(vide(demande.whatsapp()));
+                    boutique.setVideoUrl(vide(demande.videoUrl()));
+                    return boutiques.save(boutique);
+                })
+                .map(MarketMapper::versReponse)
+                .flatMap(r -> ImagesBoutique.signer(media, r))
+                .flatMap(r -> avecGalerieSignee(r, r.id()));
+        });
+    }
+
+    @Override
+    public Mono<BoutiqueResponse> mettreAJourGalerie(
+            String authUserId,
+            com.restart.market_service.dto.request.GalerieBoutiqueRequest demande) {
+        java.util.List<String> ids = demande.documentIds() == null
+                ? java.util.List.of()
+                : demande.documentIds();
+        return boutiques.findByAuthUserId(authUserId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                // Remplacement COMPLET (comme la galerie d'un produit) : l'ecran
+                // rend l'etat voulu, ordre compris. On efface puis on reecrit.
+                .flatMap(boutique -> galerie.deleteByBoutiqueId(boutique.getId())
+                        .thenMany(Flux.fromIterable(ids).index())
+                        .map(paire -> {
+                            com.restart.market_service.entities.BoutiqueImage img =
+                                    new com.restart.market_service.entities.BoutiqueImage();
+                            img.setBoutiqueId(boutique.getId());
+                            img.setDocumentId(paire.getT2());
+                            img.setOrdre(paire.getT1().intValue());
+                            return img;
+                        })
+                        .collectList()
+                        .flatMapMany(galerie::saveAll)
+                        .then(Mono.just(boutique)))
+                .map(MarketMapper::versReponse)
+                .flatMap(r -> ImagesBoutique.signer(media, r))
+                .flatMap(r -> avecGalerieSignee(r, r.id()));
+    }
+
+    /** Une chaine vide/blanche devient {@code null} (pas de « valeur vide » en base). */
+    private static String vide(String valeur) {
+        return valeur == null || valeur.isBlank() ? null : valeur.trim();
+    }
+
+    private static final java.util.Set<String> HOTES_VIDEO = java.util.Set.of(
+            "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+            "vimeo.com", "www.vimeo.com", "player.vimeo.com");
+    private static final java.util.Set<String> HOTES_FACEBOOK = java.util.Set.of(
+            "facebook.com", "www.facebook.com", "m.facebook.com", "fb.com", "www.fb.com");
+    private static final java.util.Set<String> HOTES_INSTAGRAM = java.util.Set.of(
+            "instagram.com", "www.instagram.com");
+
+    /**
+     * Verifie un lien rendu PUBLIQUEMENT (video en iframe, reseau en lien).
+     *
+     * <p>On parse l'URL et on compare l'HOTE EXACT a une liste blanche — jamais
+     * un {@code contains()}, qui laisserait passer {@code evil.com/#youtube.com}.
+     * Le schema doit etre http(s) : un {@code javascript:} serait un XSS stocke.
+     * {@code hotesAutorises} nul = n'importe quel hote http(s) (cas du site web).
+     * Nul/vide est accepte (champ non renseigne).
+     */
+    private static void verifierUrl(String url, java.util.Set<String> hotesAutorises,
+                                    boolean httpsSeul, String message) {
+        if (url == null || url.isBlank()) {
+            return;
+        }
+        java.net.URI uri;
+        try {
+            uri = new java.net.URI(url.trim());
+        } catch (java.net.URISyntaxException e) {
+            throw RefusExplique.demandeInvalide(message);
+        }
+        String schema = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+        boolean schemaOk = httpsSeul ? schema.equals("https") : schema.equals("http") || schema.equals("https");
+        if (!schemaOk || uri.getHost() == null) {
+            throw RefusExplique.demandeInvalide(message);
+        }
+        if (hotesAutorises != null) {
+            String hote = uri.getHost().toLowerCase(java.util.Locale.ROOT).replaceAll("\\.$", "");
+            if (!hotesAutorises.contains(hote)) {
+                throw RefusExplique.demandeInvalide(message);
+            }
+        }
+    }
+
+    /** Un numero WhatsApp : chiffres, espaces, un + optionnel. Nul/vide accepte. */
+    private static void verifierWhatsapp(String whatsapp) {
+        if (whatsapp == null || whatsapp.isBlank()) {
+            return;
+        }
+        if (!whatsapp.trim().matches("\\+?[0-9 ]{6,20}")) {
+            throw RefusExplique.demandeInvalide("Le numero WhatsApp est invalide");
+        }
     }
 
     @Override
@@ -303,10 +432,35 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                 .map(MarketMapper::versReponse)
                 .map(BoutiqueResponse::publique)
                 .flatMap(r -> ImagesBoutique.signer(media, r))
+                // La galerie d'affiches n'est chargee que pour la vitrine d'UNE
+                // boutique (pas la liste), et signee dans la foulee.
+                .flatMap(r -> avecGalerieSignee(r, boutiqueId))
                 // Une boutique en attente, rejetee ou suspendue est
                 // INTROUVABLE pour un visiteur, et non « interdite » : un 403
                 // confirmerait qu'elle existe.
                 .switchIfEmpty(Mono.error(MarketException.introuvable()));
+    }
+
+    /**
+     * Charge la galerie d'affiches de la boutique et pose ses liens signes.
+     *
+     * <p>Un seul appel media (comme le logo/la couverture), fail-open : si
+     * media ne repond pas, les entrees gardent leur {@code documentId} mais une
+     * URL nulle, et l'affichage saute l'image. Aucune galerie → reponse inchangee.
+     */
+    private Mono<BoutiqueResponse> avecGalerieSignee(BoutiqueResponse r, UUID boutiqueId) {
+        return galerie.findByBoutiqueIdOrderByOrdreAsc(boutiqueId)
+                .map(com.restart.market_service.entities.BoutiqueImage::getDocumentId)
+                .collectList()
+                .flatMap(ids -> {
+                    if (ids.isEmpty()) {
+                        return Mono.just(r);
+                    }
+                    return media.liensSignes(ids).map(liens -> r.avecGalerie(ids.stream()
+                            .map(d -> new com.restart.market_service.dto.response.ImageVitrineResponse(
+                                    d, liens.get(d)))
+                            .toList()));
+                });
     }
 
     @Override

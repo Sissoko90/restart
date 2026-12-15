@@ -39,6 +39,14 @@ public interface IBoutiqueService {
      */
     Mono<BoutiqueResponse> mettreAJourImages(String authUserId, ImagesBoutiqueRequest demande);
 
+    /** Identite de vitrine (histoire, reseaux, video) : immediate, sans re-moderation. */
+    Mono<BoutiqueResponse> mettreAJourVitrine(String authUserId,
+            com.restart.market_service.dto.request.VitrineBoutiqueRequest demande);
+
+    /** Remplace la galerie d'affiches de la boutique (etat complet, ordonne). */
+    Mono<BoutiqueResponse> mettreAJourGalerie(String authUserId,
+            com.restart.market_service.dto.request.GalerieBoutiqueRequest demande);
+
     /** Rattache une piece au dossier. Renvoie la boutique en moderation. */
     Mono<Void> rattacherUnePiece(String authUserId, PieceJustificativeRequest demande);
 
