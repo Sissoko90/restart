@@ -37,6 +37,7 @@ public class SettingController {
     private final com.restart.setting_service.service.IAfficheService afficheService;
     private final com.restart.setting_service.service.IThemeService themeService;
     private final com.restart.setting_service.service.IHeroImageService heroImageService;
+    private final com.restart.setting_service.service.IEvenementService evenementService;
 
     @GetMapping("/theme-actif")
     @Operation(summary = "Le thème/événement actif",
@@ -70,6 +71,23 @@ public class SettingController {
                     + "événement), triées ; le site les fait tourner.")
     public Flux<com.restart.setting_service.dto.response.HeroImageResponse> getHeroImages() {
         return heroImageService.actives();
+    }
+
+    @GetMapping("/events")
+    @Operation(summary = "Les evenements commerciaux",
+            description = "Endpoint PUBLIC : les evenements actifs, tries (sans leurs "
+                    + "journees) ; le detail d'un evenement se lit par son slug.")
+    public Flux<com.restart.setting_service.dto.response.EvenementResponse> getEvents() {
+        return evenementService.actifs();
+    }
+
+    @GetMapping("/events/{slug}")
+    @Operation(summary = "Le detail d'un evenement (calendrier)",
+            description = "Endpoint PUBLIC : l'evenement et ses journees actives, "
+                    + "triees et images signees. 404 si le slug est inconnu ou inactif.")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> getEvent(
+            @PathVariable String slug) {
+        return evenementService.parSlug(slug);
     }
 
     @GetMapping("/system")

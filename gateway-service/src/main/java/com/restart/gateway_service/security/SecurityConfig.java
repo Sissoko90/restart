@@ -171,6 +171,10 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/affiches").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/theme-actif").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/settings/hero-images").permitAll()
+                        // Evenements : la liste et le detail par slug sont publics
+                        // (GET seul) ; l'ecriture reste sous /api/v1/admin/settings.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/events").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/v1/settings/events/**").permitAll()
                         // `/swagger-resources/**` a ete RETIRE : chemin springfox,
                         // la plateforme emploie springdoc 2.7. Rien ne le sert,
                         // donc l'ouvrir n'ajoutait qu'une exemption ayant l'air

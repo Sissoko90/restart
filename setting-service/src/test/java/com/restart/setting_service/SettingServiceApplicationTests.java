@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import com.restart.setting_service.repositories.AfficheRepository;
 import com.restart.setting_service.repositories.BanniereRepository;
+import com.restart.setting_service.repositories.EvenementRepository;
 import com.restart.setting_service.repositories.HeroImageRepository;
+import com.restart.setting_service.repositories.JourneeEvenementRepository;
 import com.restart.setting_service.repositories.SystemSettingRepository;
 import com.restart.setting_service.repositories.ThemeEvenementRepository;
 import com.restart.setting_service.repositories.UserSettingRepository;
@@ -26,6 +28,8 @@ class SettingServiceApplicationTests {
 	@MockitoBean private BanniereRepository banniereRepository;
 	@MockitoBean private HeroImageRepository heroImageRepository;
 	@MockitoBean private ThemeEvenementRepository themeEvenementRepository;
+	@MockitoBean private EvenementRepository evenementRepository;
+	@MockitoBean private JourneeEvenementRepository journeeEvenementRepository;
 
 	@Test
 	void contextLoads() {

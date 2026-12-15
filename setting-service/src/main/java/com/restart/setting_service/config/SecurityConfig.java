@@ -41,6 +41,10 @@ public class SecurityConfig {
             .cheminExact("/settings/affiches")
             .cheminExact("/settings/theme-actif")
             .cheminExact("/settings/hero-images")
+            // Les evenements : la LISTE (/settings/events) et le DETAIL par slug
+            // (/settings/events/{slug}) sont publics. Un prefixe couvre les deux
+            // ; seuls des GET existent sous ce chemin cote controleur.
+            .prefixe("/settings/events")
             .construire();
 
     /**

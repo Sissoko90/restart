@@ -34,6 +34,7 @@ public class AdminSettingController {
     private final com.restart.setting_service.service.IAfficheService afficheService;
     private final com.restart.setting_service.service.IThemeService themeService;
     private final com.restart.setting_service.service.IHeroImageService heroImageService;
+    private final com.restart.setting_service.service.IEvenementService evenementService;
 
     // ------------------------------------------------------------- thèmes
 
@@ -156,6 +157,60 @@ public class AdminSettingController {
     @Operation(summary = "Supprimer une image de hero")
     public Mono<Void> supprimerHeroImage(@PathVariable java.util.UUID id) {
         return heroImageService.supprimer(id);
+    }
+
+    // ------------------------------------------------------- événements
+
+    @GetMapping("/events")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Tous les evenements (gestion)")
+    public reactor.core.publisher.Flux<com.restart.setting_service.dto.response.EvenementResponse> events() {
+        return evenementService.toutes();
+    }
+
+    @PostMapping("/events")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    @Operation(summary = "Creer un evenement")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> creerEvenement(
+            @Valid @RequestBody com.restart.setting_service.dto.request.CreationEvenementRequest demande) {
+        return evenementService.creer(demande);
+    }
+
+    @PutMapping("/events/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Modifier un evenement (le slug ne change pas)")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> modifierEvenement(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody com.restart.setting_service.dto.request.MajEvenementRequest demande) {
+        return evenementService.modifier(id, demande);
+    }
+
+    @DeleteMapping("/events/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer un evenement (cascade sur les journees)")
+    public Mono<Void> supprimerEvenement(@PathVariable java.util.UUID id) {
+        return evenementService.supprimer(id);
+    }
+
+    @PutMapping("/events/{id}/actif/{actif}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Activer/desactiver un evenement")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> definirActifEvenement(
+            @PathVariable java.util.UUID id, @PathVariable boolean actif) {
+        return evenementService.definirActif(id, actif);
+    }
+
+    @PutMapping("/events/{id}/journees")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Remplacer le calendrier d'un evenement",
+            description = "Remplacement COMPLET : efface les journees existantes puis "
+                    + "insere celles fournies ; renvoie l'evenement avec ses journees.")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> remplacerJournees(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody com.restart.setting_service.dto.request.JourneesRequest demande) {
+        return evenementService.remplacerJournees(id, demande);
     }
 
     @PutMapping("/system/{key}")

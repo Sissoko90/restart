@@ -398,6 +398,10 @@ public class JwtWebFilter implements WebFilter {
                 || path.equals("/api/v1/settings/affiches")
                 || path.equals("/api/v1/settings/theme-actif")
                 || path.equals("/api/v1/settings/hero-images")
+                // Evenements : la liste (chemin exact) et le detail par slug
+                // (prefixe). GET seul en pratique ; l'ecriture reste sous /admin.
+                || path.equals("/api/v1/settings/events")
+                || path.startsWith("/api/v1/settings/events/")
                 || path.startsWith("/actuator/")
                 || path.equals("/")
                 || path.startsWith("/.well-known/")
