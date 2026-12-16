@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Suppressions OWASP Dependency-Check — UNIQUEMENT des faux positifs avérés.
+
+  Règle du dépôt : on CORRIGE par montée de version chaque fois qu'un correctif
+  existe (voir les pins du POM parent). On ne suppresse QUE lorsque le composant
+  réellement vulnérable n'est pas sur le classpath — c.-à-d. quand OWASP a
+  rapproché une CVE par simple correspondance de nom (CPE) avec un artefact sans
+  rapport. Chaque entrée dit pourquoi, et doit être revue si la dépendance change.
+
+  Introduites le 2026-12-16, quand l'analyse OWASP a commencé à couvrir tout le
+  réacteur (ajout de l'install + de l'option fail-at-end au job CI). Avant, le build
+  s'arrêtait au premier module et ces faux positifs n'étaient jamais atteints.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+  <!--
+    CVE-2026-27314 (8.8) vise le SERVEUR Apache Cassandra 5.0 (contournement
+    d'autorisation ADD IDENTITY via mTLS, CASSANDRA-21219, corrigé serveur 5.0.7).
+    quotas-service n'embarque QUE le client : java-driver-core + spring-data-cassandra.
+    Le composant vulnérable (cassandra-all / le serveur) n'est pas sur le classpath.
+    Rapprochement CPE `apache:cassandra` par groupId -> faux positif.
+  -->
+  <suppress>
+    <notes>CVE serveur Apache Cassandra ; seul le pilote client est present.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.apache\.cassandra/java-driver-.*$</packageUrl>
+    <cve>CVE-2026-27314</cve>
+  </suppress>
+  <suppress>
+    <notes>CVE serveur Apache Cassandra ; spring-data-cassandra est un client.</notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework\.data/spring-data-cassandra@.*$</packageUrl>
+    <cve>CVE-2026-27314</cve>
+  </suppress>
+
+  <!--
+    CVE-2026-53914 (9.8) : RCE par désérialisation dans l'ENVIRONNEMENT DE
+    COMPILATION Kotlin (métadonnées .kotlin_metadata forgées, traitées par le
+    compilateur). Ce dépôt est Java 17 pur, sans source ni plugin Kotlin : le
+    compilateur n'y tourne jamais. kotlin-stdlib-common arrive seulement en
+    transitif (okhttp -> okio), au runtime, où ces classes de métadonnées ne
+    sont pas désérialisées. kotlin-stdlib (le vrai code) est, lui, monté en
+    2.4.20 (propriété kotlin.version). On ne peut PAS corriger -common par
+    version : en Kotlin 2.x l'artefact n'a plus de JAR (métadonnées seules).
+    Faille non atteignable ici -> suppression.
+  -->
+  <suppress>
+    <notes>RCE build-time du compilateur Kotlin ; non atteignable en projet Java pur (artefact -common transitif, sans JAR corrige en 2.x).</notes>
+    <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/kotlin-stdlib-common@.*$</packageUrl>
+    <cve>CVE-2026-53914</cve>
+  </suppress>
+
+  <!--
+    CVE-2026-24051 (7.0), CVE-2026-39883 (7.3), CVE-2026-29181 (7.5) visent
+    OpenTelemetry-GO (modules Golang go.opentelemetry.io/otel : détournement de
+    PATH via la commande BSD `kenv`, amplification de parsing de baggage). Nos
+    artefacts sont Java (io.opentelemetry:* JAR), tirés par
+    firebase-admin -> com.google.cloud.opentelemetry (export de métriques FCM).
+    Écosystème différent ; rapprochement CPE `opentelemetry:opentelemetry` par
+    nom -> faux positif.
+  -->
+  <suppress>
+    <notes>CVE OpenTelemetry-Go (Golang) ; les artefacts Java io.opentelemetry ne sont pas concernes.</notes>
+    <packageUrl regex="true">^pkg:maven/io\.opentelemetry(\.(contrib|instrumentation|semconv))?/.*$</packageUrl>
+    <cve>CVE-2026-24051</cve>
+    <cve>CVE-2026-39883</cve>
+    <cve>CVE-2026-29181</cve>
+  </suppress>
+
+</suppressions>

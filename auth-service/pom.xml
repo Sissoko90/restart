@@ -26,9 +26,6 @@
 		<tag/>
 		<url/>
 	</scm>
-	<properties>
-		<log4j2.version>2.25.3</log4j2.version>
-	</properties>
 	<dependencies>
 		<!-- Détection des appels bloquants sur threads non bloquants (tests) -->
 		<dependency>

@@ -403,6 +403,7 @@ jobs:
             -DnvdApiKey="$NVD_API_KEY" \
             -DautoUpdate=false \
             -DfailBuildOnCVSS=7 \
+            -DsuppressionFiles="${{ github.workspace }}/dependency-check-suppressions.xml" \
             -Dformats=HTML,SARIF
 
       - uses: actions/upload-artifact@v7
