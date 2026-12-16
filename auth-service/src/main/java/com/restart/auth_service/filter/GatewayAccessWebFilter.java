@@ -70,9 +70,17 @@ public class GatewayAccessWebFilter implements WebFilter {
      */
     private final String secretKey;
 
-    public GatewayAccessWebFilter(HMACSignatureUtil hmacSignatureUtil, String secretKey) {
+    // Port de management (181xx) ; -1 si non defini. Injecte par SecurityConfig
+    // via le constructeur, ce filtre n'etant PAS un bean (un @Value pose sur un
+    // champ ne serait donc pas resolu). Les requetes recues sur ce port sont
+    // exemptees de la signature de passerelle (voir filter()).
+    private final int portDeManagement;
+
+    public GatewayAccessWebFilter(HMACSignatureUtil hmacSignatureUtil, String secretKey,
+                                  int portDeManagement) {
         this.hmacSignatureUtil = hmacSignatureUtil;
         this.secretKey = secretKey;
+        this.portDeManagement = portDeManagement;
     }
 
     /**
@@ -120,6 +128,13 @@ public class GatewayAccessWebFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+        // PORT DE MANAGEMENT (181xx) : isole reseau, hors passerelle. Pas de
+        // signature HMAC exigee ici — le collecteur Prometheus scrute en direct.
+        // La chaine Security du port reste en vigueur (health/info/prometheus
+        // permis, le reste exige un role).
+        if (com.restart.commons.security.PortDeManagement.estLeSien(exchange, portDeManagement)) {
+            return chain.filter(exchange);
+        }
         ServerHttpRequest request = exchange.getRequest();
         // Le chemin BRUT, et non `getURI().getPath()` qui le DECODE.
         //

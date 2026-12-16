@@ -69,6 +69,12 @@ public class SecurityConfig {
     @Value("${gateway.secret.key}")
     private String gatewaySecretKey;
 
+    // Port de management (181xx), passe au filtre d'acces : les requetes qui y
+    // arrivent sont exemptees de la signature (port isole, hors passerelle), ce
+    // qui permet au collecteur Prometheus de scruter en direct.
+    @Value("${management.server.port:-1}")
+    private int portDeManagement;
+
     /** Les memes chemins publics que le filtre d'acces. Voir CheminsPublics. */
     private static final CheminsPublics CHEMINS_PUBLICS = CheminsPublics.sondes()
             .pageDErreur()
@@ -353,7 +359,7 @@ public class SecurityConfig {
      * de bean {@code WebFilter}, donc sans rouvrir le défaut.
      */
     protected GatewayAccessWebFilter filtreAccesGateway() {
-        return new GatewayAccessWebFilter(hmacSignatureUtil, gatewaySecretKey);
+        return new GatewayAccessWebFilter(hmacSignatureUtil, gatewaySecretKey, portDeManagement);
     }
 
     /** Fabrique du filtre d'authentification. Même raison que ci-dessus. */

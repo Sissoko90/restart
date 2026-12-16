@@ -105,8 +105,18 @@ public class GatewayAccessWebFilter implements WebFilter, Ordered {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Value("${management.server.port:-1}")
+    private int portDeManagement;
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+        // PORT DE MANAGEMENT (181xx) : isole reseau, hors passerelle. Pas de
+        // signature HMAC exigee ici — le collecteur Prometheus scrute en direct.
+        // La chaine Security du port reste en vigueur (health/info/prometheus
+        // permis, le reste exige un role).
+        if (com.restart.commons.security.PortDeManagement.estLeSien(exchange, portDeManagement)) {
+            return chain.filter(exchange);
+        }
         ServerHttpRequest requete = exchange.getRequest();
         String cheminSigne = requete.getPath().value();
         String cheminDeDecision = CheminDeDecision.de(requete);

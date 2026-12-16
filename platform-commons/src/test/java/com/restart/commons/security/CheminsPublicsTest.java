@@ -83,6 +83,27 @@ class CheminsPublicsTest {
         }
 
         @Test
+        @DisplayName("prometheus est PERMIS dans Security mais JAMAIS exempte de signature")
+        void prometheusPermisMaisToujoursSigne() {
+            // Le scrute Prometheus passe par le PORT DE MANAGEMENT isole (181xx),
+            // ou la chaine Security s'applique sans filtre de signature :
+            // prometheus doit donc figurer dans motifsPermitAll, sinon le scrute
+            // casserait. Mais il ne doit JAMAIS etre exempte de signature
+            // (contient), sinon il redeviendrait lisible en direct sur le port du
+            // service — la fuite des ~2750 lignes de metriques d'origine. C'est
+            // l'asymetrie motifsPermitAll / contient qui tient les deux a la fois.
+            CheminsPublics p = CheminsPublics.sondes().construire();
+            assertThat(p.contient("/actuator/prometheus"))
+                    .withFailMessage("prometheus exempte de signature : la fuite en "
+                            + "direct sur le port du service revient")
+                    .isFalse();
+            assertThat(p.motifsPermitAll())
+                    .withFailMessage("prometheus absent de motifsPermitAll : la chaine "
+                            + "Security refuserait le scrute sur le port de management")
+                    .contains("/actuator/prometheus");
+        }
+
+        @Test
         @DisplayName("sans appel explicite, la documentation OpenAPI reste fermee")
         void documentationFermeeParDefaut() {
             assertThat(sondes.contient("/v3/api-docs")).isFalse();

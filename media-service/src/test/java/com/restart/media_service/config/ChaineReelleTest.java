@@ -328,15 +328,16 @@ class ChaineReelleTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/env", "/actuator/prometheus"})
+        @ValueSource(strings = {"/actuator/env"})
         @DisplayName("le reste de l'actuator exige ADMIN")
         void actuatorExigeAdmin(String chemin) {
-            // /actuator/env expose la cartographie de la configuration, et
-            // /actuator/loggers est modifiable par POST : passer la securite en
-            // DEBUG pour faire journaliser des donnees sensibles, ou en OFF pour
-            // aveugler la supervision. /actuator/prometheus a REJOINT cette liste :
-            // il fuite les chemins machine et la topologie des routes ; sa collecte
-            // passe par le port de management dedie, hors de cette chaine.
+            // /actuator/env expose la cartographie de la configuration (secrets
+            // resolus) : il exige ADMIN.
+            //
+            // /actuator/prometheus n'est PLUS ici : permis dans la chaine Security
+            // (CheminsPublics.motifsPermitAll) pour le scrute sur le port de
+            // management isole (181xx), il reste protege cote port principal par
+            // la SIGNATURE (hors CheminsPublics.contient()).
             appelSigne(chemin, jeton(List.of("ROLE_USER")))
                     .expectStatus().isForbidden();
         }

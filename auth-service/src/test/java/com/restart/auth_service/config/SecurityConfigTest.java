@@ -139,7 +139,7 @@ class SecurityConfigTest {
         /** Passe-plat a la place de la verification de provenance et de signature. */
         @Override
         protected GatewayAccessWebFilter filtreAccesGateway() {
-            return new GatewayAccessWebFilter(null, "secret-de-test") {
+            return new GatewayAccessWebFilter(null, "secret-de-test", -1) {
                 @Override
                 public Mono<Void> filter(ServerWebExchange echange, WebFilterChain suite) {
                     return suite.filter(echange);
@@ -558,17 +558,20 @@ class SecurityConfigTest {
 
         @ParameterizedTest(name = "{0} n'est PAS public")
         @ValueSource(strings = {
-                "/actuator/env",
-                "/actuator/prometheus"
+                "/actuator/env"
         })
-        @DisplayName("env et prometheus ne sont PAS publics malgre la regle sur /actuator/health")
+        @DisplayName("env n'est PAS public malgre la regle sur /actuator/health")
         void actuatorSensibleNonPublic(String chemin) {
             // Les sondes sont ouvertes nominativement, jamais /actuator/**.
-            // Un jour quelqu'un voudra simplifier en un seul pathMatchers : ce
-            // test s'y opposera. /actuator/env expose la configuration resolue,
-            // donc les substitutions de secrets. /actuator/prometheus a QUITTE la
-            // liste publique : il est servi sur le port de management dedie (hors
-            // chaine JWT), le port principal le refuse donc sans jeton.
+            // /actuator/env expose la configuration resolue, donc les
+            // substitutions de secrets : il exige un jeton.
+            //
+            // /actuator/prometheus n'est PLUS ici : il est desormais permis dans
+            // la chaine Security (CheminsPublics.motifsPermitAll), pour etre
+            // scrute sur le port de management isole (181xx). Sa protection cote
+            // port principal ne vient plus de cette chaine mais de la SIGNATURE
+            // (il reste hors de CheminsPublics.contient()) : voir
+            // GatewayAccessWebFilterTest.
             appel(HttpMethod.GET, chemin)
                     .expectStatus().isUnauthorized();
         }

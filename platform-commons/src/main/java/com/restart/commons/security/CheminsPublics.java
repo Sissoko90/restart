@@ -97,11 +97,16 @@ public final class CheminsPublics {
      * Il tombe désormais sous {@code /actuator/** -> hasRole('ADMIN')}, comme
      * {@code /actuator/env}.
      *
-     * <p><b>Conséquence d'exploitation à connaître :</b> la collecte Prometheus
-     * qui scrute chaque service EN DIRECT ({@code host.docker.internal:808x},
-     * sans signature) n'est plus autorisée par ce garde-fou. Elle doit passer
-     * par un chemin authentifié, un port de management isolé, ou une politique
-     * réseau. Voir le rapport de ce correctif.
+     * <p><b>Comment la collecte Prometheus est rétablie :</b> l'actuator a été
+     * déplacé sur un PORT DE MANAGEMENT isolé (181xx), non routé par la
+     * passerelle. {@code /actuator/prometheus} est ajouté à
+     * {@link #motifsPermitAll()} (la chaîne Security le permet) mais <b>jamais</b>
+     * à {@link #contient(String)} : il reste donc exigeant de signature. Sur le
+     * port de management, la chaîne s'applique sans filtre de signature — le
+     * collecteur scrute en direct. Sur le port principal, l'actuator n'y est plus
+     * servi (migré) ET un appel direct resterait bloqué par la signature : aucune
+     * fuite des ~2750 lignes de métriques. L'asymétrie motifsPermitAll / contient
+     * est exactement ce qui rend cela sûr.
      */
     private static final Set<String> SONDES = Set.of(
             "/actuator/health",
@@ -275,6 +280,14 @@ public final class CheminsPublics {
         private Constructeur() {
             motifs.addAll(SONDES);
             motifs.add("/actuator/health/**");
+            // prometheus : permis dans la chaine Security (motifs), mais JAMAIS
+            // exempte de signature — absent de `exacts`/`prefixes`, donc hors de
+            // contient(). Il est servi sur le PORT DE MANAGEMENT isole (181xx), ou
+            // la chaine partagee s'applique SANS filtre de signature (le collecteur
+            // y scrute en direct) ; sur le port principal l'actuator n'est plus
+            // servi (migre sur 181xx) et un appel direct y reste de toute facon
+            // bloque par la signature. Voir le bloc SONDES.
+            motifs.add("/actuator/prometheus");
         }
 
         /**

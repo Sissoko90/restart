@@ -68,7 +68,9 @@ class GatewayAccessWebFilterTest {
 
         // Le secret arrive par le constructeur depuis que ce filtre n'est plus un
         // bean : un @Value sur l'un de ses champs ne serait plus renseigne.
-        filtre = new GatewayAccessWebFilter(hmac, SECRET);
+        // -1 : pas de port de management en test, donc le bypass du port isole
+        // ne se declenche jamais ici — on exerce la regle de signature nominale.
+        filtre = new GatewayAccessWebFilter(hmac, SECRET, -1);
     }
 
     /**

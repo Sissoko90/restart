@@ -93,6 +93,11 @@ public class GatewayAccessWebFilter implements WebFilter, Ordered {
     @Value("${gateway.secret.key:}")
     private String secretDePasserelle;
 
+    // Port de management (181xx) ; -1 si non defini. Les requetes qui y arrivent
+    // sont exemptees de la signature de passerelle (voir filter()).
+    @Value("${management.server.port:-1}")
+    private int portDeManagement;
+
     public GatewayAccessWebFilter(HMACSignatureUtil hmac) {
         this.hmac = hmac;
     }
@@ -110,6 +115,14 @@ public class GatewayAccessWebFilter implements WebFilter, Ordered {
         ServerHttpRequest requete = exchange.getRequest();
         String cheminSigne = requete.getPath().value();
         String cheminDeDecision = CheminDeDecision.de(requete);
+
+        // PORT DE MANAGEMENT : isole reseau, hors passerelle. On n'y exige PAS la
+        // signature HMAC — le collecteur Prometheus scrute /actuator/prometheus en
+        // direct. La chaine Security du port reste en vigueur (elle ne permet que
+        // health/info/prometheus ; le reste exige un role).
+        if (com.restart.commons.security.PortDeManagement.estLeSien(exchange, portDeManagement)) {
+            return chain.filter(exchange);
+        }
 
         if (CHEMINS_PUBLICS.contient(cheminDeDecision)) {
             return chain.filter(exchange);

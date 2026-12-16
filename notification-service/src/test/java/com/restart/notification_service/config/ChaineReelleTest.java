@@ -563,14 +563,14 @@ class ChaineReelleTest {
          * journalisation. {@code startsWith("/actuator")} les aurait tous
          * ouverts — c'est le defaut que {@code CheminsPublics} a ferme.
          *
-         * <p>{@code /actuator/prometheus} a REJOINT cette liste : il fuitait les
-         * chemins machine et la topologie des routes, et n'est donc plus une
-         * sonde publique. La collecte Prometheus en direct (sans role) n'est
-         * plus autorisee ; voir CheminsPublics.SONDES.
+         * <p>{@code /actuator/prometheus} n'est PLUS dans cette liste : il est
+         * permis dans la chaine Security (CheminsPublics.motifsPermitAll) pour
+         * etre scrute sur le port de management isole (181xx), tout en restant
+         * exigeant de signature cote port principal (hors
+         * CheminsPublics.contient()).
          */
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans",
-                "/actuator/prometheus"})
+        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans"})
         @DisplayName("le reste d'actuator exige le role ADMIN")
         void actuatorProtege(String chemin) {
             signe(chemin, jeton(List.of("ROLE_USER"))).expectStatus().isForbidden();

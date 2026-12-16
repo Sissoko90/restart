@@ -388,12 +388,12 @@ class ChaineReelleTest {
             appel(HttpMethod.GET, chemin, null, false, null).expectStatus().isOk();
         }
 
-        // /actuator/prometheus a REJOINT la liste protegee : il fuite les chemins
-        // machine et la topologie des routes, et n'est plus une sonde publique.
-        // La collecte passe par le port de management dedie, hors de cette chaine.
+        // /actuator/prometheus n'est PLUS dans cette liste : il est permis dans la
+        // chaine Security (pour etre scrute sur le port de management isole 181xx),
+        // tout en restant exigeant de signature cote port principal (hors
+        // CheminsPublics.contient()). env/loggers/beans, eux, exigent ADMIN.
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans",
-                "/actuator/prometheus"})
+        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans"})
         @DisplayName("le reste d'actuator exige le role ADMIN")
         void actuatorProtege(String chemin) {
             signe(chemin, jeton(List.of("ROLE_USER"))).expectStatus().isForbidden();
