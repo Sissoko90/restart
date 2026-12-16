@@ -20,7 +20,18 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
 		<!--
-		  4.0.1 -> 4.0.6 : montee de CORRECTIF, decidee sur le rapport de Trivy.
+		  4.0.1 -> 4.0.6 -> 4.0.10 : montees de CORRECTIF, decidees sur les
+		  rapports de Trivy et d'OWASP Dependency-Check.
+
+		  Le pas 4.0.6 -> 4.0.10 (2026-12-16) ferme quatre CVE signalees par
+		  OWASP sur des dependances du socle, toutes portees par la BOM :
+		    CVE-2026-41001/40992  spring-boot (repertoire temp previsible ;
+		                          verification du nom d'hote SSL mail)
+		    CVE-2026-47874        reactor-netty (epuisement memoire, -> 1.3.9)
+		    CVE-2026-49844        log4j-api (MapMessage.asJson, -> 2.25.5)
+		  La cinquieme (CVE-2026-53914, kotlin-stdlib) n'est corrigee par aucun
+		  Boot 4.0.x : voir la propriete kotlin.version plus bas.
+
 
 		  Elle ferme des vulnerabilites qui touchent precisement le metier de
 		  cette plateforme :
@@ -43,7 +54,7 @@
 		  contournements d'authentification dans un service d'authentification ne
 		  se laissent pas en attente.
 		-->
-		<version>4.0.6</version>
+		<version>4.0.10</version>
 		<relativePath/>
 	</parent>
 
@@ -179,14 +190,15 @@
 		  PostgreSQL 42.7.10, alors que les correctifs publies sont au-dela. Les
 		  trois lignes ci-dessous comblent l'ecart.
 
-		  Ce sont des montees de CORRECTIF dans la meme version mineure. Elles
-		  depassent ce que Boot 4.0.6 a valide, ce qui est le compromis assume
-		  face a trois vulnerabilites CRITIQUES — dont un contournement de
-		  politique de securite dans spring-webflux. Les 2512 tests verifient
-		  l'absence de regression.
+		  Ce sont des montees de CORRECTIF dans la meme version mineure. Depuis
+		  le passage a Boot 4.0.10, elles s'alignent sur la BOM (qui porte
+		  desormais spring-framework 7.0.11 et spring-security 7.0.9) : SANS ces
+		  lignes, la BOM gouvernerait deja ces versions. On les conserve pour
+		  documenter les CVE visees et se premunir d'un futur recul de la BOM.
+		  Les 2512 tests verifient l'absence de regression.
 		-->
 		<!-- CVE-2026-47890 (CRITIQUE), 47892, 41850, 41842 : webflux et framework -->
-		<spring-framework.version>7.0.9</spring-framework.version>
+		<spring-framework.version>7.0.11</spring-framework.version>
 		<!-- CVE-2026-41695, 41716 : spring-data-commons en 4.0.6 -->
 		<spring-data-bom.version>2025.1.6</spring-data-bom.version>
 		<!-- CVE-2026-42198, 54291 : pilote JDBC PostgreSQL -->
@@ -208,7 +220,7 @@
 		  C'est la bibliotheque qui porte TOUTES les chaines d'autorisation de
 		  la plateforme : une faille y vaut pour les dix modules a la fois.
 		-->
-		<spring-security.version>7.0.8</spring-security.version>
+		<spring-security.version>7.0.9</spring-security.version>
 
 		<!--
 		  Les trois suivantes ferment des vulnerabilites TRANSITIVES, invisibles
@@ -236,9 +248,19 @@
 		     version de Boot 4.0.6 ; le correctif est en 4.2.17. -->
 		<netty.version>4.2.20.Final</netty.version>
 		<!-- CVE-2026-40983, 40984 (ELEVEES) : micrometer-core, sur le chemin de
-		     chaque metrique. Correctif en 1.16.6. -->
-		<micrometer.version>1.16.8</micrometer.version>
+		     chaque metrique. Correctif en 1.16.6 ; aligne sur la BOM 4.0.10. -->
+		<micrometer.version>1.16.9</micrometer.version>
 		<testcontainers.version>1.21.4</testcontainers.version>
+		<!--
+		  CVE-2026-53914 (CWE-502, desérialisation non sure) : kotlin-stdlib.
+		  Aucun Boot 4.0.x ne la corrige (tous restent en 2.2.21). C'est une RCE
+		  de l'ENVIRONNEMENT DE COMPILATION Kotlin (metadonnees forgees au build) ;
+		  ce depot est Java 17 pur, sans source ni plugin Kotlin — kotlin-stdlib
+		  n'arrive que transitivement au runtime, donc la faille n'est pas
+		  atteignable ici. On ferme malgre tout le gate OWASP en forcant la
+		  premiere version corrigee, plutot qu'une suppression qui masquerait la
+		  CVE. Propriete exposee par la BOM Spring Boot. -->
+		<kotlin.version>2.4.20</kotlin.version>
 		<!--
 		  Etait declare dans deux modules (media et user) et dans aucun
 		  pluginManagement : les huit autres prenaient la version du parent
