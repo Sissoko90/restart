@@ -382,15 +382,18 @@ class ChaineReelleTest {
     class Actuator {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/health", "/actuator/health/readiness",
-                "/actuator/prometheus"})
+        @ValueSource(strings = {"/actuator/health", "/actuator/health/readiness"})
         @DisplayName("une sonde repond sans jeton ET sans signature")
         void sondesOuvertes(String chemin) {
             appel(HttpMethod.GET, chemin, null, false, null).expectStatus().isOk();
         }
 
+        // /actuator/prometheus a REJOINT la liste protegee : il fuite les chemins
+        // machine et la topologie des routes, et n'est plus une sonde publique.
+        // La collecte passe par le port de management dedie, hors de cette chaine.
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans"})
+        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans",
+                "/actuator/prometheus"})
         @DisplayName("le reste d'actuator exige le role ADMIN")
         void actuatorProtege(String chemin) {
             signe(chemin, jeton(List.of("ROLE_USER"))).expectStatus().isForbidden();

@@ -280,6 +280,38 @@ spring:
 # MANAGEMENT & ACTUATOR
 # ==========================================
 management:
+  # ==========================================
+  # PORT DE MANAGEMENT SEPARE (actuator hors chaine JWT)
+  # ==========================================
+  # /actuator/prometheus a ete RETIRE des chemins publics (durcissement). Sur le
+  # port principal, l'actuator passe donc par la chaine de securite JWT et le
+  # scrute de Prometheus recoit 401. On deplace tout l'actuator sur un port de
+  # management DEDIE, derive du port principal : 8081 -> 18081, 8082 -> 18082,
+  # etc. Ce port n'est route par AUCUNE passerelle et n'est pas protege par JWT.
+  #
+  # `"1${server.port}"` : le litteral `1` est concatene au port principal du
+  # service. Spring resout le placeholder puis convertit la chaine `"18082"` en
+  # entier (liaison souple). `server.port` est defini par chaque service, donc
+  # chaque module obtient son propre port de management (meme mecanique que
+  # l'instance-id Consul ci-dessus, deja en ${server.port}).
+  #
+  # `management.server.address` n'est VOLONTAIREMENT pas fixe (reste 0.0.0.0) :
+  # le conteneur Prometheus atteint le port via host.docker.internal:181xx.
+  #
+  # ATTENTION PRODUCTION : le port de management (181xx) sert l'actuator SANS
+  # jeton (prometheus, health, info, metrics, refresh...). En production il DOIT
+  # etre restreint au reseau de supervision par pare-feu — il ne doit jamais
+  # etre joignable depuis l'exterieur.
+  #
+  # CONSUL : il n'existe PAS de clef `spring.cloud.consul.discovery.health-check-port`
+  # dans Spring Cloud Consul 5.0.x (ConsulDiscoveryProperties n'a pas ce champ).
+  # Fixer `management.server.port` SUFFIT : avec register-management actif (defaut),
+  # ConsulAutoRegistration.setCheck() detecte que le port de management differe du
+  # port principal et enregistre le controle de sante du service sur le port de
+  # management. Le controle vise donc 181xx/actuator/health, la ou l'actuator est
+  # desormais servi, et non le port principal (ou il a migre hors de portee).
+  server:
+    port: "1${server.port}"
   endpoints:
     web:
       exposure:

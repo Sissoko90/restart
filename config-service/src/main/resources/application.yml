@@ -32,6 +32,22 @@ spring:
 
 server:
   port: 8888
+  # Bind LOOPBACK par defaut.
+  #
+  # config-service n'a NI SecurityConfig NI filtre d'acces Gateway : ses deux
+  # seules classes sont l'application et le chargeur .env. Tout ce qu'il expose
+  # sur 8888 est donc joignable SANS aucune authentification par quiconque
+  # atteint le port. Ecouter sur 0.0.0.0 (defaut Spring) l'ouvrait a tout le
+  # reseau de l'hote.
+  #
+  # En loopback, seul l'hote local peut l'atteindre. C'est le bon defaut en
+  # dev, ou tous les services tournent sur la meme machine.
+  #
+  # EN CONTENEUR : les autres services joignent config-service par le reseau
+  # Docker, donc 127.0.0.1 les couperait. Poser alors SERVER_ADDRESS=0.0.0.0
+  # (ou l'adresse du reseau interne) et garder le port 8888 DERRIERE le reseau
+  # du conteneur — jamais publie vers l'hote.
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
 management:
   endpoints:
@@ -50,9 +66,19 @@ management:
         # configuration de la plateforme, et la confirmation de quels secrets
         # existent. /actuator/configprops en fait autant.
         #
-        # refresh est conserve : il est necessaire pour recharger config-repo
-        # sans redemarrer.
-        include: health,info,refresh
+        # refresh a ete RETIRE.
+        #
+        # /actuator/refresh est un POST qui DECLENCHE une action (rechargement
+        # des beans @RefreshScope de config-service lui-meme). Expose sans
+        # authentification sur un port sans securite, il etait declenchable par
+        # un POST anonyme — un levier de perturbation gratuit.
+        #
+        # Le retirer ne casse pas le rechargement de la configuration servie :
+        # config-repo est lu sur le DISQUE a chaque requete d'un client (profil
+        # `native`), et chaque service client recharge SA propre configuration
+        # via SON /actuator/refresh. config-service n'a quasiment aucun bean
+        # @RefreshScope a recharger pour lui-meme.
+        include: health,info
   endpoint:
     health:
       # `always` -> `when-authorized`.

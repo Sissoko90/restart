@@ -327,14 +327,17 @@ class ChaineReelleTest {
                     .expectStatus().isForbidden();
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"/actuator/env", "/actuator/prometheus"})
         @DisplayName("le reste de l'actuator exige ADMIN")
-        void actuatorExigeAdmin() {
+        void actuatorExigeAdmin(String chemin) {
             // /actuator/env expose la cartographie de la configuration, et
             // /actuator/loggers est modifiable par POST : passer la securite en
             // DEBUG pour faire journaliser des donnees sensibles, ou en OFF pour
-            // aveugler la supervision.
-            appelSigne("/actuator/env", jeton(List.of("ROLE_USER")))
+            // aveugler la supervision. /actuator/prometheus a REJOINT cette liste :
+            // il fuite les chemins machine et la topologie des routes ; sa collecte
+            // passe par le port de management dedie, hors de cette chaine.
+            appelSigne(chemin, jeton(List.of("ROLE_USER")))
                     .expectStatus().isForbidden();
         }
     }
@@ -509,12 +512,13 @@ class ChaineReelleTest {
     class CheminsPublics {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/health", "/actuator/info", "/actuator/prometheus"})
-        @DisplayName("les trois sondes passent sans signature ni jeton")
+        @ValueSource(strings = {"/actuator/health", "/actuator/info"})
+        @DisplayName("les sondes passent sans signature ni jeton")
         void sondesPubliques(String chemin) {
-            // Consul interroge /actuator/health toutes les dix secondes et
-            // Prometheus racle /actuator/prometheus : ni l'un ni l'autre ne porte
-            // de jeton ni de signature.
+            // Consul interroge /actuator/health toutes les dix secondes : la sonde
+            // ne porte ni jeton ni signature. /actuator/prometheus a QUITTE cette
+            // liste (voir actuatorExigeAdmin) : il est servi sur le port de
+            // management dedie, hors de cette chaine.
             appel(HttpMethod.GET, chemin, null, false)
                     .expectStatus().isOk();
         }

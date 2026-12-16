@@ -105,12 +105,14 @@ class GatewayAccessWebFilterTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "/actuator/health", "/actuator/health/readiness",
-                "/actuator/info", "/actuator/prometheus"
+                "/actuator/info"
         })
-        @DisplayName("Consul et Prometheus atteignent leurs sondes")
+        @DisplayName("Consul atteint sa sonde de sante")
         void sondesPassent(String chemin) {
-            // Ni l'un ni l'autre ne porte de signature de passerelle. Les
-            // refuser ferait croire le service mort.
+            // La sonde de sante ne porte pas de signature de passerelle. La
+            // refuser ferait croire le service mort. /actuator/prometheus a
+            // QUITTE cette liste : il est servi sur le port de management dedie
+            // (hors chaine), et n'est plus une sonde publique (voir plus bas).
             assertThat(jouer(chemin, PAIR_EXTERNE, false, null).transmise())
                     .withFailMessage("la sonde %s est refusee : Consul croira le "
                             + "service mort", chemin)
@@ -120,14 +122,15 @@ class GatewayAccessWebFilterTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "/actuator/env", "/actuator/loggers", "/actuator/httptrace",
-                "/actuator/heapdump", "/actuator"
+                "/actuator/heapdump", "/actuator", "/actuator/prometheus"
         })
         @DisplayName("le reste d'actuator exige la signature")
         void resteDActuatorProtege(String chemin) {
             assertThat(jouer(chemin, PAIR_EXTERNE, false, null).transmise())
                     .withFailMessage("%s est exempte de signature : env rend la "
                             + "configuration, loggers permet d'ecrire les niveaux, "
-                            + "httptrace rend les dernieres requetes", chemin)
+                            + "httptrace rend les dernieres requetes, prometheus "
+                            + "fuite la topologie des routes", chemin)
                     .isFalse();
         }
     }
