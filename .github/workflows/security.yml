@@ -356,6 +356,19 @@ jobs:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: nvd-${{ runner.os }}-${{ github.run_id }}
 
+      # Ce job tourne sur un runner neuf : son ~/.m2 ne contient PAS les modules
+      # internes. `dependency-check-maven:check` resout l'arbre de CHAQUE module,
+      # donc config-service et les autres ont besoin de platform-commons:jar
+      # dans le depot local. Sans cette installation prealable, l'analyse echoue
+      # des le premier module inter-dependant (« Could not find artifact
+      # com.restart:platform-commons »). Le defaut etait masque tant que
+      # platform-commons echouait sur ses propres CVE et arretait le build avant
+      # d'atteindre config-service ; le correctif OWASP du 2026-12-16 l'a nettoye,
+      # ce qui a fait apparaitre ce trou. Meme `-DskipTests install` que le job
+      # Trivy, pour la meme raison.
+      - name: Installer les modules internes
+        run: mvn -B -ntp -DskipTests install
+
       - name: Analyser
         # `-DautoUpdate=false` : la base vient de l'étape d'amorçage et du
         # cache. Sans cela, chaque module relancerait une vérification de
