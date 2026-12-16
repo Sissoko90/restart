@@ -392,7 +392,14 @@ jobs:
           # `org.owasp:dependency-check-maven:check` sans version résout la
           # dernière publiée — un outil de sécurité qui change sous nos pieds
           # d'un push à l'autre, sans qu'aucun commit ne le dise.
-          mvn -B -ntp org.owasp:dependency-check-maven:13.0.0:check \
+          #
+          # `--fail-at-end` : analyser TOUS les modules avant d'echouer, au lieu
+          # de s'arreter au premier vulnerable. Sinon chaque correctif ne revele
+          # que le module suivant, un par run — on l'a vu quand le bump Boot a
+          # nettoye platform-commons et fait apparaitre les CVE de config-service.
+          # Le gate echoue toujours des qu'un module depasse le seuil CVSS ; il
+          # rapporte simplement l'ensemble d'un coup.
+          mvn -B -ntp --fail-at-end org.owasp:dependency-check-maven:13.0.0:check \
             -DnvdApiKey="$NVD_API_KEY" \
             -DautoUpdate=false \
             -DfailBuildOnCVSS=7 \
