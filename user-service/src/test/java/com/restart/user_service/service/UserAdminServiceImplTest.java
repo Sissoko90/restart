@@ -101,6 +101,12 @@ class UserAdminServiceImplTest {
         // chaine casserait sur un NullPointerException avant d'atteindre
         // l'assertion, ce qui ferait echouer le test pour la mauvaise raison.
         when(clientIdentiteAuth.supprimer(anyString())).thenReturn(Mono.empty());
+        // `definirActif` propage l'etat actif/inactif vers auth-service (une
+        // decision de blocage/bannissement/fermeture coupe l'acces la-bas).
+        // Rend un Mono : sans ce stub, Mockito rend null et la chaine casse sur
+        // un NPE avant l'assertion.
+        when(clientIdentiteAuth.definirActif(anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(Mono.empty());
     }
 
     private static UserDetailDTO detailDe(User user) {
@@ -324,7 +330,9 @@ class UserAdminServiceImplTest {
 
             ArgumentCaptor<AuditLogCreateDTO> journal =
                     ArgumentCaptor.forClass(AuditLogCreateDTO.class);
-            verify(auditLogService).logAction(journal.capture());
+            // closeAccount emet DEUX audits (revocation puis fermeture) ; getValue()
+            // rend le dernier — la fermeture —, dont on verifie l'auteur et le statut.
+            verify(auditLogService, org.mockito.Mockito.atLeastOnce()).logAction(journal.capture());
 
             assertThat(journal.getValue().getAdminId())
                     .isEqualTo(AuditConstants.ADMIN_INCONNU)
@@ -345,7 +353,10 @@ class UserAdminServiceImplTest {
 
             ArgumentCaptor<AuditLogCreateDTO> journal =
                     ArgumentCaptor.forClass(AuditLogCreateDTO.class);
-            verify(auditLogService).logAction(journal.capture());
+            // closeAccount emet DEUX audits : la decision de revocation (reutilisee
+            // pour le passage a l'etat efface) PUIS la fermeture. getValue() rend le
+            // DERNIER capture — la fermeture —, celui dont on verifie l'auteur.
+            verify(auditLogService, org.mockito.Mockito.atLeastOnce()).logAction(journal.capture());
             assertThat(journal.getValue().getAdminId()).isEqualTo("admin-7");
         }
 
@@ -365,7 +376,10 @@ class UserAdminServiceImplTest {
 
             ArgumentCaptor<AuditLogCreateDTO> journal =
                     ArgumentCaptor.forClass(AuditLogCreateDTO.class);
-            verify(auditLogService).logAction(journal.capture());
+            // closeAccount emet la decision de revocation (SUCCESS) PUIS, sur echec
+            // de propagation, la fermeture (FAILED). getValue() rend le dernier
+            // capture — la fermeture en echec —, celui qu'on verifie ici.
+            verify(auditLogService, org.mockito.Mockito.atLeastOnce()).logAction(journal.capture());
             assertThat(journal.getValue().getStatus())
                     .isEqualTo(AuditConstants.STATUS_FAILED);
             assertThat(journal.getValue().getErrorMessage()).isNotBlank();
