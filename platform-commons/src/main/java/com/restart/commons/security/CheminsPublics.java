@@ -54,7 +54,7 @@ import java.util.Set;
  * <table border="1">
  *   <caption>Les trois catégories réelles</caption>
  *   <tr><th></th><th>signature HMAC</th><th>jeton JWT</th></tr>
- *   <tr><td>sondes Consul et Prometheus</td>
+ *   <tr><td>sondes de santé Consul</td>
  *       <td>exemptées</td><td>exemptées</td></tr>
  *   <tr><td>documentation OpenAPI</td>
  *       <td><b>EXIGÉE</b></td><td>exemptée</td></tr>
@@ -85,13 +85,27 @@ public final class CheminsPublics {
     /**
      * Les sondes, nommées une par une.
      *
-     * <p>Consul et Prometheus ne portent ni jeton ni signature, et n'ont besoin
-     * que de celles-ci. Tout le reste d'{@code /actuator} reste protégé.
+     * <p>Seules les sondes de SANTÉ (et {@code /info}, bénin) sont publiques :
+     * Consul interroge {@code /actuator/health} et son groupe sans porter de
+     * jeton ni de signature. Tout le reste d'{@code /actuator} reste protégé.
+     *
+     * <h3>{@code /actuator/prometheus} a été RETIRÉ de cette liste</h3>
+     *
+     * Il rendait publics ~2750 lignes de métriques — dont les chemins MACHINE
+     * ({@code path="/Users/.../Restart/..."}) et la topologie des routes —
+     * joignables sans jeton ni signature, directement sur le port du service.
+     * Il tombe désormais sous {@code /actuator/** -> hasRole('ADMIN')}, comme
+     * {@code /actuator/env}.
+     *
+     * <p><b>Conséquence d'exploitation à connaître :</b> la collecte Prometheus
+     * qui scrute chaque service EN DIRECT ({@code host.docker.internal:808x},
+     * sans signature) n'est plus autorisée par ce garde-fou. Elle doit passer
+     * par un chemin authentifié, un port de management isolé, ou une politique
+     * réseau. Voir le rapport de ce correctif.
      */
     private static final Set<String> SONDES = Set.of(
             "/actuator/health",
-            "/actuator/info",
-            "/actuator/prometheus");
+            "/actuator/info");
 
     /** Sondes de groupe : {@code /actuator/health/readiness}, {@code /liveness}. */
     private static final String PREFIXE_SONDES_GROUPEES = "/actuator/health/";
@@ -195,8 +209,8 @@ public final class CheminsPublics {
      * Ce chemin est-il exempté du <b>contrôle d'accès de la passerelle</b> ?
      *
      * <p>C'est-à-dire : peut-il être appelé <b>sans signature HMAC</b>, donc en
-     * attaquant directement le port du service ? Seules les sondes le peuvent,
-     * parce que Consul et Prometheus ne passent pas par la passerelle.
+     * attaquant directement le port du service ? Seules les sondes de santé le
+     * peuvent, parce que Consul ne passe pas par la passerelle.
      *
      * <p>La documentation OpenAPI n'en fait <b>pas</b> partie, délibérément :
      * voir {@link Constructeur#documentationViaPasserelle()}.

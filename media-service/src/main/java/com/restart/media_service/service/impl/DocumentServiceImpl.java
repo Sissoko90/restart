@@ -302,18 +302,40 @@ public class DocumentServiceImpl implements DocumentService {
             });
     }
 
-    /** 3. Compression, pour les images seulement. */
+    /** 3. Compression (pièces privées) ou RÉ-ENCODAGE (images publiques). */
     private Mono<ContexteEnvoi> compresserSiImage(ContexteEnvoi ctx) {
         if (!ctx.estUneImage()) {
             return Mono.just(ctx);
         }
         // Les images PUBLIQUES (photo de produit, logo, couverture) sont servies
-        // telles quelles sur le site : la compression JPEG avec perte (qualite
-        // 0.85, et ré-encodage d'un PNG) les rend floues, surtout sur le texte et
-        // les contours. On les laisse donc intactes — comme on ne les chiffre ni
-        // ne les filigrane. Les pieces privees restent compressees.
+        // TELLES QUELLES depuis MinIO : ni chiffrées, ni filigranées. C'est
+        // justement pourquoi il faut les RÉ-ENCODER. Un fichier qui se décode en
+        // image valide peut transporter une charge annexe — polyglotte PNG+HTML,
+        // métadonnées EXIF — qui serait alors livrée au navigateur. Ré-encoder ne
+        // garde que les pixels : la charge disparaît, le polyglotte cesse d'en
+        // être un. Le format de sortie est choisi pour préserver le rendu (PNG
+        // sans perte pour un logo, JPEG haute qualité pour une photo), ce qui
+        // répond au motif d'origine du contournement — éviter de flouter la
+        // vitrine — sans renoncer à la neutralisation.
+        //
+        // Les pièces privées, elles, sont compressées comme avant : lossy 0.85,
+        // ce qui au passage les ré-encode aussi (donc neutralise de même) ; mais
+        // leur vraie protection reste le chiffrement AES-256-GCM, inchangé.
         if (ctx.type.imagePublique()) {
-            return Mono.just(ctx);
+            final int avant = ctx.donnees.length;
+            return imageCompressionService.reencoderImagePublique(ctx.donnees, ctx.mimeType)
+                .onErrorResume(e -> {
+                    // L'implémentation rend déjà l'original en cas d'échec ; ce
+                    // repli couvre un échec du Mono lui-même, sans jamais faire
+                    // échouer un envoi déjà validé par le scan de type réel.
+                    log.warn("Ré-encodage image publique indisponible : {}", e.getMessage());
+                    return Mono.just(ctx.donnees);
+                })
+                .map(reencode -> {
+                    log.info("Image publique traitée : {} -> {} octets", avant, reencode.length);
+                    ctx.donnees = reencode;
+                    return ctx;
+                });
         }
 
         final int tailleAvant = ctx.donnees.length;

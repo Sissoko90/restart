@@ -244,7 +244,24 @@ public class RetourServiceImpl implements IRetourService {
                                     // montant saisi a la main est un montant
                                     // qui finit par differer de ce qui a ete
                                     // encaisse.
-                                    aEcrire.setMontantRembourse(commande.getMontantArticles());
+                                    //
+                                    // ON REMBOURSE CE QUI A ETE PAYE, PAS LE
+                                    // BRUT. L'acheteur a paye montant_articles
+                                    // MOINS la remise du code promo (voir
+                                    // CommandeServiceImpl.rendre). Rembourser
+                                    // montant_articles tout court rendrait a
+                                    // l'acheteur plus que ce qu'il a verse des
+                                    // qu'un code s'est applique — Sankadi
+                                    // financerait la difference. On borne a
+                                    // zero : la contrainte commande_remise_bornee
+                                    // garantit deja remise <= articles, mais un
+                                    // garde-fou explicite coute moins cher qu'un
+                                    // remboursement negatif.
+                                    long articles = commande.getMontantArticles() == null
+                                            ? 0L : commande.getMontantArticles();
+                                    long remise = commande.getMontantRemise() == null
+                                            ? 0L : commande.getMontantRemise();
+                                    aEcrire.setMontantRembourse(Math.max(0L, articles - remise));
                                     aEcrire.setRembourseLe(LocalDateTime.now());
                                 })
                                 .flatMap(rembourse -> machine.faireAvancer(commande,

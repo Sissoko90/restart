@@ -182,6 +182,15 @@ public class SecurityConfig {
                         // dépôt. Le second facteur ne protégeait donc rien.
                         .pathMatchers("/admin/login").permitAll()
                         .pathMatchers(HttpMethod.POST, "/admin/totp/enroll").permitAll()
+                        // Confirmation d'enrôlement (étape 2) : accessible sans jeton
+                        // comme l'enrôlement, pour la même raison — un admin dont le
+                        // 2FA n'est pas encore actif ne peut pas se connecter, donc
+                        // n'a pas de jeton. Protégé par X-Admin-Secret (AdminSecretFilter),
+                        // il VÉRIFIE un code TOTP avant d'activer.
+                        .pathMatchers(HttpMethod.POST, "/admin/totp/confirm").permitAll()
+                        // GET (page avec bouton) ET POST (mutation) de /admin/confirm :
+                        // atteints par un clic dans un courriel, donc sans jeton. Le
+                        // matcher est volontairement sans méthode pour couvrir les deux.
                         .pathMatchers("/admin/confirm").permitAll()
 
                         // L'escalade (debloquer un admin) est reservee au

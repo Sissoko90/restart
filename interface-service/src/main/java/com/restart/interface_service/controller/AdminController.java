@@ -18,13 +18,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -64,6 +67,25 @@ public class AdminController {
     private final EmailService emailService;
     private final GeoLocationService geoLocationService;
     private final ReactiveStringRedisTemplate redisTemplate;
+
+    /**
+     * Le gabarit de la page de confirmation, chargé une fois depuis une
+     * RESSOURCE — jamais composé en Java.
+     *
+     * <h3>Pourquoi une ressource, et pas une chaîne construite ici</h3>
+     *
+     * Ce dépôt interdit de composer du balisage HTML dans du code Java
+     * ({@code AucunCorpsHtmlEnJavaTest}) : un corps assemblé en Java contourne
+     * l'échappement et finit par arriver en texte brut. Le balisage vit donc dans
+     * {@code resources/pages/admin-confirmation.html} ; le Java ne fait qu'y
+     * SUBSTITUER le jeton, échappé. {@code cache()} évite de relire le fichier à
+     * chaque clic ; la lecture (bloquante) est portée hors de l'EventLoop.
+     */
+    private final Mono<String> gabaritDeConfirmation = Mono.fromCallable(() ->
+                    new String(new ClassPathResource("pages/admin-confirmation.html")
+                            .getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+            .subscribeOn(Schedulers.boundedElastic())
+            .cache();
 
     /**
      * L'adresse du compte administrateur.
@@ -293,10 +315,34 @@ public class AdminController {
                 .switchIfEmpty(Mono.error(new BusinessException(CodeErreurInterface.ADMIN_COMPTE_INTROUVABLE)));
     }
 
+    /**
+     * Enrôlement du second facteur, ÉTAPE 1 : démarrer.
+     *
+     * <h3>Ce que corrige cette version : la « confiance au premier usage »</h3>
+     *
+     * L'endpoint activait {@code totpEnabled=true} <b>et</b> renvoyait le secret
+     * au vu du mot de passe SEUL — sans jamais prouver que le compte sait
+     * produire un code. Autrement dit, il faisait confiance au premier passage :
+     * un second facteur était déclaré actif alors que rien n'attestait que
+     * l'application d'authentification avait été configurée. Un enrôlement raté
+     * (secret mal recopié, horloge décalée) laissait l'administrateur avec un
+     * compte qui exige un code qu'il ne peut pas produire.
+     *
+     * <p>Cette étape ne fait plus qu'une chose : <b>remettre le secret</b>, sans
+     * activer. L'activation passe par {@link #confirmTotp}, qui VÉRIFIE un code.
+     * C'est le même flux {@code démarrer + confirmer} que le libre-service
+     * d'auth-service.
+     *
+     * <p>Le secret reste servi tant que le facteur n'est pas actif — comme avant.
+     * L'exposition est bornée par le filtre {@code AdminSecretFilter} : cet
+     * endpoint exige {@code X-Admin-Secret}, un secret hors-bande que le simple
+     * détenteur du mot de passe n'a pas. C'est l'enrôlement « derrière le secret
+     * admin ».
+     */
     @PostMapping("/totp/enroll")
-    @Operation(summary = "Enrôler le second facteur (une seule fois)",
-               description = "Exige le mot de passe. Ne renvoie le secret que tant que "
-                    + "le second facteur n'est pas activé.")
+    @Operation(summary = "Démarrer l'enrôlement du second facteur",
+               description = "Exige le mot de passe. Remet le secret SANS activer : "
+                    + "l'activation se fait via /admin/totp/confirm, qui vérifie un code.")
     public Mono<ResponseEntity<Map<String, String>>> enrollTotp(
             @RequestBody Map<String, String> request) {
         String email = request.get("email");
@@ -311,9 +357,8 @@ public class AdminController {
             .filter(user -> passwordEncoder.matches(password, user.getPasswordHash()))
             .flatMap(user -> {
                 if (Boolean.TRUE.equals(user.getTotpEnabled())) {
-                    // Le secret a déjà été remis et le facteur est actif : le
-                    // resservir rouvrirait exactement la faille corrigée ici.
-                    log.warn("Enrôlement TOTP refusé pour {} : déjà actif", email);
+                    // Déjà actif : re-servir le secret rouvrirait la faille.
+                    log.warn("Démarrage d'enrôlement TOTP refusé pour {} : déjà actif", email);
                     return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_2FA_DEJA_ACTIF));
                 }
                 if (user.getTotpSecret() == null) {
@@ -323,19 +368,79 @@ public class AdminController {
                 String qrCodeUrl = totpService.generateQrCodeUrl(
                         user.getEmail(), user.getTotpSecret(), "Abdaty Interface");
 
-                user.setTotpEnabled(true);
-                return userRepository.save(user)
-                        .doOnSuccess(saved -> log.info(
-                                " Second facteur enrôlé pour {} — le secret ne sera plus servi", email))
-                        .thenReturn(ResponseEntity.ok(Map.of(
-                                "qrCodeUrl", qrCodeUrl,
-                                "secret", user.getTotpSecret(),
-                                "message", "Scannez ce QR Code MAINTENANT : ce secret ne sera plus affiché.")));
+                // AUCUNE activation ici : on ne pose pas totpEnabled=true. Le
+                // second facteur reste inactif jusqu'à ce qu'un code valide le
+                // prouve, sur /admin/totp/confirm.
+                return Mono.just(ResponseEntity.ok(Map.of(
+                        "qrCodeUrl", qrCodeUrl,
+                        "secret", user.getTotpSecret(),
+                        "message", "Scannez ce QR Code, puis confirmez avec un code via "
+                                + "/admin/totp/confirm pour activer le second facteur.")));
             })
             // Identifiants faux comme compte inexistant donnent la même réponse :
             // distinguer les deux permettrait d'énumérer les comptes.
             .switchIfEmpty(Mono.defer(() -> {
-                log.warn("Enrôlement TOTP refusé pour {}", email);
+                log.warn("Démarrage d'enrôlement TOTP refusé pour {}", email);
+                return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
+            }));
+    }
+
+    /**
+     * Enrôlement du second facteur, ÉTAPE 2 : confirmer et ACTIVER.
+     *
+     * <p>Exige le mot de passe ET un code TOTP produit par l'application qui vient
+     * d'être configurée. Le code est la SEULE chose qui distingue « le secret a
+     * bien été enregistré » de « on croit l'avoir fait » : sans lui, l'activation
+     * est un verrouillage à l'aveugle. Le secret n'est jamais renvoyé par ce
+     * chemin — il n'a plus à l'être une fois la configuration prouvée.
+     *
+     * <p>Derrière {@code AdminSecretFilter} comme l'étape 1 : {@code X-Admin-Secret}
+     * est exigé (ce n'est pas un chemin « atteint depuis un courriel »).
+     */
+    @PostMapping("/totp/confirm")
+    @Operation(summary = "Confirmer l'enrôlement du second facteur (active)",
+               description = "Exige le mot de passe et un code TOTP valide. Active le "
+                    + "second facteur ; ne renvoie jamais le secret.")
+    public Mono<ResponseEntity<Map<String, String>>> confirmTotp(
+            @RequestBody Map<String, String> request) {
+        String email = request.get("email");
+        String password = request.get("password");
+        String code = request.get("code");
+
+        if (email == null || password == null || code == null) {
+            return Mono.error(new BusinessException("email, password et code sont requis",
+                    CodeErreurInterface.ADMIN_CHAMPS_REQUIS));
+        }
+
+        return userRepository.findByEmail(email)
+            .filter(user -> passwordEncoder.matches(password, user.getPasswordHash()))
+            .flatMap(user -> {
+                if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+                    log.warn("Confirmation d'enrôlement TOTP refusée pour {} : déjà actif", email);
+                    return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_2FA_DEJA_ACTIF));
+                }
+                if (user.getTotpSecret() == null) {
+                    // Aucun secret posé : rien à confirmer. Même code que l'étape 1.
+                    return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_SECRET_TOTP_ABSENT));
+                }
+                return totpService.validateTotpCode(user.getTotpSecret(), code)
+                        .flatMap(valide -> {
+                            if (!Boolean.TRUE.equals(valide)) {
+                                // Code faux : refus générique, et le facteur
+                                // reste INACTIF — l'activation exige une preuve.
+                                log.warn("Confirmation d'enrôlement TOTP refusée pour {} : code invalide", email);
+                                return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
+                            }
+                            user.setTotpEnabled(true);
+                            return userRepository.save(user)
+                                    .doOnSuccess(saved -> log.info(
+                                            "Second facteur activé pour {} après preuve d'un code", email))
+                                    .thenReturn(ResponseEntity.ok(Map.of(
+                                            "message", "Second facteur activé.")));
+                        });
+            })
+            .switchIfEmpty(Mono.defer(() -> {
+                log.warn("Confirmation d'enrôlement TOTP refusée pour {}", email);
                 return Mono.error(new BusinessException(CodeErreurInterface.ADMIN_AUTH_REFUSEE));
             }));
     }
@@ -518,14 +623,76 @@ public class AdminController {
     }
 
     /**
-
-     * Endpoint de confirmation admin (C'est moi / Ce n'est pas moi)
+     * Confirmation admin, AFFICHAGE (GET) — ne mute RIEN.
+     *
+     * <h3>Le défaut corrigé : un GET qui changeait l'état</h3>
+     *
+     * {@code GET /admin/confirm?action=confirm|block} débloquait un compte ou
+     * mettait une IP en liste noire. Or un GET est réputé sûr et idempotent : les
+     * clients de messagerie, antivirus et aperçus de lien <b>préchargent</b> les
+     * liens pour les inspecter. Ce préchargement déclenchait l'action à l'insu de
+     * tous — « ce n'est pas moi » pouvait partir sans qu'on ait cliqué, ou « c'est
+     * moi » débloquer un compte qu'un scanner venait de « visiter ».
+     *
+     * <p>Ce GET ne fait donc plus que RENDRE une page : un bouton qui
+     * <b>POSTe</b> le jeton et l'action. Un préchargement ne suit pas un
+     * formulaire — seul un clic délibéré mute l'état, sur {@link #confirmAdminAccessPost}.
+     * Le jeton reste dans l'URL du lien (contrainte d'un courriel), mais il n'est
+     * plus une gâchette : il faut encore appuyer.
+     *
+     * <p>Aucune lecture en base ici : la validité du jeton (existence, expiration,
+     * usage unique) est vérifiée par le POST, à l'instant où elle compte. Valider
+     * en base dès le GET rouvrirait une mutation déclenchable par préchargement
+     * (l'effacement d'un jeton expiré).
      */
     @GetMapping("/confirm")
+    @Operation(summary = "Page de confirmation admin",
+            description = "Affiche deux boutons qui POSTent l'action. Ne modifie aucun état.")
+    public Mono<ResponseEntity<String>> confirmAdminPage(@RequestParam String token) {
+        // Le jeton est injecté ÉCHAPPÉ : il vient de l'URL, et même si le jeton
+        // légitime est hexadécimal, un lien forgé peut porter n'importe quoi. Sans
+        // échappement, cette valeur s'insérerait dans l'attribut HTML (XSS).
+        return gabaritDeConfirmation
+                .map(gabarit -> ResponseEntity.ok()
+                        .header("Content-Type", "text/html; charset=utf-8")
+                        .body(gabarit.replace("__TOKEN__", echapperHtml(token))));
+    }
+
+    /**
+     * Confirmation admin, ACTION (POST) — « C'est moi / Ce n'est pas moi ».
+     *
+     * <p>Porte la mutation que le GET ne fait plus. Le jeton et l'action arrivent
+     * dans le CORPS (formulaire), non dans l'URL : ils n'atterrissent donc pas
+     * dans les journaux d'accès. Déclenché par le bouton de {@link #confirmAdminPage},
+     * jamais par un préchargement. Exempté de {@code X-Admin-Secret} au même titre
+     * que le GET (un navigateur ne pose pas d'en-tête) : voir {@code AdminSecretFilter}.
+     *
+     * <p>Les champs sont lus par {@code getFormData()} et NON par
+     * {@code @RequestParam} : en WebFlux (contrairement à Spring MVC),
+     * {@code @RequestParam} ne lit que la chaîne de requête, pas le corps
+     * {@code x-www-form-urlencoded} — le piège qui ferait répondre 400 à chaque
+     * clic sur le bouton.
+     */
+    @PostMapping("/confirm")
     @Operation(summary = "Confirmation admin", description = "Confirme si c'est l'admin ou bloque l'IP")
-    public Mono<ResponseEntity<Map<String, String>>> confirmAdminAccess(
-            @RequestParam String token,
-            @RequestParam String action) {
+    public Mono<ResponseEntity<Map<String, String>>> confirmAdminAccessPost(
+            ServerWebExchange exchange) {
+        return exchange.getFormData().flatMap(form -> traiterConfirmation(
+                form.getFirst("token"), form.getFirst("action")));
+    }
+
+    /** Applique l'action de confirmation. Jeton et action déjà extraits du corps. */
+    private Mono<ResponseEntity<Map<String, String>>> traiterConfirmation(
+            String token, String action) {
+        if (token == null || token.isBlank()) {
+            // Un POST sans jeton ne peut rien confirmer : refus nommé, et aucune
+            // lecture en base (donc rien à muter).
+            return Mono.just(ResponseEntity.status(CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_INVALIDE.statut())
+                    .body(Map.of(
+                            "errorCode", CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_INVALIDE.code(),
+                            "message", CodeErreurInterface.ADMIN_TOKEN_CONFIRMATION_INVALIDE.messageParDefaut(),
+                            "service", "interface-service")));
+        }
         // Le jeton est masque ici, a la source.
         //
         // Le MaskingPatternLayout de ce service l'attrapait deja a l'ecriture
@@ -717,6 +884,18 @@ public class AdminController {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         return HexFormat.of().formatHex(bytes);
+    }
+
+    /** Échappe les caractères spéciaux HTML pour un contenu/attribut sûr. */
+    private static String echapperHtml(String valeur) {
+        if (valeur == null) {
+            return "";
+        }
+        return valeur.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     /**

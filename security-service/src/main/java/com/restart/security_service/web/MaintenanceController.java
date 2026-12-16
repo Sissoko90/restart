@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -103,8 +104,16 @@ public class MaintenanceController {
             @ApiResponse(responseCode = "400",
                     description = "Service ou message absent, message contenant le "
                             + "caractere « | » qui sert de separateur au cache, ou fenetre "
-                            + "dont la fin precede le debut ou est deja passee")
+                            + "dont la fin precede le debut ou est deja passee"),
+            @ApiResponse(responseCode = "403",
+                    description = "Reserve au SUPER_ADMIN : couper un service est une "
+                            + "decision critique, pas un reglage d'exploitation.")
     })
+    // Ouvrir une fenetre coupe un service — ou toute la plateforme (`*`) — pour
+    // l'ensemble des appelants. C'est une decision critique, au meme titre que
+    // les obligations de 2FA et les seuils de verrouillage, donc reservee au
+    // SUPER_ADMIN. La LECTURE (GET) reste ouverte a l'ADMIN pour l'exploitation.
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Mono<ResponseEntity<MaintenanceResponse>> ouvrir(
             @Valid @RequestBody OuvertureDeMaintenanceRequest requete) {
 
@@ -139,6 +148,11 @@ public class MaintenanceController {
                             + "identifiant existant permettrait d'enumerer les fenetres en "
                             + "lisant le seul code de statut")
     })
+    // Lever une fenetre RETABLIT le trafic d'un service coupe : c'est l'exact
+    // pendant d'`ouvrir`, et tout aussi critique. Meme reserve au SUPER_ADMIN.
+    // (La garde de role s'evalue avant la methode, donc avant la distinction
+    // 404/deja-levee : un role insuffisant recoit 403 sans pouvoir enumerer.)
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Mono<ResponseEntity<MaintenanceResponse>> lever(
             @Parameter(description = "Identifiant de la fenetre") @PathVariable String id) {
 

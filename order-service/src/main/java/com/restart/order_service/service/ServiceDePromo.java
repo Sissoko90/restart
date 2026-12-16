@@ -259,6 +259,39 @@ public class ServiceDePromo {
                                 "Ce code promo a atteint sa limite d'utilisation")));
     }
 
+    /**
+     * RESTITUE l'usage consomme pour un code, retrouve par sa chaine.
+     *
+     * <p>Contrepartie de {@link #honorerUnUsage(PromoCode)} : l'usage est debite
+     * au passage en caisse, et une commande annulee (par l'acheteur ou par le
+     * balayeur des impayes) ne doit pas le retenir, sans quoi un code a plafond
+     * se bloquerait de lui-meme sur des ventes qui n'ont pas eu lieu. Appele
+     * aussi en compensation quand l'ecriture des commandes echoue apres
+     * l'increment.
+     *
+     * <p>La decrementation est atomique et bornee a zero (voir
+     * {@code restituerUsageParCode}). L'appelant ne passe le code QUE si la
+     * commande en portait reellement un : une commande sans code n'a aucun usage
+     * a rendre.
+     *
+     * <p>LIMITE CONNUE : un code PLATEFORME reparti sur plusieurs boutiques pose
+     * son code sur chacune des commandes du panier, alors que l'usage n'a ete
+     * debite qu'UNE fois. Annuler ces commandes une a une restituerait donc
+     * davantage que le seul usage consomme. Le plancher {@code usage_count > 0}
+     * empeche tout compteur negatif ; le sur-credit residuel desserre le plafond
+     * au lieu de le durcir, et reste prefere a l'ancien defaut ou l'usage
+     * n'etait JAMAIS rendu.
+     *
+     * @return un {@code Mono<Void>} qui se termine quand la restitution est faite
+     */
+    public Mono<Void> restituerUnUsage(String code) {
+        String norme = normaliser(code);
+        if (norme == null || norme.isBlank()) {
+            return Mono.empty();
+        }
+        return codes.restituerUsageParCode(norme).then();
+    }
+
     /* =====================================================================
        ACCUEIL (public)
        ===================================================================== */

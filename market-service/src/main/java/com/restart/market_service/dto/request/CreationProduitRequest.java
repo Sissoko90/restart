@@ -1,5 +1,6 @@
 package com.restart.market_service.dto.request;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
@@ -27,8 +28,12 @@ public record CreationProduitRequest(
 
         @Size(max = 20000) String description,
 
+        // Borne haute obligatoire : sans elle, un prix proche de Long.MAX_VALUE
+        // ferait deborder « prixUnitaire * quantite » au calcul du total d'une
+        // commande. Un milliard d'unites est au-dela de tout prix reel en FCFA.
         @NotNull(message = "Le prix est requis")
         @PositiveOrZero(message = "Le prix ne peut etre negatif")
+        @Max(value = 1_000_000_000L, message = "Le prix ne peut depasser 1 000 000 000")
         Long prix,
 
         @Size(min = 3, max = 3, message = "La devise suit la norme ISO 4217")

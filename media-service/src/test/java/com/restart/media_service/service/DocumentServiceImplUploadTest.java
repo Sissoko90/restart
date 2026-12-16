@@ -14,6 +14,7 @@ import com.restart.media_service.repository.MediaAccessLogRepository;
 import com.restart.media_service.repository.MediaFileRepository;
 import com.restart.media_service.repository.UserDocumentRequirementRepository;
 import com.restart.media_service.service.impl.DocumentServiceImpl;
+import com.restart.media_service.service.impl.PublicateurDeNotificationMedia;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -92,6 +93,10 @@ class DocumentServiceImplUploadTest {
     @Mock private DocumentMetricsService documentMetricsService;
     @Mock private CacheService cacheService;
     @Mock private TransactionalOperator transactionalOperator;
+    // Notification best-effort des admins quand une PIECE attend la moderation.
+    // Sans ce mock, @InjectMocks le laissait null et le chemin nominal levait un
+    // NPE : le test n'exercait donc jamais la fin du pipeline.
+    @Mock private PublicateurDeNotificationMedia publicateurNotification;
 
     @InjectMocks
     private DocumentServiceImpl service;
@@ -144,6 +149,10 @@ class DocumentServiceImplUploadTest {
                 .thenAnswer(i -> Mono.just(i.getArgument(0)));
         when(accessLogRepository.save(any(MediaAccessLog.class)))
                 .thenAnswer(i -> Mono.just(i.getArgument(0)));
+
+        // Best-effort : ne doit jamais interrompre l'envoi.
+        when(publicateurNotification.diffuserAuxAdmins(anyString(), any()))
+                .thenReturn(Mono.empty());
     }
 
     /** Un {@code FilePart} qui rend le contenu depuis la mémoire. */

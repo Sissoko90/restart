@@ -267,4 +267,57 @@ public enum ParametreDeSecurite {
                 .filter(parametre -> parametre.cle.equals(cle))
                 .findFirst();
     }
+
+    /**
+     * Les parametres CRITIQUES : leur modification (PUT) et leur remise au
+     * defaut (DELETE) sont reservees au {@code SUPER_ADMIN}, le reste du
+     * catalogue restant ouvert a un ADMIN pour l'exploitation courante.
+     *
+     * <h2>Pourquoi ces six-la, et pas les autres</h2>
+     *
+     * Ce sont les seuls dont une mauvaise valeur retire une protection a toute
+     * la plateforme, sans qu'une autre couche la rattrape :
+     *
+     * <ul>
+     *   <li>les deux <b>obligations de second facteur</b> : les passer a
+     *       {@code false} fait retomber des comptes — l'administration comprise
+     *       — sur le mot de passe seul ;</li>
+     *   <li>le <b>seuil</b> et la <b>duree</b> de verrouillage : un seuil trop
+     *       haut ouvre la force brute, un trop bas verrouille tout le monde ;</li>
+     *   <li>le <b>blocage long sur force brute</b> et sa <b>duree</b> :
+     *       l'activer peut enfermer dehors tout un NAT d'operateur pendant des
+     *       jours.</li>
+     * </ul>
+     *
+     * <p>Le reste — debit, expiration des mots de passe, export en libre-service,
+     * durees de session — reste a l'ADMIN : ce sont des reglages d'exploitation
+     * dont une erreur gene sans ouvrir une faille. Reserver TOUT au SUPER_ADMIN
+     * ferait de lui un passage oblige pour la routine, ce qui pousse a partager
+     * son compte — l'inverse du but.
+     */
+    private static final java.util.Set<ParametreDeSecurite> CRITIQUES =
+            java.util.EnumSet.of(
+                    SECOND_FACTEUR_OBLIGATOIRE_UTILISATEUR,
+                    SECOND_FACTEUR_OBLIGATOIRE_ADMIN,
+                    TENTATIVES_AVANT_BLOCAGE,
+                    DUREE_VERROUILLAGE,
+                    BLOCAGE_LONG_SUR_FORCE_BRUTE,
+                    DUREE_BLOCAGE_LONG);
+
+    /** Ce parametre releve-t-il de la decision reservee au SUPER_ADMIN ? */
+    public boolean estCritique() {
+        return CRITIQUES.contains(this);
+    }
+
+    /**
+     * Une cle du catalogue est-elle critique ?
+     *
+     * <p>Rend {@code false} pour une cle INCONNUE, deliberement : l'ecriture la
+     * refusera en 400 (cle hors catalogue), ce qui est un meilleur message
+     * qu'un 403 qui laisserait croire a un probleme de role. La garde d'escalade
+     * n'a pas a se prononcer sur ce qui n'existe pas.
+     */
+    public static boolean estCritique(String cle) {
+        return parCle(cle).map(ParametreDeSecurite::estCritique).orElse(false);
+    }
 }

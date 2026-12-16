@@ -19,7 +19,10 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -235,6 +238,33 @@ class ServiceDePromoTest {
             StepVerifier.create(service.honorerUnUsage(c))
                     .expectError(OrderException.class)
                     .verify();
+        }
+
+        /**
+         * La restitution rend un usage consomme : sans elle, chaque annulation
+         * laissait un usage debite pour une vente qui n'avait pas eu lieu, et un
+         * code a plafond finissait par se bloquer seul. Le code est normalise en
+         * MAJUSCULES, comme a l'increment.
+         */
+        @Test
+        @DisplayName("la restitution decremente l'usage, par code normalise")
+        void restitution() {
+            when(codes.restituerUsageParCode("RESTART")).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.restituerUnUsage("restart"))
+                    .verifyComplete();
+
+            verify(codes).restituerUsageParCode("RESTART");
+        }
+
+        /** Restituer sans code (null ou vide) ne touche pas la base. */
+        @Test
+        @DisplayName("restituer sans code ne touche pas la base")
+        void restitutionSansCode() {
+            StepVerifier.create(service.restituerUnUsage("  "))
+                    .verifyComplete();
+
+            verify(codes, never()).restituerUsageParCode(any());
         }
     }
 }

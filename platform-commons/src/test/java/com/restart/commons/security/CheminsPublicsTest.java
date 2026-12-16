@@ -40,11 +40,10 @@ class CheminsPublicsTest {
         @ValueSource(strings = {
                 "/actuator/health",
                 "/actuator/info",
-                "/actuator/prometheus",
                 "/actuator/health/readiness",
                 "/actuator/health/liveness"
         })
-        @DisplayName("Consul et Prometheus atteignent ce dont ils ont besoin")
+        @DisplayName("Consul atteint les sondes de sante dont il a besoin")
         void sondesAccessibles(String chemin) {
             assertThat(sondes.contient(chemin)).isTrue();
         }
@@ -67,6 +66,9 @@ class CheminsPublicsTest {
                 "/actuator/configprops",
                 "/actuator/heapdump",
                 "/actuator/threaddump",
+                // RETIRE des sondes : il fuitait les chemins machine et la
+                // topologie des routes. Protege desormais comme le reste.
+                "/actuator/prometheus",
                 "/actuator",
                 "/actuator/"
         })
@@ -436,7 +438,7 @@ class CheminsPublicsTest {
 
             for (String chemin : List.of(
                     "/actuator/health", "/actuator/health/readiness",
-                    "/actuator/info", "/actuator/prometheus", "/error")) {
+                    "/actuator/info", "/error")) {
 
                 assertThat(complet.contient(chemin)).isTrue();
                 assertThat(estPermisParUnMotif(complet, chemin))

@@ -405,7 +405,19 @@ public class JwtWebFilter implements WebFilter {
                 // (prefixe). GET seul en pratique ; l'ecriture reste sous /admin.
                 || path.equals("/api/v1/settings/events")
                 || path.startsWith("/api/v1/settings/events/")
-                || path.startsWith("/actuator/")
+                // Seules les sondes de SANTE (et /info, benin) sont publiques a
+                // l'entree : Consul interroge /actuator/health et
+                // /actuator/health/liveness sans jeton. Le `startsWith("/actuator/")`
+                // qui etait ici rendait TOUT actuator public — dont
+                // /actuator/prometheus, mesure a 2750 lignes fuitant les chemins
+                // machine (path="/Users/.../Restart/...") et la topologie des
+                // routes. Le reste d'actuator tombe desormais sous
+                // .pathMatchers("/actuator/**").hasRole("ADMIN") de SecurityConfig
+                // (le permitAll des sondes derive de CheminsPublics.SONDES, d'ou
+                // prometheus a aussi ete retire).
+                || path.equals("/actuator/health")
+                || path.startsWith("/actuator/health/")
+                || path.equals("/actuator/info")
                 || path.equals("/")
                 || path.startsWith("/.well-known/")
                 || path.startsWith("/swagger-ui")

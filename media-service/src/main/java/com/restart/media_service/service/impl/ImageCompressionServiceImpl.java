@@ -37,6 +37,12 @@ public class ImageCompressionServiceImpl implements ImageCompressionService {
     @Value("${media.thumbnail.max-image-height:4096}")
     private int maxImageHeight;
 
+    /* Qualité JPEG du ré-encodage des images publiques : haute pour limiter le
+     * flou sur le texte et les contours d'un logo ou d'une affiche, là où la
+     * compression des pièces privées vise 0.85. Le but n'est pas de gagner des
+     * octets mais de ne garder que les pixels. */
+    private static final float QUALITE_REENCODAGE_PUBLIC = 0.92f;
+
     @Override
     public Mono<byte[]> compressImage(byte[] imageContent) {
         return compressImage(imageContent, defaultQuality);
@@ -143,5 +149,107 @@ public class ImageCompressionServiceImpl implements ImageCompressionService {
                 return imageContent;
             }
         }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    @Override
+    public Mono<byte[]> reencoderImagePublique(byte[] imageContent, String mimeType) {
+        return Mono.fromCallable(() -> {
+            try {
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(imageContent));
+                if (image == null) {
+                    // Format non décodable (webp sous JDK 17). On rend l'original :
+                    // le contrôle des octets magiques en amont a déjà confirmé un
+                    // vrai conteneur image, et l'analyse de netteté refusera de
+                    // toute façon une image publique illisible. Voir javadoc de
+                    // l'interface.
+                    log.warn("Image publique non décodable par ImageIO ({}) : ré-encodage ignoré", mimeType);
+                    return imageContent;
+                }
+
+                String format = choisirFormatDeReencodage(mimeType, image);
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                if ("png".equals(format)) {
+                    // PNG sans perte : bords nets d'un logo, transparence préservée.
+                    ImageIO.write(image, "png", baos);
+                } else {
+                    ecrireJpegHauteQualite(image, baos);
+                }
+
+                byte[] reencode = baos.toByteArray();
+                if (reencode.length == 0) {
+                    log.warn("Ré-encodage ({}) a produit 0 octet : on garde l'original", format);
+                    return imageContent;
+                }
+                log.info("Image publique ré-encodée en {} : {} -> {} octets",
+                    format, imageContent.length, reencode.length);
+                return reencode;
+
+            } catch (Exception e) {
+                // Échec imprévu après un décodage réussi (très rare) : on rend
+                // l'original plutôt que de faire échouer un envoi déjà validé par
+                // le scan de type réel. Le fichier n'est alors pas « neutralisé »,
+                // mais il est bien une image.
+                log.error("Ré-encodage de l'image publique échoué : on garde l'original", e);
+                return imageContent;
+            }
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
+     * Choisit le format de sortie du ré-encodage.
+     *
+     * <p>PNG sans perte dès qu'il y a de la transparence (un logo), ou quand la
+     * source est un PNG/GIF — ces images ont des aplats et du texte nets qu'un
+     * JPEG floute. JPEG haute qualité pour le reste (des photos), où le PNG
+     * gonflerait inutilement le poids.
+     */
+    private String choisirFormatDeReencodage(String mimeType, BufferedImage image) {
+        if (image.getColorModel().hasAlpha()) {
+            return "png";
+        }
+        String type = mimeType == null ? "" : mimeType.toLowerCase();
+        if (type.contains("png") || type.contains("gif")) {
+            return "png";
+        }
+        return "jpg";
+    }
+
+    /**
+     * Écrit l'image en JPEG à {@link #QUALITE_REENCODAGE_PUBLIC}.
+     *
+     * <p>Le JPEG n'a pas de canal alpha : une image transparente est d'abord
+     * aplatie sur un fond blanc, sinon la transparence deviendrait du noir. En
+     * pratique {@link #choisirFormatDeReencodage} oriente déjà les images à
+     * alpha vers le PNG ; ce garde-fou couvre les cas où une image sans type
+     * clair arrive ici malgré tout.
+     */
+    private void ecrireJpegHauteQualite(BufferedImage image, ByteArrayOutputStream baos) throws Exception {
+        BufferedImage rgb = image;
+        if (image.getColorModel().hasAlpha()) {
+            rgb = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = rgb.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, image.getWidth(), image.getHeight());
+            g.drawImage(image, 0, 0, null);
+            g.dispose();
+        }
+
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpg");
+        if (!writers.hasNext()) {
+            // Pas d'écrivain paramétrable : repli sur l'écriture simple.
+            ImageIO.write(rgb, "jpg", baos);
+            return;
+        }
+        ImageWriter writer = writers.next();
+        ImageOutputStream ios = ImageIO.createImageOutputStream(baos);
+        writer.setOutput(ios);
+        ImageWriteParam param = writer.getDefaultWriteParam();
+        if (param.canWriteCompressed()) {
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(QUALITE_REENCODAGE_PUBLIC);
+        }
+        writer.write(null, new IIOImage(rgb, null, null), param);
+        ios.close();
+        writer.dispose();
     }
 }

@@ -23,6 +23,7 @@ import com.restart.market_service.service.StatistiquesBoutiqueService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -218,6 +219,10 @@ public class BoutiqueController {
             description = "Remplacement complet, ordre compris. Les fichiers vivent chez "
                     + "media-service ; seuls leurs identifiants arrivent ici.")
     public Mono<Void> photos(@AuthenticationPrincipal Jwt jeton, @PathVariable UUID produitId,
+                             // Liste bornee : un corps non plafonne laisse un vendeur
+                             // envoyer des dizaines de milliers d'elements et saturer
+                             // memoire et base. Une galerie produit n'excede jamais 30 photos.
+                             @Size(max = 30, message = "Au plus 30 photos par article")
                              @Valid @RequestBody List<PhotoRequest> photos) {
         return produits.remplacerLesPhotos(jeton.getSubject(), produitId, photos);
     }
@@ -227,6 +232,9 @@ public class BoutiqueController {
     @Operation(summary = "Remplacer les declinaisons (couleur, taille, prix, stock)")
     public Mono<Void> variantes(@AuthenticationPrincipal Jwt jeton,
                                 @PathVariable UUID produitId,
+                                // Liste bornee (cf. photos) : au plus 200 declinaisons,
+                                // soit bien plus que tout croisement couleur x taille reel.
+                                @Size(max = 200, message = "Au plus 200 declinaisons par article")
                                 @Valid @RequestBody List<VarianteRequest> variantes) {
         return produits.remplacerLesVariantes(jeton.getSubject(), produitId, variantes);
     }
@@ -236,6 +244,8 @@ public class BoutiqueController {
     @Operation(summary = "Remplacer les caracteristiques libres")
     public Mono<Void> caracteristiques(
             @AuthenticationPrincipal Jwt jeton, @PathVariable UUID produitId,
+            // Liste bornee (cf. photos) : au plus 100 caracteristiques libres.
+            @Size(max = 100, message = "Au plus 100 caracteristiques par article")
             @Valid @RequestBody List<CaracteristiqueRequest> caracteristiques) {
         return produits.remplacerLesCaracteristiques(jeton.getSubject(), produitId,
                 caracteristiques);
@@ -247,6 +257,8 @@ public class BoutiqueController {
             description = "Contenu affiche sur la fiche : renvoie en moderation.")
     public Mono<Void> pointsCles(@AuthenticationPrincipal Jwt jeton,
                                  @PathVariable UUID produitId,
+                                 // Liste bornee (cf. photos) : au plus 20 puces mises en avant.
+                                 @Size(max = 20, message = "Au plus 20 points-cles par article")
                                  @Valid @RequestBody List<PointCleRequest> pointsCles) {
         return produits.remplacerLesPointsCles(jeton.getSubject(), produitId, pointsCles);
     }

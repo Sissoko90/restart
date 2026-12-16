@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -102,8 +103,19 @@ public class PolitiqueDeSecuriteController {
             @ApiResponse(responseCode = "200", description = "Parametre modifie et publie"),
             @ApiResponse(responseCode = "400",
                     description = "Cle inconnue, type incorrect, ou valeur hors bornes. "
-                            + "Le message nomme la borne franchie.")
+                            + "Le message nomme la borne franchie."),
+            @ApiResponse(responseCode = "403",
+                    description = "Parametre CRITIQUE (obligation 2FA, seuils de "
+                            + "verrouillage) : sa modification est reservee au SUPER_ADMIN.")
     })
+    // Escalade par PARAMETRE, et non par endpoint : un ADMIN garde la main sur
+    // les reglages d'exploitation, mais retirer une obligation de 2FA ou
+    // relacher un seuil de verrouillage exige le SUPER_ADMIN. La condition est
+    // evaluee avant la methode ; `#cle` est le segment d'URL (compilation
+    // `-parameters`). Une cle NON critique ou INCONNUE passe pour l'ADMIN —
+    // l'inconnue sera refusee en 400 par le service, message plus juste qu'un 403.
+    @PreAuthorize("hasRole('SUPER_ADMIN') or "
+            + "!T(com.restart.security_service.enums.ParametreDeSecurite).estCritique(#cle)")
     public Mono<ResponseEntity<ParametreResponse>> changer(
             @PathVariable String cle,
             @Valid @RequestBody ChangementDeParametreRequest requete) {
@@ -123,7 +135,17 @@ public class PolitiqueDeSecuriteController {
                     defaut figerait la valeur : un changement de defaut dans une \
                     version ulterieure ne s'appliquerait plus jamais a cette \
                     installation, qui se croirait pourtant remise a zero.""")
-    @ApiResponse(responseCode = "200", description = "Parametre revenu a son defaut")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Parametre revenu a son defaut"),
+            @ApiResponse(responseCode = "403",
+                    description = "Parametre CRITIQUE : sa remise au defaut est reservee "
+                            + "au SUPER_ADMIN (meme regle que la modification).")
+    })
+    // Meme escalade que `changer` : remettre un parametre critique a son defaut
+    // est aussi un changement de securite (p. ex. ramener l'obligation de 2FA
+    // admin a sa valeur par defaut).
+    @PreAuthorize("hasRole('SUPER_ADMIN') or "
+            + "!T(com.restart.security_service.enums.ParametreDeSecurite).estCritique(#cle)")
     public Mono<ResponseEntity<ParametreResponse>> remettreAuDefaut(@PathVariable String cle) {
         return AppelantAdministrateur.identifiant()
                 .flatMap(auteur -> politique.remettreAuDefaut(cle, auteur))

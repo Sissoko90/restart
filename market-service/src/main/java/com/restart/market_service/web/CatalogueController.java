@@ -63,15 +63,23 @@ public class CatalogueController {
 
     /**
      * Enregistre un terme recherché (best-effort, détaché). Normalisé en
-     * minuscules, espaces repliés, 2 à 100 caractères ; en dehors, on ignore.
+     * minuscules, espaces repliés, 2 à 40 caractères ; en dehors, on ignore.
      * Alimente « les mots les plus recherchés » (RechercheController).
+     *
+     * <h3>Pourquoi normaliser ET borner</h3>
+     *
+     * Ce chemin est PUBLIC et l'index n'est pas modéré : sans garde-fou, chaque
+     * appelant anonyme peut y écrire ce qu'il veut. La normalisation (trim,
+     * minuscules, espaces repliés) évite que « Bazin », « bazin » et
+     * « bazin  » comptent pour trois termes distincts, et la borne haute (40)
+     * empêche d'enfler l'index — et donc l'accueil — avec des chaînes forgées.
      */
     private void compterLaRecherche(String q) {
         if (q == null) {
             return;
         }
         String terme = q.trim().toLowerCase().replaceAll("\\s+", " ");
-        if (terme.length() < 2 || terme.length() > 100) {
+        if (terme.length() < 2 || terme.length() > 40) {
             return;
         }
         recherches.incrementer(terme, java.time.LocalDateTime.now())
@@ -109,11 +117,18 @@ public class CatalogueController {
             @RequestParam(required = false) Integer taille) {
         int p = pagination.page(page);
         int t = pagination.taille(taille);
-        // Compte le terme recherché (best-effort) pour « les plus recherchés ».
-        compterLaRecherche(q);
         // VITRINE : portee publique (approuves seulement), meme pour un admin.
         return portees.couranteVitrine()
-                .flatMap(portee -> produits.catalogue(portee, categorie, boutique, q, p, t));
+                .flatMap(portee -> produits.catalogue(portee, categorie, boutique, q, p, t))
+                // On n'indexe le terme (best-effort) QUE s'il a donne des resultats
+                // dans la portee de l'appelant. Compter une recherche infructueuse
+                // laisserait un anonyme pousser des mots-cles bidon vers l'accueil
+                // (« les plus recherches ») sans qu'aucun article ne leur corresponde.
+                .doOnNext(resultat -> {
+                    if (resultat.total() > 0) {
+                        compterLaRecherche(q);
+                    }
+                });
     }
 
     @GetMapping("/{produitId}")

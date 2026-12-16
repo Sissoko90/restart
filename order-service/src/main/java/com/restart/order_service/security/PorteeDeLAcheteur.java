@@ -25,8 +25,12 @@ import java.util.UUID;
  * @param pays         code a deux lettres, ou nul si user-service n'a pas
  *                     repondu. Nul interdit de commander : voir
  *                     {@code OrderException.paysInconnu()}
- * @param boutiqueId   la boutique de l'acheteur s'il en a une, pour qu'un
- *                     vendeur puisse commander ses propres articles
+ * @param boutiqueId   la boutique du demandeur s'il en a une. Elle sert a deux
+ *                     choses : laisser le proprietaire voir les commandes de sa
+ *                     boutique, et REFUSER qu'il commande ses propres articles
+ *                     (un vendeur n'achete pas chez lui — voir
+ *                     {@code CommandeServiceImpl}). Nul pour un simple acheteur,
+ *                     qui n'est alors jamais concerne par ce refus
  * @param professionnel si vrai, il voit les articles reserves aux pro et ceux
  *                      des autres pays
  */

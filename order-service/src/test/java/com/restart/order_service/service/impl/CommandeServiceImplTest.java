@@ -36,6 +36,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -80,6 +81,7 @@ class CommandeServiceImplTest {
     private MachineDeCommande machine;
     private OrderMetrics metriques;
     private SimpleMeterRegistry registre;
+    private com.restart.order_service.service.ServiceDePromo promos;
     private CommandeServiceImpl service;
 
     private Panier panier;
@@ -95,10 +97,16 @@ class CommandeServiceImplTest {
         registre = new SimpleMeterRegistry();
         metriques = new OrderMetrics(registre);
 
+        // Le panier se ferme desormais ATOMIQUEMENT au depart : par defaut le
+        // verrou est accorde (1 ligne) et la reouverture reussit. Les tests qui
+        // portent sur la concurrence redefinissent marquerEnTraitement.
+        when(paniers.marquerEnTraitement(any())).thenReturn(Mono.just(1));
+        when(paniers.rouvrir(any())).thenReturn(Mono.just(1));
+
         // Les paniers de test ne portent pas de code promo : resoudreRemise
         // court-circuite sans appeler le service de promo. Le mock satisfait le
-        // constructeur.
-        var promos = mock(com.restart.order_service.service.ServiceDePromo.class);
+        // constructeur ; les tests de restitution le pilotent explicitement.
+        promos = mock(com.restart.order_service.service.ServiceDePromo.class);
         service = new CommandeServiceImpl(commandes, lignesDeCommande, paniers,
                 lignesDePanier, stock, machine, metriques, promos,
                 new BigDecimal("5.00"), 30L);
@@ -895,6 +903,216 @@ class CommandeServiceImplTest {
             assertThat(l.getCanal()).isEqualTo(CanalVente.DETAIL);
             assertThat(l.isSousPromotion()).isFalse();
             assertThat(l.getPrixReference()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Un vendeur n'achete pas chez lui")
+    class AchatChezSoi {
+
+        /**
+         * Rien cote serveur n'empechait un vendeur d'acheter ses propres
+         * articles — seul le frontend le bloquait, et un appel direct a la
+         * passerelle le contournait. On refuse desormais, et le stock reserve
+         * avant le refus est rendu par la compensation.
+         */
+        @Test
+        @DisplayName("commander un article de SA boutique est refuse (400), stock rendu")
+        void achatDeSesPropresArticlesRefuse() {
+            UUID maBoutique = UUID.randomUUID();
+            PorteeDeLAcheteur vendeur = new PorteeDeLAcheteur(ACHETEUR, "ML", maBoutique, true);
+
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(maBoutique, 10000L, 1))));
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.passerCommande(vendeur, LIVRAISON))
+                    .expectErrorSatisfies(erreur -> {
+                        assertThat(erreur)
+                                .withFailMessage("""
+                                        Un vendeur a pu commander ses propres articles.
+                                        """)
+                                .isInstanceOf(RefusExplique.class);
+                        assertThat(((RefusExplique) erreur).getStatusCode())
+                                .withFailMessage("Le refus doit etre un 400, pas une 500.")
+                                .isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(erreur.getMessage()).contains("propre boutique");
+                    })
+                    .verify();
+
+            verify(stock)
+                    .rendre(any());
+            verify(paniers).rouvrir(any());
+        }
+
+        /** Un simple acheteur (sans boutique) n'est jamais concerne par ce refus. */
+        @Test
+        @DisplayName("un acheteur SANS boutique n'est jamais bloque")
+        void acheteurSansBoutiquePasse() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            laBaseAccepteLesEcritures();
+
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
+                    .assertNext(rendues -> assertThat(rendues).hasSize(1))
+                    .verifyComplete();
+        }
+
+        /** Un vendeur peut acheter chez une AUTRE boutique : seule la sienne est fermee. */
+        @Test
+        @DisplayName("un vendeur achete chez une autre boutique sans souci")
+        void vendeurAcheteAilleurs() {
+            PorteeDeLAcheteur vendeur =
+                    new PorteeDeLAcheteur(ACHETEUR, "ML", UUID.randomUUID(), true);
+
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            laBaseAccepteLesEcritures();
+
+            StepVerifier.create(service.passerCommande(vendeur, LIVRAISON))
+                    .assertNext(rendues -> assertThat(rendues).hasSize(1))
+                    .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("Le panier se ferme atomiquement au depart")
+    class FermetureAtomique {
+
+        /**
+         * Deux POST /orders/commandes concurrents : le second trouve le panier
+         * deja EN_COURS (zero ligne verrouillee) et doit etre refuse, SANS
+         * reserver de stock et sans rouvrir un panier qu'il n'a pas ferme.
+         */
+        @Test
+        @DisplayName("un panier deja en traitement (course) est refuse sans reserver")
+        void panierDejaEnTraitementRefuse() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(paniers.marquerEnTraitement(panier.getId())).thenReturn(Mono.just(0));
+
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
+                    .expectErrorSatisfies(erreur -> {
+                        assertThat(erreur).isInstanceOf(RefusExplique.class);
+                        assertThat(((RefusExplique) erreur).getStatusCode())
+                                .isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(erreur.getMessage()).contains("en cours de traitement");
+                    })
+                    .verify();
+
+            verify(stock, never()).reserver(any());
+            verify(paniers, never()).rouvrir(any());
+        }
+
+        /**
+         * Le verrou est pose AVANT la reservation : c'est tout l'interet du
+         * correctif. Le poser apres (comme avant) laissait deux passages
+         * reserver et commander en parallele.
+         */
+        @Test
+        @DisplayName("le panier est verrouille AVANT la reservation")
+        void verrouPoseAvantReservation() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            laBaseAccepteLesEcritures();
+
+            service.passerCommande(PORTEE, LIVRAISON).block();
+
+            var ordre = inOrder(paniers, stock);
+            ordre.verify(paniers).marquerEnTraitement(panier.getId());
+            ordre.verify(stock).reserver(any());
+        }
+
+        /** Un echec posterieur au verrou ramene le panier a OUVERT (compensation). */
+        @Test
+        @DisplayName("un echec apres le verrou ramene le panier a OUVERT")
+        void echecRouvreLePanier() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            when(commandes.save(any(Commande.class)))
+                    .thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
+                    .expectError(IllegalStateException.class)
+                    .verify();
+
+            verify(paniers).rouvrir(panier.getId());
+        }
+    }
+
+    @Nested
+    @DisplayName("La restitution du code promo")
+    class RestitutionPromo {
+
+        private Commande commandeAvecCode(String code) {
+            Commande c = new Commande();
+            c.setId(UUID.randomUUID());
+            c.setNumero("CMD-PROMO");
+            c.setAuthUserId(ACHETEUR);
+            c.setStatut(StatutCommande.A_PAYER);
+            // NOT NULL en base, et la decomposition doit boucler.
+            c.setMontantArticles(10000L);
+            c.setCommissionMontant(500L);
+            c.setMontantDuALaBoutique(9500L);
+            c.setDevise("XOF");
+            c.setCodePromo(code);
+            return c;
+        }
+
+        /**
+         * L'usage a ete consomme au passage en caisse ; une commande annulee ne
+         * doit pas le retenir, sinon un code a plafond se bloque de lui-meme sur
+         * des ventes qui n'ont pas eu lieu.
+         */
+        @Test
+        @DisplayName("annuler une commande portant un code promo restitue l'usage")
+        void annulationRestitueLUsage() {
+            Commande c = commandeAvecCode("RESTART");
+
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(c));
+            when(machine.faireAvancer(any(), any(), any(), any(), any())).thenReturn(Mono.just(c));
+            when(commandes.save(any(Commande.class))).thenReturn(Mono.just(c));
+            when(lignesDeCommande.findByCommandeIdOrderByCreatedAtAsc(c.getId()))
+                    .thenReturn(Flux.empty());
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+            when(promos.restituerUnUsage("RESTART")).thenReturn(Mono.empty());
+
+            service.annulerParLAcheteur(PORTEE, c.getId(), "change d'avis").block();
+
+            verify(promos).restituerUnUsage("RESTART");
+        }
+
+        /** Une commande sans code n'a aucun usage a rendre : on n'appelle rien. */
+        @Test
+        @DisplayName("annuler une commande SANS code ne restitue rien")
+        void annulationSansCodeNeRestitueRien() {
+            Commande c = commandeAvecCode(null);
+
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(c));
+            when(machine.faireAvancer(any(), any(), any(), any(), any())).thenReturn(Mono.just(c));
+            when(commandes.save(any(Commande.class))).thenReturn(Mono.just(c));
+            when(lignesDeCommande.findByCommandeIdOrderByCreatedAtAsc(c.getId()))
+                    .thenReturn(Flux.empty());
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+
+            service.annulerParLAcheteur(PORTEE, c.getId(), null).block();
+
+            verify(promos, never()).restituerUnUsage(any());
         }
     }
 

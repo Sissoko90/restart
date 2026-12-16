@@ -405,6 +405,46 @@ class RetourServiceImplTest {
             verify(machine).faireAvancer(any(), eq(StatutCommande.REMBOURSEE),
                     any(), any(), any());
         }
+
+        /**
+         * LE SUR-REMBOURSEMENT QUE CE TEST FERME.
+         *
+         * <p>L'acheteur a paye montant_articles MOINS la remise du code promo.
+         * Rembourser le brut rendrait a l'acheteur plus que ce qu'il a verse des
+         * qu'un code s'est applique — Sankadi financerait la difference. On
+         * rembourse donc le net : 10000 - 1500 = 8500.
+         */
+        @Test
+        @DisplayName("le remboursement retranche la remise du code promo")
+        void remboursementRetrancheLaRemise() {
+            commande.setMontantArticles(10000L);
+            commande.setMontantRemise(1500L);
+
+            Retour recu = retour(StatutRetour.RECU);
+            recu.setRecuLe(LocalDateTime.now());
+            when(retours.findById(any(UUID.class))).thenReturn(Mono.just(recu));
+            leVerrouAccepte(StatutRetour.RECU);
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+            when(machine.faireAvancer(any(), any(), any(), any(), any()))
+                    .thenReturn(Mono.just(commande));
+
+            java.util.concurrent.atomic.AtomicReference<Retour> ecrit =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            when(retours.save(any(Retour.class))).thenAnswer(appel -> {
+                ecrit.set(appel.getArgument(0));
+                return Mono.just(appel.getArgument(0));
+            });
+
+            service.rembourser(recu.getId(), "agent").block();
+
+            assertThat(ecrit.get().getMontantRembourse())
+                    .withFailMessage("""
+                            Le remboursement rend le BRUT au lieu du net paye.
+
+                            Avec un code promo, Sankadi financerait la remise en \
+                            la rendant une seconde fois a l'acheteur.""")
+                    .isEqualTo(8500L);
+        }
     }
 
     @Nested

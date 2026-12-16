@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.reactive.function.BodyInserters;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -55,18 +57,17 @@ import static org.mockito.Mockito.when;
  *       n'est pas moi », le blocage <i>est</i> l'objet de la requête.</li>
  * </ol>
  *
- * <h2>Ce qui N'EST PAS corrigé, et pourquoi</h2>
+ * <h2>Le GET ne mute plus : l'action est un POST</h2>
  *
- * Le jeton voyage dans la <b>chaîne de requête</b> d'un GET, donc dans les
- * journaux d'accès, l'historique du navigateur et l'en-tête {@code Referer}.
- * C'est la même exposition que celle corrigée ailleurs dans ce dépôt pour les
- * données personnelles — mais ici, la contrainte est réelle : un lien cliqué
- * depuis un courriel ne peut être qu'un GET avec paramètres.
+ * {@code GET /admin/confirm} débloquait ou bloquait directement. Un GET est
+ * réputé sûr : les clients de messagerie et antivirus <b>préchargent</b> les
+ * liens, ce qui déclenchait l'action sans clic. Désormais le GET ne REND qu'une
+ * page avec un bouton ; la mutation vit sur {@code POST /admin/confirm}, jeton et
+ * action dans le CORPS (donc hors des journaux d'accès). Ces tests exercent le
+ * POST, et {@link NePasMuterSurGet} vérifie que le GET ne touche à rien.
  *
- * <p>Le risque résiduel est borné par deux propriétés vérifiées ci-dessous : le
- * jeton <b>expire</b> et il est <b>invalidé à l'usage</b>. Changer cela
- * demanderait une page intermédiaire qui poste le jeton, donc une modification
- * du parcours par courriel.
+ * <p>Le risque résiduel restant est borné par deux propriétés vérifiées
+ * ci-dessous : le jeton <b>expire</b> et il est <b>invalidé à l'usage</b>.
  */
 @DisplayName("AdminController - confirmation d'accès administrateur")
 class AdminConfirmationTest {
@@ -114,7 +115,17 @@ class AdminConfirmationTest {
         return user;
     }
 
+    /** L'action passe par un POST, jeton et action dans le corps (formulaire). */
     private WebTestClient.ResponseSpec confirmer(String jeton, String action) {
+        return client.post()
+                .uri("/admin/confirm")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(BodyInserters.fromFormData("token", jeton).with("action", action))
+                .exchange();
+    }
+
+    /** Le GET d'affichage : il ne doit RIEN modifier. */
+    private WebTestClient.ResponseSpec afficher(String jeton, String action) {
         return client.get()
                 .uri(uri -> uri.path("/admin/confirm")
                         .queryParam("token", jeton)
@@ -299,6 +310,39 @@ class AdminConfirmationTest {
 
             verify(userRepository, never()).save(any());
             verify(valeurs, never()).set(anyString(), anyString(), any(Duration.class));
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Le GET d'affichage ne mute RIEN (anti-préchargement)")
+    class NePasMuterSurGet {
+
+        @Test
+        @DisplayName("GET action=block : rend une page, n'écrit AUCUN blocage")
+        void getNeBloquePas() {
+            // LE DEFAUT corrige. Un GET etait repute sur : les clients de
+            // messagerie et antivirus prechargeaient le lien, ce qui declenchait
+            // le blocage sans clic. Le GET ne fait plus que rendre une page.
+            afficher(JETON, "block")
+                    .expectStatus().isOk()
+                    .expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML);
+
+            verify(valeurs, never()).set(anyString(), anyString(), any(Duration.class));
+            verify(userRepository, never()).save(any());
+            // Pas meme une lecture par jeton : la page ne touche pas la base.
+            verify(userRepository, never()).findByAdminConfirmationToken(anyString());
+        }
+
+        @Test
+        @DisplayName("GET action=confirm : rend une page, ne débloque RIEN")
+        void getNeDebloquePas() {
+            afficher(JETON, "confirm")
+                    .expectStatus().isOk()
+                    .expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML);
+
+            verify(userRepository, never()).save(any());
+            verify(userRepository, never()).findByAdminConfirmationToken(anyString());
         }
     }
 }

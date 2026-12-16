@@ -124,18 +124,52 @@ public class CommandeServiceImpl implements ICommandeService {
         return paniers.ouvertDe(portee.authUserId())
                 .switchIfEmpty(Mono.error(() -> new RefusExplique(HttpStatus.BAD_REQUEST,
                         "Aucun panier ouvert")))
-                .flatMap(panier -> lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId())
-                        .collectList()
-                        .flatMap(lignes -> lignes.isEmpty()
-                                ? Mono.error(new RefusExplique(HttpStatus.BAD_REQUEST,
-                                        "Le panier est vide"))
-                                : reserverPuisEcrire(portee, panier, lignes, livraison)))
+                // LE PANIER EST FERME ATOMIQUEMENT ICI, AU DEPART, et non apres
+                // la reservation. Deux POST /orders/commandes concurrents lisent
+                // le meme panier OUVERT ; sans ce verrou pose d'emblee, les deux
+                // reservaient le stock et creaient chacun leur jeu de commandes,
+                // avec deux usages du code promo pour un seul panier. L'UPDATE
+                // conditionnel (WHERE statut = 'OUVERT') ne peut reussir qu'une
+                // fois : le second passage recoit zero ligne et est refuse.
+                .flatMap(panier -> paniers.marquerEnTraitement(panier.getId())
+                        .flatMap(verrouille -> {
+                            if (verrouille == 0) {
+                                // Un autre passage en caisse a deja pris ce
+                                // panier. 409 : la demande est bien formee, c'est
+                                // l'etat qui s'y oppose. On NE rouvre PAS — ce
+                                // n'est pas nous qui l'avons ferme.
+                                return Mono.<List<CommandeResponse>>error(
+                                        RefusExplique.etatIncompatible(
+                                                "Ce panier est deja en cours de traitement"));
+                            }
+                            return lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId())
+                                    .collectList()
+                                    .flatMap(lignes -> lignes.isEmpty()
+                                            ? Mono.<List<CommandeResponse>>error(
+                                                    new RefusExplique(HttpStatus.BAD_REQUEST,
+                                                            "Le panier est vide"))
+                                            : reserverPuisEcrire(portee, panier, lignes, livraison))
+                                    // COMPENSATION DU VERROU : tout echec
+                                    // posterieur au verrouillage (panier vide,
+                                    // reservation, ecriture, refus d'achat chez
+                                    // soi) doit RAMENER le panier a OUVERT, sinon
+                                    // il reste bloque en EN_COURS pour toujours.
+                                    .onErrorResume(erreur -> rouvrirLePanier(panier)
+                                            .then(Mono.error(erreur)));
+                        }))
                 // Le refus de stock est compte ici et non dans le client : le
                 // client sert aussi l'affichage du panier, ou un article epuise
                 // n'est pas un refus de caisse. C'est le CHEMIN qui donne son
                 // sens a la mesure, pas le code HTTP.
+                //
+                // On EXCLUT les RefusExplique : le refus de stock est un
+                // OrderException « nu » (OrderException.stockIndisponible), tandis
+                // qu'un RefusExplique 409 ici decrit la DEMANDE — p. ex. « panier
+                // deja en cours de traitement ». Les confondre gonflerait la
+                // metrique de rupture de stock d'evenements qui n'en sont pas.
                 .doOnError(erreur -> {
                     if (erreur instanceof OrderException refus
+                            && !(erreur instanceof RefusExplique)
                             && refus.getStatusCode().value() == 409) {
                         metriques.refusDeStock();
                     }
@@ -221,6 +255,21 @@ public class CommandeServiceImpl implements ICommandeService {
                 .collect(Collectors.groupingBy(ClientMarketStock.LigneReservee::boutiqueId,
                         LinkedHashMap::new, Collectors.toList()));
 
+        // UN VENDEUR N'ACHETE PAS CHEZ LUI. La portee porte la boutique du
+        // demandeur (ou nul s'il n'en a pas) ; si l'une des commandes du panier
+        // vise sa propre boutique, on refuse. Cote serveur c'est la SEULE
+        // barriere : le frontend la pose deja, mais un appel direct a la
+        // passerelle la contournerait et laisserait un vendeur gonfler ses
+        // ventes ou detourner une promo sur son propre catalogue. Refus clair
+        // (400), jamais une 500. Un acheteur sans boutique n'est pas concerne.
+        // La reservation deja faite sera rendue par la compensation en amont
+        // (reserverPuisEcrire -> compenser), ce refus etant un echec posterieur
+        // a la reservation comme un autre.
+        if (portee.boutiqueId() != null && parBoutique.containsKey(portee.boutiqueId())) {
+            return Mono.error(RefusExplique.demandeInvalide(
+                    "Vous ne pouvez pas commander les articles de votre propre boutique"));
+        }
+
         LinkedHashMap<UUID, Long> montantParBoutique = new LinkedHashMap<>();
         Map<UUID, String> deviseParBoutique = new java.util.HashMap<>();
         parBoutique.forEach((boutique, ls) -> {
@@ -242,7 +291,15 @@ public class CommandeServiceImpl implements ICommandeService {
                                 entree.getValue(), livraison, plan.code(),
                                 plan.parts().getOrDefault(entree.getKey(), 0L)))
                         .collectList()
-                        .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites)));
+                        .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites))
+                        // RESTITUTION DE L'USAGE PROMO. resoudreRemise a deja
+                        // consomme un usage (honorerUnUsage) ; si l'ecriture des
+                        // commandes echoue ensuite, cet usage est debite pour une
+                        // commande qui n'existe pas. On le rend, puis on propage
+                        // l'erreur (la restitution du stock reste faite plus haut
+                        // par compenser). Rien a rendre si aucun code.
+                        .onErrorResume(erreur -> restituerLeCode(plan.code())
+                                .then(Mono.error(erreur))));
     }
 
     /** Le code promo retenu et sa repartition par boutique ; vide si aucun code. */
@@ -403,6 +460,60 @@ public class CommandeServiceImpl implements ICommandeService {
         return paniers.save(panier);
     }
 
+    /**
+     * Ramene a OUVERT un panier verrouille EN_COURS, quand le passage en caisse
+     * echoue apres le verrou.
+     *
+     * <p>Best-effort : si la reouverture echoue — typiquement parce que
+     * l'acheteur s'est deja constitue un nouveau panier OUVERT entre-temps et que
+     * l'index unique partiel refuse un second OUVERT — on n'ecrase PAS l'erreur
+     * d'origine. Le panier EN_COURS reste sans consequence (l'acheteur en a un
+     * autre), et l'erreur reelle du passage en caisse remonte intacte.
+     */
+    private Mono<Void> rouvrirLePanier(Panier panier) {
+        return paniers.rouvrir(panier.getId())
+                .doOnNext(lignes -> {
+                    if (lignes > 0) {
+                        log.info("Panier {} ramene a OUVERT apres echec du passage en caisse",
+                                panier.getId());
+                    }
+                })
+                .onErrorResume(erreur -> {
+                    log.warn("Panier {} NON rouvert ({})", panier.getId(),
+                            erreur.getClass().getSimpleName());
+                    return Mono.just(0);
+                })
+                .then();
+    }
+
+    /**
+     * Restitue l'usage d'un code promo, best-effort.
+     *
+     * <p>Ne fait jamais echouer l'appelant : une annulation ou une compensation
+     * ne doit pas echouer parce que le compteur d'un code n'a pas pu etre
+     * decremente. L'absence de code (commande sans promo) est un non-evenement.
+     */
+    private Mono<Void> restituerLeCode(String code) {
+        if (code == null) {
+            return Mono.empty();
+        }
+        return promos.restituerUnUsage(code)
+                .onErrorResume(erreur -> {
+                    // On ne journalise PAS la valeur du code : le garde-fou
+                    // AucunJustificatifDansLesJournaux refuse tout argument
+                    // nomme « code », et la classe de l'erreur suffit a
+                    // diagnostiquer un echec de restitution.
+                    log.warn("Usage d'un code promo NON restitue ({})",
+                            erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                });
+    }
+
+    /** La meme restitution, a partir du code resolu au passage en caisse. */
+    private Mono<Void> restituerLeCode(PromoCode code) {
+        return restituerLeCode(code == null ? null : code.getCode());
+    }
+
     @Override
     public Flux<CommandeResponse> mesCommandes(PorteeDeLAcheteur portee) {
         return commandes.findByAuthUserIdOrderByCreatedAtDesc(portee.authUserId())
@@ -468,6 +579,12 @@ public class CommandeServiceImpl implements ICommandeService {
         return machine.faireAvancer(commande, StatutCommande.ANNULEE, parQui, role, motif)
                 .flatMap(annulee -> inscrireLeMotif(annulee, motif))
                 .flatMap(annulee -> rendreLeStockDe(annulee).thenReturn(annulee))
+                // On RESTITUE l'usage du code promo si la commande en portait
+                // un : l'usage a ete consomme au passage en caisse, et une
+                // commande annulee (par l'acheteur ou par le balayeur des
+                // impayes) ne doit pas le retenir. Best-effort, comme le stock :
+                // l'acheteur a droit a son annulation.
+                .flatMap(annulee -> restituerLeCode(annulee.getCodePromo()).thenReturn(annulee))
                 .flatMap(annulee -> avecLignes(annulee, false));
     }
 

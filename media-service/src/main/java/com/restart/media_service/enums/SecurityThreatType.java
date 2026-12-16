@@ -10,6 +10,11 @@ public enum SecurityThreatType {
     PATH_TRAVERSAL("Tentative Path Traversal"),
     MALICIOUS_METADATA("Métadonnées malveillantes"),
     EXECUTABLE_CONTENT("Contenu exécutable détecté"),
+    // Le fichier se DECLARE image (en-tete multipart) mais son contenu n'en est
+    // pas une : octets magiques qui ne correspondent pas, ou octets qu'aucun
+    // lecteur ImageIO ne decode. C'est le cas du HTML/SVG/polyglotte deguise en
+    // image/png pour etre servi depuis le stockage.
+    FAKE_IMAGE_CONTENT("Contenu annoncé comme image mais non décodable"),
     SUSPICIOUS_MIME_TYPE("Type MIME suspect"),
     FILE_SIZE_ANOMALY("Taille de fichier anormale"),
     DUPLICATE_HASH("Hash dupliqué suspect"),

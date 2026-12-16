@@ -34,6 +34,33 @@ public interface PromoCodeRepository extends ReactiveCrudRepository<PromoCode, U
     Mono<Integer> incrementerUsage(UUID id);
 
     /**
+     * RESTITUE un usage consomme, de facon atomique, retrouve PAR CODE.
+     *
+     * <p>Appele quand une commande portant ce code est annulee (ou que son
+     * ecriture echoue apres l'increment) : sans restitution, chaque annulation
+     * laisserait un usage debite pour une vente qui n'a pas eu lieu, et un code
+     * a plafond finirait par se bloquer de lui-meme.
+     *
+     * <p>Le {@code WHERE usage_count > 0} est un plancher : on ne descend jamais
+     * sous zero, meme si la restitution est appelee une fois de trop. La
+     * recherche se fait par {@code code} et non par identifiant, parce que c'est
+     * la chaine de caractere que la commande a figee — pas d'identifiant de
+     * code sur la commande.
+     *
+     * @return le nombre de lignes touchees : 1 si un usage a ete rendu, 0 si le
+     *         code a disparu ou si son compteur etait deja a zero
+     */
+    @Modifying
+    @Query("""
+            UPDATE promo_code
+               SET usage_count = usage_count - 1,
+                   updated_at  = now()
+             WHERE code = :code
+               AND usage_count > 0
+            """)
+    Mono<Integer> restituerUsageParCode(String code);
+
+    /**
      * Les codes affichables a l'accueil : approuves, visibles, actifs et dans
      * leur fenetre. Du plus recent au plus ancien.
      */
