@@ -282,24 +282,31 @@ public class CommandeServiceImpl implements ICommandeService {
         long total = montantParBoutique.values().stream().mapToLong(Long::longValue).sum();
 
         return resoudreRemise(panier, montantParBoutique, deviseParBoutique, total)
-                .flatMap(plan -> Flux.fromIterable(parBoutique.entrySet())
-                        // concatMap : les commandes sont ecrites une a une. En
-                        // parallele, deux insertions pourraient tirer le meme
-                        // numero, et le second echouerait sur la contrainte
-                        // d'unicite.
-                        .concatMap(entree -> ecrireUneCommande(portee, entree.getKey(),
-                                entree.getValue(), livraison, plan.code(),
-                                plan.parts().getOrDefault(entree.getKey(), 0L)))
-                        .collectList()
-                        .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites))
-                        // RESTITUTION DE L'USAGE PROMO. resoudreRemise a deja
-                        // consomme un usage (honorerUnUsage) ; si l'ecriture des
-                        // commandes echoue ensuite, cet usage est debite pour une
-                        // commande qui n'existe pas. On le rend, puis on propage
-                        // l'erreur (la restitution du stock reste faite plus haut
-                        // par compenser). Rien a rendre si aucun code.
-                        .onErrorResume(erreur -> restituerLeCode(plan.code())
-                                .then(Mono.error(erreur))));
+                .flatMap(plan -> {
+                    // Les commandes de CE passage partagent un passage_id : il
+                    // permet de ne restituer l'usage promo qu'a l'annulation de
+                    // la DERNIERE d'entre elles (voir restituerSiDernier), alors
+                    // qu'un seul usage a ete consomme pour tout le passage.
+                    UUID passage = UUID.randomUUID();
+                    return Flux.fromIterable(parBoutique.entrySet())
+                            // concatMap : les commandes sont ecrites une a une. En
+                            // parallele, deux insertions pourraient tirer le meme
+                            // numero, et le second echouerait sur la contrainte
+                            // d'unicite.
+                            .concatMap(entree -> ecrireUneCommande(portee, entree.getKey(),
+                                    entree.getValue(), livraison, plan.code(),
+                                    plan.parts().getOrDefault(entree.getKey(), 0L), passage))
+                            .collectList()
+                            .flatMap(ecrites -> fermerLePanier(panier).thenReturn(ecrites))
+                            // RESTITUTION DE L'USAGE PROMO. resoudreRemise a deja
+                            // consomme un usage (honorerUnUsage) ; si l'ecriture des
+                            // commandes echoue ensuite, cet usage est debite pour une
+                            // commande qui n'existe pas. On le rend, puis on propage
+                            // l'erreur (la restitution du stock reste faite plus haut
+                            // par compenser). Rien a rendre si aucun code.
+                            .onErrorResume(erreur -> restituerLeCode(plan.code())
+                                    .then(Mono.error(erreur)));
+                });
     }
 
     /** Le code promo retenu et sa repartition par boutique ; vide si aucun code. */
@@ -330,7 +337,7 @@ public class CommandeServiceImpl implements ICommandeService {
             PorteeDeLAcheteur portee, UUID boutiqueId,
             List<ClientMarketStock.LigneReservee> reservees,
             PassageEnCaisseRequest livraison,
-            PromoCode code, long remisePart) {
+            PromoCode code, long remisePart, UUID passageId) {
 
         long montantArticles = reservees.stream()
                 .mapToLong(r -> r.prixUnitaire() * r.quantite())
@@ -342,6 +349,9 @@ public class CommandeServiceImpl implements ICommandeService {
         commande.setNumero(NumeroDeCommande.nouveau());
         commande.setAuthUserId(portee.authUserId());
         commande.setBoutiqueId(boutiqueId);
+        // Relie cette commande aux autres du meme passage en caisse (restitution
+        // de l'usage promo au dernier ; voir restituerSiDernier).
+        commande.setPassageId(passageId);
         // Le pays de la COMMANDE est celui de l'acheteur, et non celui du
         // produit : c'est lui qui determinera la livraison et la fiscalite.
         commande.setPays(portee.pays());
@@ -514,6 +524,32 @@ public class CommandeServiceImpl implements ICommandeService {
         return restituerLeCode(code == null ? null : code.getCode());
     }
 
+    /**
+     * Restitue l'usage du code promo UNIQUEMENT si la commande que l'on vient
+     * d'annuler etait la DERNIERE commande remisee encore active de son passage
+     * en caisse.
+     *
+     * <p>Un passage consomme UN usage (honorerUnUsage) mais produit une commande
+     * par boutique, chacune portant le code. Rendre l'usage a chaque annulation
+     * le rendrait plusieurs fois ; pire, annuler une sous-commande en gardant
+     * les autres remisees libererait l'usage tout en profitant encore de la
+     * remise — un contournement de plafond. On ne restitue donc qu'une fois, au
+     * dernier. La commande courante est deja passee en ANNULEE en base, donc
+     * exclue du comptage : un comptage a 0 signifie « c'etait la derniere ».
+     *
+     * <p>Rien a faire si la commande n'avait pas de code, ou pas de passage
+     * (commande anterieure a la migration V6).
+     */
+    private Mono<Void> restituerSiDernier(Commande annulee) {
+        if (annulee.getCodePromo() == null || annulee.getPassageId() == null) {
+            return Mono.empty();
+        }
+        return commandes.compterRemiseesActivesDuPassage(annulee.getPassageId())
+                .flatMap(restantes -> restantes > 0
+                        ? Mono.empty()
+                        : restituerLeCode(annulee.getCodePromo()));
+    }
+
     @Override
     public Flux<CommandeResponse> mesCommandes(PorteeDeLAcheteur portee) {
         return commandes.findByAuthUserIdOrderByCreatedAtDesc(portee.authUserId())
@@ -579,12 +615,15 @@ public class CommandeServiceImpl implements ICommandeService {
         return machine.faireAvancer(commande, StatutCommande.ANNULEE, parQui, role, motif)
                 .flatMap(annulee -> inscrireLeMotif(annulee, motif))
                 .flatMap(annulee -> rendreLeStockDe(annulee).thenReturn(annulee))
-                // On RESTITUE l'usage du code promo si la commande en portait
-                // un : l'usage a ete consomme au passage en caisse, et une
-                // commande annulee (par l'acheteur ou par le balayeur des
-                // impayes) ne doit pas le retenir. Best-effort, comme le stock :
-                // l'acheteur a droit a son annulation.
-                .flatMap(annulee -> restituerLeCode(annulee.getCodePromo()).thenReturn(annulee))
+                // On RESTITUE l'usage du code promo, mais UNE SEULE FOIS par
+                // passage en caisse : un panier donne N commandes qui partagent
+                // le meme code, alors qu'un seul usage a ete consomme. Restituer
+                // a chaque annulation rendrait l'usage plusieurs fois et
+                // laisserait contourner le plafond du code. restituerSiDernier ne
+                // rend donc l'usage qu'a l'annulation de la DERNIERE commande
+                // remisee du passage. Best-effort, comme le stock : l'acheteur a
+                // droit a son annulation.
+                .flatMap(annulee -> restituerSiDernier(annulee).thenReturn(annulee))
                 .flatMap(annulee -> avecLignes(annulee, false));
     }
 

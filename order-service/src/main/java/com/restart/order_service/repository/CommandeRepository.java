@@ -90,4 +90,20 @@ public interface CommandeRepository extends ReactiveCrudRepository<Commande, UUI
 
     @Query("SELECT COUNT(*) FROM commande WHERE statut = :statut")
     Mono<Long> compterParStatut(StatutCommande statut);
+
+    /**
+     * Combien de commandes REMISEES d'un meme passage en caisse sont encore
+     * actives (non annulees). Sert a ne restituer l'usage d'un code promo qu'au
+     * moment ou la DERNIERE commande remisee du passage est annulee : la
+     * commande que l'on vient d'annuler est deja passee en ANNULEE en base, donc
+     * exclue par {@code statut <> 'ANNULEE'}. Un resultat de 0 signifie qu'il
+     * n'en reste aucune autre : c'etait la derniere, on peut restituer.
+     */
+    @Query("""
+            SELECT COUNT(*) FROM commande
+             WHERE passage_id = :passageId
+               AND code_promo IS NOT NULL
+               AND statut <> 'ANNULEE'
+            """)
+    Mono<Long> compterRemiseesActivesDuPassage(UUID passageId);
 }

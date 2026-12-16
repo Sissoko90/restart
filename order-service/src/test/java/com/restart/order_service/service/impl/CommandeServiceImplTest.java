@@ -1080,9 +1080,10 @@ class CommandeServiceImplTest {
          * des ventes qui n'ont pas eu lieu.
          */
         @Test
-        @DisplayName("annuler une commande portant un code promo restitue l'usage")
-        void annulationRestitueLUsage() {
+        @DisplayName("annuler la DERNIERE commande remisee du passage restitue l'usage")
+        void annulationDerniereRestitueLUsage() {
             Commande c = commandeAvecCode("RESTART");
+            c.setPassageId(UUID.randomUUID());
 
             when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(c));
             when(machine.faireAvancer(any(), any(), any(), any(), any())).thenReturn(Mono.just(c));
@@ -1090,11 +1091,40 @@ class CommandeServiceImplTest {
             when(lignesDeCommande.findByCommandeIdOrderByCreatedAtAsc(c.getId()))
                     .thenReturn(Flux.empty());
             when(stock.rendre(any())).thenReturn(Mono.just(1));
+            // Aucune autre commande remisee active du passage : c'etait la derniere.
+            when(commandes.compterRemiseesActivesDuPassage(any())).thenReturn(Mono.just(0L));
             when(promos.restituerUnUsage("RESTART")).thenReturn(Mono.empty());
 
             service.annulerParLAcheteur(PORTEE, c.getId(), "change d'avis").block();
 
             verify(promos).restituerUnUsage("RESTART");
+        }
+
+        /**
+         * Le coeur du correctif : annuler UNE commande remisee d'un passage qui
+         * en compte d'autres encore actives NE restitue PAS l'usage. Sinon un
+         * acheteur annulerait une sous-commande en gardant les autres remisees,
+         * liberant l'usage tout en profitant encore de la remise — un
+         * contournement du plafond du code.
+         */
+        @Test
+        @DisplayName("annuler une commande d'un passage ou d'autres restent remisees ne restitue PAS")
+        void annulationNonDerniereNeRestituePas() {
+            Commande c = commandeAvecCode("RESTART");
+            c.setPassageId(UUID.randomUUID());
+
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(c));
+            when(machine.faireAvancer(any(), any(), any(), any(), any())).thenReturn(Mono.just(c));
+            when(commandes.save(any(Commande.class))).thenReturn(Mono.just(c));
+            when(lignesDeCommande.findByCommandeIdOrderByCreatedAtAsc(c.getId()))
+                    .thenReturn(Flux.empty());
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+            // Une autre commande remisee du meme passage reste active.
+            when(commandes.compterRemiseesActivesDuPassage(any())).thenReturn(Mono.just(1L));
+
+            service.annulerParLAcheteur(PORTEE, c.getId(), "une boutique sur deux").block();
+
+            verify(promos, never()).restituerUnUsage(any());
         }
 
         /** Une commande sans code n'a aucun usage a rendre : on n'appelle rien. */

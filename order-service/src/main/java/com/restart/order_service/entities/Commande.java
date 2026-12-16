@@ -80,6 +80,20 @@ public class Commande extends BaseEntity {
     @Column("remise_source")
     private String remiseSource;
 
+    /* ----------------------------------------------------------------------
+       LE PASSAGE EN CAISSE QUI A PRODUIT CETTE COMMANDE
+
+       Un panier donne N commandes (une par boutique) mais ne consomme l'usage
+       d'un code promo qu'UNE fois. Les commandes d'un meme passage partagent
+       ce passage_id : il permet de ne restituer l'usage qu'au moment ou la
+       DERNIERE commande remisee du passage est annulee, et non une fois par
+       commande (ce qui rendait l'usage plusieurs fois et laissait contourner
+       le plafond du code). Nul pour les commandes anterieures a la migration.
+       -------------------------------------------------------------------- */
+
+    @Column("passage_id")
+    private UUID passageId;
+
     @Column("a_payer_jusqu_au")
     private LocalDateTime aPayerJusquAu;
 
@@ -259,6 +273,14 @@ public class Commande extends BaseEntity {
 
     public void setRemiseSource(String remiseSource) {
         this.remiseSource = remiseSource;
+    }
+
+    public UUID getPassageId() {
+        return passageId;
+    }
+
+    public void setPassageId(UUID passageId) {
+        this.passageId = passageId;
     }
 
     public LocalDateTime getAPayerJusquAu() {
