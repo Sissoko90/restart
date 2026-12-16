@@ -262,6 +262,21 @@
 		  CVE. Propriete exposee par la BOM Spring Boot. -->
 		<kotlin.version>2.4.20</kotlin.version>
 		<!--
+		  Apache HttpComponents, amenes par config-service (serveur Spring Cloud
+		  Config). CVE revelees seulement apres le bump Boot 4.0.10 : tant que
+		  platform-commons echouait sur ses propres CVE, l'analyse OWASP n'allait
+		  jamais jusqu'a config-service. La BOM 4.0.10 epingle httpclient5 5.5.2
+		  et httpcore5 5.3.6, toutes deux vulnerables :
+		    CVE-2026-71290 (9.1) httpclient5 : verification du nom d'hote TLS
+		      silencieusement desactivee sur le transport async -> fixe en 5.6.4
+		    CVE-2026-64607      httpclient5 : fuite de connexion -> fixe en 5.6.3
+		    CVE-2026-54399 (7.5) httpcore5   : en-tetes HTTP/1 non bornes (DoS)
+		    CVE-2026-54428 (7.5) httpcore5-h2: HPACK non borne (DoS) -> 5.4.3
+		  httpcore5.version gouverne aussi httpcore5-h2. On vise les derniers
+		  correctifs alignes : httpclient5 5.6.5 declare httpcore5 5.4.4. -->
+		<httpclient5.version>5.6.5</httpclient5.version>
+		<httpcore5.version>5.4.4</httpcore5.version>
+		<!--
 		  Etait declare dans deux modules (media et user) et dans aucun
 		  pluginManagement : les huit autres prenaient la version du parent
 		  Spring Boot. Un plugin de COMPILATION qui diverge entre modules, c'est
