@@ -37,6 +37,18 @@ public interface IInternalAccountService {
     Mono<UserResponse> lireCompte(String userId);
 
     /**
+     * Active ou désactive un compte, à la demande d'un autre service (c'est
+     * user-service qui bannit/bloque/suspend). <b>Désactiver RÉVOQUE aussi les
+     * sessions en cours</b> : sans cela, un compte banni gardait un jeton d'accès
+     * vivant et un refresh token valide (30 j), et continuait d'accéder et de
+     * renouveler son accès — le bannissement n'avait aucun effet côté auth.
+     *
+     * @param userId identifiant technique
+     * @param actif  {@code false} = bannir/bloquer ; {@code true} = réactiver
+     */
+    Mono<Void> definirActif(String userId, boolean actif);
+
+    /**
      * Efface un compte a la demande d'un autre service.
      *
      * <p>Delegue a {@link IAccountErasureService#requestErasure} : inscription

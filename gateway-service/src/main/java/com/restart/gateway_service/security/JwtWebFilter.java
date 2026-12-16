@@ -194,21 +194,24 @@ public class JwtWebFilter implements WebFilter {
     }
 
     /**
-     * L'unique chemin ou un jeton de type {@code oauth2_temp} est recevable.
+     * Les SEULS chemins ou un jeton TEMPORAIRE d'OAuth2 (claim {@code etape}) est
+     * recevable : les trois etapes qui terminent un parcours social incomplet.
      *
-     * <p>Ce jeton est emis par auth-service a la fin d'un parcours OAuth2
-     * incomplet, et ne sert qu'a terminer l'inscription. Il voyage desormais
-     * dans {@code Authorization: Bearer} — un seul canal de justificatif pour
-     * tout le service — ce qui le fait passer par ce filtre.
+     * <p>Ce jeton est emis par auth-service a la fin d'un echange OAuth2 et ne
+     * sert qu'a completer le profil ou opposer le second facteur. Il voyage dans
+     * {@code Authorization: Bearer}, donc passe par ce filtre.
      *
-     * <p>{@code requireAccessToken} le refuserait : ce n'est pas un jeton
-     * d'acces, et il ne doit effectivement pas en ouvrir la surface. L'exception
-     * est donc <b>bornee a ce chemin</b>, ici comme dans auth-service, qui exige
-     * en outre l'autorite {@code ROLE_OAUTH2_TEMP}. Presente ailleurs, ce jeton
-     * est refuse des deux cotes.
+     * <p>{@code requireAccessToken} le refuse desormais ({@code JwtClaimsReader}
+     * rejette tout claim {@code etape} : ce n'est pas un jeton d'acces et il ne
+     * doit pas ouvrir la surface authentifiee). L'exception est donc <b>bornee a
+     * ces trois chemins</b>, ici comme dans auth-service qui le reconnait par son
+     * {@code etape}. Presente AILLEURS, ce jeton est refuse des deux cotes — ce
+     * qui ferme le contournement du second facteur social.
      */
-    private static final String CHEMIN_DU_JETON_TEMPORAIRE =
-            "/api/v1/auth-sdk/oauth2/complete-profile";
+    private static final java.util.Set<String> CHEMINS_DU_JETON_TEMPORAIRE = java.util.Set.of(
+            "/api/v1/auth-sdk/oauth2/complete-profile",
+            "/api/v1/auth-sdk/oauth2/2fa/send",
+            "/api/v1/auth-sdk/oauth2/2fa/verify");
 
     /**
      * L'analyseur JWT, construit UNE fois.
@@ -244,9 +247,9 @@ public class JwtWebFilter implements WebFilter {
 
             requireValidAudience(claims);
             // Le jeton temporaire d'OAuth2 n'est pas un jeton d'acces, et ne
-            // doit pas en ouvrir la surface : l'exception est bornee au seul
-            // chemin qui le consomme.
-            if (!CHEMIN_DU_JETON_TEMPORAIRE.equals(path)) {
+            // doit pas en ouvrir la surface : l'exception est bornee aux seuls
+            // chemins qui le consomment (profil + les deux etapes 2FA).
+            if (!CHEMINS_DU_JETON_TEMPORAIRE.contains(path)) {
                 requireAccessToken(claims);
             }
 

@@ -179,8 +179,28 @@ public class UserAdminServiceImpl implements UserAdminService {
                             // décision déjà écrite.
                             .flatMap(rafraichi -> auditerDecision(userId, decision,
                                     etatPrecedent, rafraichi.getStatus(), motif)
-                                    .thenReturn(rafraichi));
+                                    .thenReturn(rafraichi))
+                            // H4 : on PROPAGE l'état au compte d'identité (auth).
+                            // Point unique : toute décision (blocage, bannissement,
+                            // suspension, révocation, rétablissement) passe ici.
+                            .flatMap(this::synchroniserActifAuth);
                 });
+    }
+
+    /**
+     * Enforcement du bannissement/blocage : désactive (ou réactive) le compte
+     * d'identité côté auth-service selon le statut résultant, ce qui COUPE le
+     * login + le refresh et révoque les sessions. Sans cela, changer le statut
+     * ici ne coupait aucun accès (un banni gardait jeton et refresh). FAIL-CLOSED :
+     * si auth est injoignable, la décision remonte l'erreur et l'admin rejoue.
+     */
+    private Mono<User> synchroniserActifAuth(User compte) {
+        if (compte.getAuthUserId() == null) {
+            return Mono.just(compte);
+        }
+        boolean actif = compte.getStatus() == UserStatus.ACTIVE;
+        return clientIdentiteAuth.definirActif(compte.getAuthUserId(), actif)
+                .thenReturn(compte);
     }
 
     /** Le type d'audit correspondant à une décision administrative. */

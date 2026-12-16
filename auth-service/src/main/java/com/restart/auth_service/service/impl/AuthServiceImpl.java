@@ -786,6 +786,14 @@ public class AuthServiceImpl implements IAuthService {
                         // La protection existait, elle n'était simplement pas atteinte
                         // sur ce chemin.
                         .flatMap(this::ensureNotLocked)
+                        // H4 : un compte DÉSACTIVÉ (banni/bloqué par l'administration
+                        // via user-service → /internal/auth/.../actif/false) ne doit
+                        // plus renouveler son accès. Sans ce contrôle, son refresh
+                        // token (30 j) restait valide et le bannissement n'avait
+                        // aucun effet côté auth.
+                        .flatMap(user -> Boolean.TRUE.equals(user.getIsActive())
+                                ? Mono.just(user)
+                                : Mono.<User>error(new AuthException(ErrorCode.ACCOUNT_DISABLED)))
                         // Changement de mot de passe obligatoire : ce chemin ne
                         // passe pas par generateAuthResponse (il émet le jeton
                         // directement), donc la garde doit être posée ICI aussi —
@@ -903,9 +911,15 @@ public class AuthServiceImpl implements IAuthService {
                     if (!Boolean.TRUE.equals(user.getIsActive())) {
                         return Mono.error(new AuthException(ErrorCode.ACCOUNT_DISABLED));
                     }
-                    // Le mot de passe est vérifié AVANT l'OTP : un OTP intercepté
-                    // ne suffit pas à ouvrir une session.
-                    return verifyPassword(user, request.getPassword(), ipAddress, userAgent);
+                    // H2 : le VERROU est opposé AVANT le mot de passe, comme sur
+                    // /login. Sans cela, ce chemin permettait un brute-force de
+                    // mot de passe sans jamais verrouiller le compte, et servait
+                    // d'oracle de validité du mot de passe sur un compte déjà
+                    // verrouillé. Le mot de passe est vérifié AVANT l'OTP : un OTP
+                    // intercepté ne suffit pas à ouvrir une session.
+                    return ensureNotLocked(user)
+                            .flatMap(deverrouille -> verifyPassword(
+                                    deverrouille, request.getPassword(), ipAddress, userAgent));
                 })
                 .flatMap(user -> verificationCodeService.validateCode(
                                 request.getPhoneNumber(), request.getOtp(),
@@ -1041,7 +1055,12 @@ public class AuthServiceImpl implements IAuthService {
                     if (!Boolean.TRUE.equals(user.getIsActive())) {
                         return Mono.error(new AuthException(ErrorCode.ACCOUNT_DISABLED));
                     }
-                    return verifyPassword(user, request.getPassword(), ipAddress, userAgent);
+                    // H2 : verrou AVANT le mot de passe (comme /login) — sinon ce
+                    // chemin permet un brute-force sans verrouillage et un oracle
+                    // de mot de passe sur un compte verrouillé.
+                    return ensureNotLocked(user)
+                            .flatMap(deverrouille -> verifyPassword(
+                                    deverrouille, request.getPassword(), ipAddress, userAgent));
                 })
                 .flatMap(user -> verificationCodeService.validateCodeByEmail(
                                 request.getEmail(), request.getOtp(),

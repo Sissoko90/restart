@@ -55,7 +55,9 @@ class InternalAuthControllerTest {
     @BeforeEach
     void preparer() {
         InternalAuthController controleur =
-                new InternalAuthController(internalAccountService, userRoleManagementService);
+                new InternalAuthController(internalAccountService, userRoleManagementService,
+                        org.mockito.Mockito.mock(
+                                com.restart.auth_service.repository.UserRoleAssignmentRepository.class));
         client = WebTestClient.bindToController(controleur).build();
 
         // Le champ est pose APRES build(), et l'ordre n'est pas indifferent.

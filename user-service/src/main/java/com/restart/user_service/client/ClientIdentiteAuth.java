@@ -176,6 +176,23 @@ public class ClientIdentiteAuth {
     }
 
     /**
+     * Active ou désactive le COMPTE D'IDENTITÉ (auth-service) d'un utilisateur.
+     *
+     * <p>C'est l'enforcement du bannissement/blocage : changer le statut côté
+     * user-service ne coupe rien tant qu'auth-service laisse le compte se
+     * connecter et rafraîchir. {@code actif=false} désactive le compte ET révoque
+     * ses sessions ; {@code true} réactive. Secret inter-services exigé.
+     */
+    public Mono<Void> definirActif(String authUserId, boolean actif) {
+        return auth.put()
+                .uri("/internal/auth/users/{id}/actif/{actif}", authUserId, actif)
+                .header(SecurityConstants.HEADER_X_INTERNAL_SECRET, secretInterne)
+                .retrieve()
+                .toBodilessEntity()
+                .then();
+    }
+
+    /**
      * Oublie l'identité en cache d'un compte.
      *
      * <p>Exposée pour les cas où ce service apprend par un autre canal que

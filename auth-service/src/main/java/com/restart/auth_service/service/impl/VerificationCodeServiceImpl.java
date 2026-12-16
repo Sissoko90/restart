@@ -190,37 +190,42 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
     }
 
     @Override
-    @Transactional
+    // PAS de @Transactional : sur un mauvais code on incremente les tentatives
+    // PUIS on renvoie une erreur. Sous transaction, le rollback annulerait le
+    // compteur anti-force-brute (cf. verifierCodeSansConsommer).
     public Mono<Void> validateCode(String phoneNumber, String code, VerificationCodeType type) {
         log.info(ServiceConstants.LOG_INFO_VERIFYING_CODE, phoneNumber);
 
-        return verificationCodeRepository.findByPhoneNumberAndCodeAndType(phoneNumber, code, type)
+        // On cherche le code ACTIF par identifiant+type, PAS par la valeur saisie :
+        // chercher par valeur ferait qu'une mauvaise saisie ne trouve rien et
+        // n'incremente aucun compteur — un oracle de force brute sur les 6 chiffres.
+        return verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(phoneNumber, type)
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_INVALID)))
-                .flatMap(this::validateAndMarkUsed)
+                .flatMap(vc -> validerEtConsommer(vc, code))
                 .doOnSuccess(unused -> log.info("Code validation successful for phone: {}", phoneNumber))
                 .doOnError(AuthException.class,
                         e -> log.warn("Code validation failed for phone {}: {}", phoneNumber, e.getMessage()));
     }
 
     @Override
-    @Transactional
     public Mono<Void> validateCodeByEmail(String email, String code, VerificationCodeType type) {
         log.info(ServiceConstants.LOG_INFO_VERIFYING_CODE, email);
 
-        return verificationCodeRepository.findByEmailAndCodeAndType(email, code, type)
+        return verificationCodeRepository.findTopByEmailAndTypeOrderByCreatedAtDesc(email, type)
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_INVALID)))
-                .flatMap(this::validateAndMarkUsed)
+                .flatMap(vc -> validerEtConsommer(vc, code))
                 .doOnSuccess(unused -> log.info("Code validation successful for email: {}", email))
                 .doOnError(AuthException.class,
                         e -> log.warn("Code validation failed for email {}: {}", email, e.getMessage()));
     }
 
     /**
-     * Contrôle l'état du code puis le marque comme consommé.
-     * L'incrément du compteur de tentatives est conservé même en cas de succès :
-     * il sert de garde-fou en cas de rejeu.
+     * Contrôle une saisie contre le code ACTIF puis le consomme sur une bonne
+     * saisie. Sur une mauvaise saisie, incrémente le compteur (anti-force brute)
+     * et refuse ; au-delà de {@link AppConstants#MAX_VERIFICATION_ATTEMPTS}, le
+     * code est refusé quelle que soit la saisie. Comparaison à temps constant.
      */
-    private Mono<Void> validateAndMarkUsed(VerificationCode verificationCode) {
+    private Mono<Void> validerEtConsommer(VerificationCode verificationCode, String code) {
         String identifier = verificationCode.getEmail() != null
                 ? verificationCode.getEmail()
                 : verificationCode.getPhoneNumber();
@@ -238,10 +243,21 @@ public class VerificationCodeServiceImpl implements IVerificationCodeService {
             return Mono.error(new AuthException(ErrorCode.TOO_MANY_ATTEMPTS));
         }
 
+        boolean correspond = code != null && MessageDigest.isEqual(
+                verificationCode.getCode().getBytes(StandardCharsets.UTF_8),
+                code.getBytes(StandardCharsets.UTF_8));
+
+        if (!correspond) {
+            // Mauvaise saisie : on compte la tentative et on refuse.
+            verificationCode.setAttempts(verificationCode.getAttempts() + 1);
+            return verificationCodeRepository.save(verificationCode)
+                    .then(Mono.error(new AuthException(ErrorCode.VERIFICATION_CODE_INVALID)));
+        }
+
+        // Bonne saisie : on consomme.
         verificationCode.setAttempts(verificationCode.getAttempts() + 1);
         verificationCode.setIsUsed(true);
         verificationCode.setUsedAt(LocalDateTime.now());
-
         return verificationCodeRepository.save(verificationCode)
                 .doOnSuccess(saved -> log.info(
                         "Verification code successfully validated and marked as used for: {}", identifier))

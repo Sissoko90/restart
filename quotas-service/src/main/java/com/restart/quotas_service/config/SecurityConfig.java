@@ -65,6 +65,16 @@ public class SecurityConfig {
                         .pathMatchers(CHEMINS_PUBLICS.motifsPermitAll()).permitAll()
                         .pathMatchers("/actuator/**").hasRole("ADMIN")
                         .pathMatchers("/admin/**").hasRole("ADMIN")
+                        // H5 : CONSOMMER/LIBERER un quota est une operation de
+                        // SERVICE, pas une action de l'utilisateur sur lui-meme.
+                        // Avant, `anyExchange().authenticated()` + le guard « soi
+                        // ou admin/service » laissaient un utilisateur appeler
+                        // `release` sur SON quota et le remettre a zero a volonte :
+                        // le plafond de son palier devenait fictif. La LECTURE
+                        // (GET /{id}, /{id}/check) lui reste ouverte.
+                        .pathMatchers(org.springframework.http.HttpMethod.POST,
+                                "/quotas/*/consume", "/quotas/*/release")
+                        .hasAnyRole("SERVICE", "ADMIN", "SUPER_ADMIN")
                         .anyExchange().authenticated()
                 )
                 .addFilterAt(jwtAuthenticationWebFilter, SecurityWebFiltersOrder.AUTHENTICATION)

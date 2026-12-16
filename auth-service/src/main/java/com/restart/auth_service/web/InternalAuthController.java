@@ -114,6 +114,23 @@ public class InternalAuthController {
     }
 
     /**
+     * Active ou désactive un compte (bannissement/blocage portés par
+     * user-service). Désactiver révoque les sessions en cours. Refus = 404,
+     * comme les autres chemins internes.
+     */
+    @org.springframework.web.bind.annotation.PutMapping("/users/{userId}/actif/{actif}")
+    public Mono<ResponseEntity<Void>> definirActif(
+            @RequestHeader(value = EN_TETE_SECRET, required = false) String secret,
+            @PathVariable String userId, @PathVariable boolean actif) {
+        if (!secretValide(secret)) {
+            log.warn(WebConstants.LOG_WARN_INTERNAL_SECRET_REFUSE);
+            return Mono.just(ResponseEntity.notFound().build());
+        }
+        return internalAccountService.definirActif(userId, actif)
+                .thenReturn(ResponseEntity.noContent().<Void>build());
+    }
+
+    /**
      * Les identifiants des comptes administrateurs actifs, pour un service qui
      * doit DIFFUSER une notification à l'administration (notification-service).
      * Protégé par le même secret interne ; 404 si le secret manque.

@@ -61,9 +61,22 @@ public final class JwtClaimsReader {
     private JwtClaimsReader() {
     }
 
-    /** @return {@code true} si le claim {@code type} désigne un jeton d'accès. */
+    /**
+     * @return {@code true} si le claim {@code type} désigne un jeton d'accès.
+     *
+     * <p>Un jeton TEMPORAIRE d'OAuth2 (étapes {@code COMPLETE_PROFILE} ou
+     * {@code SECOND_FACTOR}) est signé par l'autorité avec {@code type="user"} —
+     * le type est écrasé à la signature. Le SEUL marqueur survivant est le claim
+     * libre {@code etape}. Sans ce contrôle, un tel jeton passait pour un jeton
+     * d'accès ordinaire et ouvrait toute la surface « authentifié sans rôle »
+     * (profil, panier, commandes) SANS que le second facteur soit fourni. On le
+     * refuse donc ici ; il n'est recevable que sur les 3 chemins
+     * {@code /auth/oauth2/*} qui le consomment, où la passerelle saute ce
+     * contrôle et où auth-service le reconnaît par son {@code etape}.
+     */
     public static boolean isAccessToken(Map<String, Object> claims) {
         return claims != null
+                && claims.get("etape") == null
                 && claims.get("type") instanceof String type
                 && ACCESS_TOKEN_TYPES.contains(type);
     }

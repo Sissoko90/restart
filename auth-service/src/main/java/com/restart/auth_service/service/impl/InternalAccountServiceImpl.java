@@ -8,6 +8,7 @@ import com.restart.auth_service.mappers.UserMapper;
 import com.restart.auth_service.repository.UserRepository;
 import com.restart.auth_service.service.IAccountErasureService;
 import com.restart.auth_service.service.IInternalAccountService;
+import com.restart.auth_service.service.ISessionService;
 import com.restart.commons.erasure.UserErasureRequestedEvent.ErasureReason;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ public class InternalAccountServiceImpl implements IInternalAccountService {
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final IAccountErasureService accountErasureService;
+    private final ISessionService sessionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -41,6 +43,26 @@ public class InternalAccountServiceImpl implements IInternalAccountService {
                 .map(userMapper::toResponse)
                 .doOnSuccess(reponse -> log.info(
                         WebConstants.LOG_INFO_INTERNAL_USER_RETRIEVED, userId));
+    }
+
+    @Override
+    @Transactional
+    public Mono<Void> definirActif(String userId, boolean actif) {
+        log.info("Compte {} : mise à actif={} (bannissement/réactivation)", userId, actif);
+        return userRepository.findById(userId)
+                .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
+                .flatMap(user -> {
+                    user.setIsActive(actif);
+                    return userRepository.save(user);
+                })
+                // Désactivation : on FERME toutes les sessions (jeton d'accès vivant
+                // + refresh). Le refus au login/refresh ne suffit pas tant qu'un
+                // jeton d'accès de 15 min n'a pas expiré. La réactivation ne rouvre
+                // aucune session : la personne se reconnecte normalement.
+                .flatMap(user -> actif
+                        ? Mono.empty()
+                        : sessionService.fermerToutes(userId, false, null))
+                .then();
     }
 
     @Override
