@@ -61,6 +61,7 @@ class FournisseursOAuth2EnTableauTest {
                 Mockito.mock(IAuthService.class),
                 Mockito.mock(ISecondFacteurService.class),
                 Mockito.mock(com.restart.auth_service.service.IMotDePasseService.class),
+                Mockito.mock(com.restart.auth_service.service.IAccountLockoutService.class),
                 Mockito.mock(ISessionService.class),
                 Mockito.mock(IConfirmationDeContactService.class),
                 comptesSociaux,

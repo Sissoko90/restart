@@ -355,8 +355,8 @@ class VerificationCodeServiceImplTest {
     @Test
     @DisplayName("code correct : marqué comme utilisé")
     void validCodeIsMarkedUsed() {
-        when(verificationCodeRepository.findByPhoneNumberAndCodeAndType(
-                PHONE, CODE, VerificationCodeType.REGISTRATION))
+        when(verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(
+                PHONE, VerificationCodeType.REGISTRATION))
                 .thenReturn(Mono.just(validCode()));
 
         StepVerifier.create(service.validateCode(PHONE, CODE, VerificationCodeType.REGISTRATION))
@@ -372,7 +372,7 @@ class VerificationCodeServiceImplTest {
     @Test
     @DisplayName("code inexistant : refusé")
     void unknownCodeIsRejected() {
-        when(verificationCodeRepository.findByPhoneNumberAndCodeAndType(anyString(), anyString(), any()))
+        when(verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(anyString(), any()))
                 .thenReturn(Mono.empty());
 
         StepVerifier.create(service.validateCode(PHONE, "000000", VerificationCodeType.REGISTRATION))
@@ -386,8 +386,8 @@ class VerificationCodeServiceImplTest {
     void alreadyUsedCodeIsRejected() {
         VerificationCode used = validCode();
         used.setIsUsed(true);
-        when(verificationCodeRepository.findByPhoneNumberAndCodeAndType(
-                PHONE, CODE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(used));
+        when(verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(
+                PHONE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(used));
 
         StepVerifier.create(service.validateCode(PHONE, CODE, VerificationCodeType.REGISTRATION))
                 .expectErrorSatisfies(error -> assertThat(((AuthException) error).getErrorCode())
@@ -402,8 +402,8 @@ class VerificationCodeServiceImplTest {
     void expiredCodeIsRejected() {
         VerificationCode expired = validCode();
         expired.setExpiresAt(LocalDateTime.now().minusMinutes(1));
-        when(verificationCodeRepository.findByPhoneNumberAndCodeAndType(
-                PHONE, CODE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(expired));
+        when(verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(
+                PHONE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(expired));
 
         StepVerifier.create(service.validateCode(PHONE, CODE, VerificationCodeType.REGISTRATION))
                 .expectErrorSatisfies(error -> assertThat(((AuthException) error).getErrorCode())
@@ -416,8 +416,8 @@ class VerificationCodeServiceImplTest {
     void tooManyAttemptsIsRejected() {
         VerificationCode exhausted = validCode();
         exhausted.setAttempts(AppConstants.MAX_VERIFICATION_ATTEMPTS);
-        when(verificationCodeRepository.findByPhoneNumberAndCodeAndType(
-                PHONE, CODE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(exhausted));
+        when(verificationCodeRepository.findTopByPhoneNumberAndTypeOrderByCreatedAtDesc(
+                PHONE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(exhausted));
 
         StepVerifier.create(service.validateCode(PHONE, CODE, VerificationCodeType.REGISTRATION))
                 .expectErrorSatisfies(error -> assertThat(((AuthException) error).getErrorCode())
@@ -432,8 +432,8 @@ class VerificationCodeServiceImplTest {
     void emailValidationFollowsSameRules() {
         VerificationCode code = validCode();
         code.setEmail(EMAIL);
-        when(verificationCodeRepository.findByEmailAndCodeAndType(
-                EMAIL, CODE, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(code));
+        when(verificationCodeRepository.findTopByEmailAndTypeOrderByCreatedAtDesc(
+                EMAIL, VerificationCodeType.REGISTRATION)).thenReturn(Mono.just(code));
 
         StepVerifier.create(service.validateCodeByEmail(EMAIL, CODE, VerificationCodeType.REGISTRATION))
                 .verifyComplete();

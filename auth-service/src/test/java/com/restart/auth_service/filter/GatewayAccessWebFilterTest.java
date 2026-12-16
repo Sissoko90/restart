@@ -303,14 +303,15 @@ class GatewayAccessWebFilterTest {
                 "/actuator/health",
                 "/actuator/health/readiness",
                 "/actuator/info",
-                "/actuator/prometheus",
                 "/error"
         })
         @DisplayName("les chemins réellement publics passent sans signature")
         void cheminsPublics(String chemin) {
-            // Consul interroge /actuator/health toutes les dix secondes et
-            // Prometheus racle /actuator/prometheus : ni l'un ni l'autre ne
-            // porte de signature. Les refuser ferait croire le service mort.
+            // Consul interroge /actuator/health toutes les dix secondes : la sonde
+            // de sante ne porte pas de signature. La refuser ferait croire le
+            // service mort. /actuator/prometheus, lui, a QUITTE cette liste : il
+            // est desormais servi sur le port de management dedie (hors chaine) et
+            // n'est plus une sonde publique du port principal (voir plus bas).
             assertThat(passe(appel(chemin, "203.0.113.7", false)))
                     .withFailMessage("%s est refusé : la sonde est cassée, et "
                             + "Consul croira le service mort", chemin)
@@ -386,13 +387,17 @@ class GatewayAccessWebFilterTest {
                 "/actuator/loggers",
                 "/actuator/heapdump",
                 "/actuator/httpexchanges",
-                "/actuator/configprops"
+                "/actuator/configprops",
+                "/actuator/prometheus"
         })
         @DisplayName("les actuators sensibles ne sont PAS exemptés")
         void actuatorsSensibles(String chemin) {
             // /actuator/env rendrait les variables d'environnement, dont les
             // secrets ; /actuator/heapdump, la memoire du processus. Exempter
             // /actuator/ en bloc — ce que faisait le code — les ouvrait tous.
+            // /actuator/prometheus a REJOINT cette liste : il fuite les chemins
+            // machine et la topologie des routes. La collecte passe par le port
+            // de management dedie, hors de cette chaine.
             refusee(appel(chemin, "203.0.113.7", false));
         }
 

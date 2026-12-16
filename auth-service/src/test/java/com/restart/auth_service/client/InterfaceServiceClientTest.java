@@ -159,17 +159,18 @@ class InterfaceServiceClientTest {
 
             String contenu = java.nio.file.Files.readString(source);
 
-            // Trois appels, trois enveloppes qui commencent par la generation.
+            // Quatre appels, quatre enveloppes qui commencent par la generation
+            // (signUserToken, refreshToken, revokeToken, verifyToken).
             assertThat(contenu.split("borner\\(generateServiceToken\\(\\)", -1).length - 1)
                     .withFailMessage("""
-                            Les trois appels doivent etre de la forme \
+                            Les quatre appels doivent etre de la forme \
                             borner(generateServiceToken()...).
 
                             La forme inverse — generateServiceToken().flatMap(t -> \
                             borner(appel)) — laisse une signature lente hors du delai : \
                             la chaine reste non bornee par un autre chemin que celui \
                             qu'on vient de corriger.""")
-                    .isEqualTo(3);
+                    .isEqualTo(4);
         }
     }
 

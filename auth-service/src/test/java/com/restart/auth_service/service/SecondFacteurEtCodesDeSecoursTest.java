@@ -122,7 +122,7 @@ class SecondFacteurEtCodesDeSecoursTest {
 
         secondFacteur = new SecondFacteurServiceImpl(
                 userRepository, totpService, verrouillage, codesDeSecours,
-                metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                metriques(), com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(), "Restart");
     }
 
     private List<CodeDeSecours> pourLeCompte(String userId) {
@@ -218,7 +218,7 @@ class SecondFacteurEtCodesDeSecoursTest {
                             () -> Mono.just(new PolitiqueDeVerrouillage.SeuilVerrouillage(5, 30))),
                     new CodeDeSecoursServiceImpl(casse,
                             new MotDePasseServiceImpl(new BCryptPasswordEncoder(4)), 10),
-                    metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                    metriques(), com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(), "Restart");
 
             // Une panne sur la table des codes ne doit pas fermer la connexion
             // par TOTP : le TOTP est verifie AVANT, et n'en depend pas.
@@ -240,7 +240,7 @@ class SecondFacteurEtCodesDeSecoursTest {
                     userRepository, totpService, verrouillage,
                     new CodeDeSecoursServiceImpl(casse,
                             new MotDePasseServiceImpl(new BCryptPasswordEncoder(4)), 10),
-                    metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                    metriques(), com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(), "Restart");
             compte.setFailedLoginAttempts(0);
 
             StepVerifier.create(avecDepotCasse.verifier(compte, CODE_TOTP_FAUX, IP))

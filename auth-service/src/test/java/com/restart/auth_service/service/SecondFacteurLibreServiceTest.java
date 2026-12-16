@@ -107,7 +107,7 @@ class SecondFacteurLibreServiceTest {
         secondFacteur = new SecondFacteurServiceImpl(
                 userRepository, totpService, verrouillage,
                 com.restart.auth_service.testutil.CodesDeSecoursDEssai
-                        .aucunCodeDeSecours(), metriques(), org.mockito.Mockito.mock(com.restart.auth_service.service.IAlerteDeSecuriteService.class), "Restart");
+                        .aucunCodeDeSecours(), metriques(), com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(), "Restart");
     }
 
     private static AuthMetrics metriques() {

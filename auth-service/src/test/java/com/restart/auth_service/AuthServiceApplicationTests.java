@@ -33,6 +33,12 @@ class AuthServiceApplicationTests {
 	@MockitoBean private ErasureRequestRepository erasureRequestRepository;
 	@MockitoBean private ErasureAcknowledgementRepository erasureAcknowledgementRepository;
 
+	// StatistiquesService lit les tableaux de bord admin via un DatabaseClient
+	// R2DBC (et non un repository). R2DBC etant desactive en test, il n'y a
+	// aucun DatabaseClient dans le contexte : on le mocke, sinon le service ne
+	// peut pas se construire et le contexte ne demarre pas.
+	@MockitoBean private org.springframework.r2dbc.core.DatabaseClient databaseClient;
+
 	@Test
 	void contextLoads() {
 	}

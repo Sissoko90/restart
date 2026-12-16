@@ -43,8 +43,16 @@ public class User extends BaseEntity {
      * est vrai, {@code finaliserConnexion} refuse la connexion ; il est effacé
      * dès qu'un nouveau mot de passe est posé par l'utilisateur.
      */
+    // Defaut FALSE cote Java, pas seulement en base : la colonne est NOT NULL,
+    // et R2DBC ecrit la valeur de l'objet (NULL si on ne la pose pas) au lieu de
+    // laisser jouer le DEFAULT SQL. Un nouveau compte doit donc naitre a false,
+    // sinon l'insert viole la contrainte. @Builder.Default car l'entite est
+    // construite via le builder Lombok, qui ignorerait l'initialiseur sans lui.
+    // true est pose explicitement par l'action d'administration qui force un
+    // changement de mot de passe.
     @Column("must_change_password")
-    private Boolean mustChangePassword;
+    @Builder.Default
+    private Boolean mustChangePassword = false;
     
     @Column("is_phone_verified")
     @Builder.Default

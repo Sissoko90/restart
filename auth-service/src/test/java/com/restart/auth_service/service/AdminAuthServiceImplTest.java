@@ -120,6 +120,12 @@ class AdminAuthServiceImplTest {
         superAdmin.setRole(UserRole.SUPER_ADMIN);
         superAdmin.setTotpSecret(SECRET_TOTP);
         superAdmin.setTotpEnabled(true);
+        // La connexion (deleguee a AuthServiceImpl.login) exige un contact
+        // verifie : un compte dont ni l'e-mail ni le telephone n'est verifie est
+        // refuse ("contact non verifie"). La fixture represente un admin reel,
+        // donc verifie sur les deux canaux qu'elle utilise selon les tests.
+        superAdmin.setIsEmailVerified(true);
+        superAdmin.setIsPhoneVerified(true);
         // Controles que l'ancienne connexion administrateur ne faisait PAS, et
         // qui s'appliquent maintenant qu'elle delegue : un administrateur
         // desactive se connectait par ce chemin, et par celui-la seulement.
@@ -249,9 +255,22 @@ class AdminAuthServiceImplTest {
     class SecondFacteur {
 
         @Test
-        @DisplayName("un code absent est refuse quand le second facteur est enrole")
-        void codeAbsentRefuse() {
-            verifierRefus(requete(EMAIL, MOT_DE_PASSE, null));
+        @DisplayName("un code absent exige le second facteur (reponse, pas erreur) sans jeton")
+        void codeAbsentExigeLeSecondFacteur() {
+            // Un code absent n'est plus une ERREUR : le login rend une reponse qui
+            // reclame le second facteur (twoFactorRequired=true), sans jeton. La
+            // propriete tenue reste la meme : aucun jeton sans code.
+            StepVerifier.create(service.login(requete(EMAIL, MOT_DE_PASSE, null),
+                            "10.0.0.1", "test"))
+                    .assertNext(reponse -> {
+                        assertThat(reponse.getTwoFactorRequired())
+                                .withFailMessage("un code absent n'a pas exige le second facteur")
+                                .isTrue();
+                        assertThat(reponse.getAccessToken())
+                                .withFailMessage("un jeton a ete emis sans code de second facteur")
+                                .isNull();
+                    })
+                    .verifyComplete();
             verify(jwtService, never()).generateToken(any());
         }
 
@@ -263,17 +282,24 @@ class AdminAuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("sans second facteur enrole, la connexion passe pour permettre l'enrolement")
+        @DisplayName("sans second facteur enrole, la connexion est REFUSEE : enroler d'abord")
         void connexionSansSecondFacteurEnrole() {
-            // Impasse a eviter : exiger un code que l'administrateur ne peut pas
-            // obtenir sans etre connecte. L'enrolement exige le mot de passe et ne
-            // remet le secret qu'une fois.
+            // Un compte d'administration DOIT porter un second facteur. Tant qu'il
+            // n'en a pas, la connexion est refusee et oriente vers l'enrolement ;
+            // celui-ci se fait par un flux dedie (mot de passe + remise unique du
+            // secret), sans passer par cette connexion — donc pas d'impasse.
             superAdmin.setTotpEnabled(false);
 
             StepVerifier.create(service.login(
                             requete(EMAIL, MOT_DE_PASSE, null), "10.0.0.1", "test"))
-                    .expectNextCount(1)
-                    .verifyComplete();
+                    .expectErrorSatisfies(e -> {
+                        assertThat(e).isInstanceOf(AuthException.class);
+                        assertThat(e.getMessage())
+                                .withFailMessage("le refus n'oriente pas vers l'enrolement du second facteur")
+                                .contains("second facteur");
+                    })
+                    .verify();
+            verify(jwtService, never()).generateToken(any());
         }
     }
 

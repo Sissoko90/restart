@@ -8,6 +8,7 @@ import com.restart.auth_service.dto.request.ChangementDEmailRequest;
 import com.restart.auth_service.dto.request.ChangePasswordRequest;
 import com.restart.auth_service.dto.request.CodeRequest;
 import com.restart.auth_service.dto.request.ConfirmationMotDePasseRequest;
+import com.restart.auth_service.service.IAccountLockoutService;
 import com.restart.auth_service.service.IMotDePasseService;
 import com.restart.auth_service.exception.AuthException;
 import com.restart.auth_service.constants.ErrorCode;
@@ -94,6 +95,15 @@ public class CompteUtilisateurController {
     private final ISecondFacteurService secondFacteurService;
     /** Pour le step-up : vérifier le mot de passe avant de désactiver un 2FA. */
     private final IMotDePasseService motDePasseService;
+    /**
+     * Pour que les échecs de mot de passe du step-up COMPTENT vers le verrou.
+     *
+     * <p>Sans lui, désactiver un 2FA offrait un oracle de mot de passe illimité :
+     * on pouvait essayer des mots de passe sur cet endpoint sans jamais
+     * verrouiller le compte. Chaque échec est désormais enregistré comme un échec
+     * de connexion.
+     */
+    private final IAccountLockoutService accountLockoutService;
     private final ISessionService sessionService;
     private final IConfirmationDeContactService confirmationDeContactService;
     private final IComptesSociauxService comptesSociauxService;
@@ -186,12 +196,17 @@ public class CompteUtilisateurController {
                         AppConstants.TWOFA_SMS_ACTIVE_MESSAGE)));
     }
 
-    /** Désactive le 2FA SMS — mot de passe exigé (step-up anti-downgrade). */
+    /**
+     * Désactive le 2FA SMS — step-up anti-downgrade : mot de passe ET, si le
+     * compte a un TOTP enrôlé, un code valide (TOTP ou code de secours).
+     */
     @PostMapping(AppConstants.TWOFA_SMS_DISABLE_ENDPOINT)
     public Mono<ResponseEntity<MessageResponse>> desactiverSms(
-            @Valid @RequestBody ConfirmationMotDePasseRequest request) {
+            @Valid @RequestBody ConfirmationMotDePasseRequest request,
+            ServerWebExchange exchange) {
         return compteDeLAppelant()
                 .flatMap(user -> verifierMotDePasse(user, request.getPassword())
+                        .then(Mono.defer(() -> exigerCodeSiProuvable(user, request.getCode(), exchange)))
                         .then(Mono.defer(() -> secondFacteurService.desactiverSms(user))))
                 .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
                         AppConstants.TWOFA_SMS_DESACTIVE_MESSAGE)));
@@ -205,27 +220,76 @@ public class CompteUtilisateurController {
                         AppConstants.TWOFA_EMAIL_ACTIVE_MESSAGE)));
     }
 
-    /** Désactive le 2FA e-mail — mot de passe exigé (step-up anti-downgrade). */
+    /**
+     * Désactive le 2FA e-mail — step-up anti-downgrade : mot de passe ET, si le
+     * compte a un TOTP enrôlé, un code valide (TOTP ou code de secours).
+     */
     @PostMapping(AppConstants.TWOFA_EMAIL_DISABLE_ENDPOINT)
     public Mono<ResponseEntity<MessageResponse>> desactiverEmail(
-            @Valid @RequestBody ConfirmationMotDePasseRequest request) {
+            @Valid @RequestBody ConfirmationMotDePasseRequest request,
+            ServerWebExchange exchange) {
         return compteDeLAppelant()
                 .flatMap(user -> verifierMotDePasse(user, request.getPassword())
+                        .then(Mono.defer(() -> exigerCodeSiProuvable(user, request.getCode(), exchange)))
                         .then(Mono.defer(() -> secondFacteurService.desactiverEmail(user))))
                 .thenReturn(ResponseEntity.ok(MessageResponse.reussie(
                         AppConstants.TWOFA_EMAIL_DESACTIVE_MESSAGE)));
     }
 
     /**
-     * Step-up : vérifie le mot de passe, sinon {@code INVALID_CREDENTIALS}.
-     * Exigé avant toute DÉSACTIVATION d'un second facteur (action affaiblissante),
-     * à l'image du code exigé pour retirer le TOTP.
+     * Step-up, 1re preuve : vérifie le mot de passe, sinon
+     * {@code INVALID_CREDENTIALS}.
+     *
+     * <p>L'échec COMPTE vers le verrou ({@code enregistrerEchec}) : sans cela,
+     * cet endpoint était un oracle de mot de passe illimité — on pouvait y
+     * essayer des mots de passe sans jamais verrouiller le compte, alors que
+     * {@code /auth/login} le fait. La même tentative doit avoir le même prix,
+     * quel que soit l'endpoint qui la reçoit.
      */
     private Mono<Void> verifierMotDePasse(User user, String motDePasse) {
         return motDePasseService.correspond(motDePasse, user.getPasswordHash())
                 .flatMap(ok -> Boolean.TRUE.equals(ok)
                         ? Mono.empty()
-                        : Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS)));
+                        : accountLockoutService.enregistrerEchec(user)
+                                .then(Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS))));
+    }
+
+    /**
+     * Step-up, 2e preuve : exige un code valide QUAND le compte a un TOTP enrôlé.
+     *
+     * <h2>Pourquoi conditionnel au TOTP, et pourquoi c'est la variante sûre</h2>
+     *
+     * Le mot de passe ne prouve pas la <b>possession</b> d'un facteur : qui vole
+     * une session en connaît souvent déjà un. Désactiver un 2FA étant une action
+     * affaiblissante, on veut une preuve fraîche de possession — exactement ce
+     * que {@code confirmerPourUneOperation} exige (code TOTP ou code de secours,
+     * échec compté vers le verrou).
+     *
+     * <p>Cette preuve n'est exigée que lorsqu'elle est <b>produisible</b> :
+     *
+     * <ul>
+     *   <li>TOTP enrôlé → on exige le code. Le titulaire le produit avec son
+     *       application, ou avec un code de secours s'il a perdu l'appareil ;</li>
+     *   <li>pas de TOTP (SMS ou e-mail seuls) → le seul facteur dont dispose le
+     *       compte est précisément celui qu'on désactive. L'exiger imposerait
+     *       d'abord un ENVOI d'OTP, étape absente de ce contrat : on
+     *       enfermerait alors le titulaire, incapable de retirer un 2FA sans
+     *       recevoir un code qu'aucun endroit ne lui envoie. On s'en tient donc
+     *       au mot de passe (désormais compté vers le verrou), la variante qui
+     *       renforce sans risquer de bloquer.</li>
+     * </ul>
+     *
+     * <p>Risque résiduel assumé : un compte SMS/e-mail seul reste désactivable au
+     * mot de passe seul. Fermer ce dernier cas demanderait un parcours d'OTP en
+     * deux temps (demande puis vérification), à introduire si le besoin se
+     * confirme — c'est un ajout de contrat, pas un correctif.
+     */
+    private Mono<Void> exigerCodeSiProuvable(User user, String code, ServerWebExchange exchange) {
+        if (!Boolean.TRUE.equals(user.getTotpEnabled())) {
+            return Mono.empty();
+        }
+        return secondFacteurService.confirmerPourUneOperation(
+                user, code, ReactiveRequestUtil.getClientIp(exchange));
     }
 
     /**

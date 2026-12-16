@@ -494,8 +494,7 @@ class SecurityConfigTest {
         @ParameterizedTest(name = "{0} est public")
         @ValueSource(strings = {
                 "/actuator/health",
-                "/actuator/info",
-                "/actuator/prometheus"
+                "/actuator/info"
         })
         @DisplayName("les sondes sont accessibles sans jeton")
         void sondesPubliques(String chemin) {
@@ -557,14 +556,20 @@ class SecurityConfigTest {
                             .isNotEqualTo(401));
         }
 
-        @Test
-        @DisplayName("/actuator/env n'est PAS public malgre la regle sur /actuator/health")
-        void actuatorSensibleNonPublic() {
-            // Les trois sondes sont ouvertes nominativement, jamais /actuator/**.
+        @ParameterizedTest(name = "{0} n'est PAS public")
+        @ValueSource(strings = {
+                "/actuator/env",
+                "/actuator/prometheus"
+        })
+        @DisplayName("env et prometheus ne sont PAS publics malgre la regle sur /actuator/health")
+        void actuatorSensibleNonPublic(String chemin) {
+            // Les sondes sont ouvertes nominativement, jamais /actuator/**.
             // Un jour quelqu'un voudra simplifier en un seul pathMatchers : ce
             // test s'y opposera. /actuator/env expose la configuration resolue,
-            // donc les substitutions de secrets.
-            appel(HttpMethod.GET, "/actuator/env")
+            // donc les substitutions de secrets. /actuator/prometheus a QUITTE la
+            // liste publique : il est servi sur le port de management dedie (hors
+            // chaine JWT), le port principal le refuse donc sans jeton.
+            appel(HttpMethod.GET, chemin)
                     .expectStatus().isUnauthorized();
         }
 

@@ -180,11 +180,22 @@ class AuthServiceImplLoginTest {
             when(userRepository.findByPhoneNumber(PHONE)).thenReturn(Mono.just(admin));
             when(passwordEncoder.matches(PASSWORD, HASH)).thenReturn(true);
 
+            // Le login ne LEVE plus une erreur TWO_FACTOR_REQUIRED : il rend une
+            // reponse qui exige le second facteur (twoFactorRequired=true), SANS
+            // jeton. La propriete de securite reste la meme : le mot de passe
+            // seul n'emet aucun jeton. On verifie donc la forme de la reponse ET
+            // l'absence de jeton.
             StepVerifier.create(authService.login(request(), IP, USER_AGENT))
-                    .verifyErrorSatisfies(e -> assertThat(((AuthException) e).getErrorCode())
-                            .withFailMessage("le mot de passe seul a suffi : le second "
-                                    + "facteur est contournable en changeant de chemin")
-                            .isEqualTo(ErrorCode.TWO_FACTOR_REQUIRED));
+                    .assertNext(reponse -> {
+                        assertThat(reponse.getTwoFactorRequired())
+                                .withFailMessage("le mot de passe seul a suffi : le second "
+                                        + "facteur est contournable en changeant de chemin")
+                                .isTrue();
+                        assertThat(reponse.getAccessToken())
+                                .withFailMessage("un jeton a ete emis sans le second facteur")
+                                .isNull();
+                    })
+                    .verifyComplete();
 
             verify(jwtService, never()).generateToken(any());
         }
@@ -658,6 +669,52 @@ class AuthServiceImplLoginTest {
     }
 
     @Nested
+    @DisplayName("Parcours OTP : aucune enumeration des comptes")
+    class ParcoursOtpSansEnumeration {
+
+        /**
+         * Le defaut : {@code initiatePhoneAuth} renvoyait {@code USER_NOT_FOUND}
+         * (404) pour un numero inconnu, et une reponse « envoye » pour un numero
+         * connu. La difference enumerait les inscrits, un appel a la fois — meme
+         * defaut que forgot-password, deja ferme. La reponse est desormais
+         * identique, et aucun code n'est genere pour un inconnu.
+         */
+        @Test
+        @DisplayName("telephone INCONNU : meme reponse, et AUCUN code genere")
+        void telephoneInconnuNeutre() {
+            when(userRepository.findByPhoneNumber(PHONE)).thenReturn(Mono.empty());
+
+            StepVerifier.create(authService.initiatePhoneAuth(
+                            com.restart.auth_service.dto.request.PhoneAuthRequest.builder()
+                                    .phoneNumber(PHONE).build()))
+                    .assertNext(reponse -> assertThat(reponse.getMessage())
+                            .withFailMessage("un numero inconnu doit rendre la MEME "
+                                    + "reponse qu'un numero connu, sinon l'endpoint enumere")
+                            .isEqualTo(AppConstants.OTP_ENVOYE_PAR_SMS))
+                    .verifyComplete();
+
+            verify(verificationCodeService, never())
+                    .generateAndSendCode(anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("adresse INCONNUE : meme reponse, et AUCUN code genere")
+        void emailInconnuNeutre() {
+            when(userRepository.findByEmail("absent@exemple.test")).thenReturn(Mono.empty());
+
+            StepVerifier.create(authService.initiateEmailAuth(
+                            com.restart.auth_service.dto.request.EmailAuthRequest.builder()
+                                    .email("absent@exemple.test").build()))
+                    .assertNext(reponse -> assertThat(reponse.getMessage())
+                            .isEqualTo(AppConstants.OTP_ENVOYE_PAR_COURRIEL))
+                    .verifyComplete();
+
+            verify(verificationCodeService, never())
+                    .generateAndSendCode(anyString(), any(), any());
+        }
+    }
+
+    @Nested
     @DisplayName("Le message d'envoi OTP dit la verite")
     class MessageDEnvoiOtp {
 
@@ -879,6 +936,10 @@ class AuthServiceImplLoginTest {
             when(refreshTokenService.validateAndGetRefreshToken(anyString()))
                     .thenReturn(Mono.just(jeton));
             when(userRepository.findById(sain.getId())).thenReturn(Mono.just(sain));
+            // Le rafraichissement met a jour le jti d'acces de la session
+            // (methode default du service, donc null via le mock). Sans ce stub,
+            // la chaine .then(...) leve un NPE sur le simulacre.
+            when(refreshTokenService.majAccessJti(any(), any())).thenReturn(Mono.empty());
             // Le stub de setUp emploie anyString() en dernier argument, qui ne
             // correspond PAS a null — et refreshToken journalise sans message.
             // Sans ce stub, l'appel rend null et la chaine leve, ce qui ferait

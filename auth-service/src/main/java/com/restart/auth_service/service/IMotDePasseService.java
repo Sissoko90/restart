@@ -52,4 +52,33 @@ public interface IMotDePasseService {
 
     /** Calcule l'empreinte d'un mot de passe. */
     Mono<String> chiffrer(String motDePasseEnClair);
+
+    /**
+     * Fait le MEME travail qu'une verification de mot de passe, contre une
+     * empreinte factice, puis jette le resultat.
+     *
+     * <h2>A quoi cela sert : fermer un oracle de temps</h2>
+     *
+     * Quand un compte est INCONNU, le chemin de connexion n'avait aucune
+     * empreinte a comparer : il refusait aussitot, sans payer les ~241 ms d'un
+     * BCrypt. Un compte EXISTANT, lui, les payait. La difference de temps de
+     * reponse disait donc « ce compte existe » — exactement l'enumeration que le
+     * code d'erreur uniforme ({@code INVALID_CREDENTIALS}) cherche a empecher.
+     *
+     * <p>Cette methode egalise les deux chemins : sur un compte inconnu, on
+     * compare le mot de passe presente a une empreinte bidon, ce qui coute le
+     * meme calcul qu'une vraie verification. Le resultat (toujours faux) est
+     * ignore — seul le TEMPS compte.
+     *
+     * <h2>Pourquoi l'empreinte factice vit ICI</h2>
+     *
+     * Ce service est le seul detenteur du {@code PasswordEncoder}. L'empreinte
+     * bidon doit avoir le meme facteur de cout que les vraies pour couter le meme
+     * temps ; la calculer ailleurs supposerait de connaitre ce facteur, donc de
+     * dupliquer une decision qui n'a qu'un seul proprietaire.
+     *
+     * @param motDePasseEnClair le mot de passe presente, compare pour de vrai
+     * @return un {@code Mono<Void>} qui se termine une fois le calcul fait
+     */
+    Mono<Void> egaliserLeTemps(String motDePasseEnClair);
 }

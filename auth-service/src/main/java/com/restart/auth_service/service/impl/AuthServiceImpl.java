@@ -108,7 +108,8 @@ public class AuthServiceImpl implements IAuthService {
         log.info(ServiceConstants.LOG_INFO_LOGIN_ATTEMPT, identifiant);
 
         return IdentifiantDeCompte.resoudre(userRepository, identifiant)
-                .switchIfEmpty(Mono.defer(() -> userNotFound(identifiant, ipAddress, userAgent)))
+                .switchIfEmpty(Mono.defer(() -> userNotFound(
+                        identifiant, request.getPassword(), ipAddress, userAgent)))
                 .flatMap(user -> ensureNotLocked(user)
                         .flatMap(unlocked -> verifyPassword(unlocked, request.getPassword(), ipAddress, userAgent))
                         .flatMap(verifie -> ensureVerifiedAndActive(verifie, identifiant))
@@ -299,11 +300,20 @@ public class AuthServiceImpl implements IAuthService {
     /**
      * Utilisateur inconnu : on journalise l'échec et on renvoie la même erreur
      * qu'un mot de passe invalide, pour ne pas révéler l'existence du compte.
+     *
+     * <p>Le code d'erreur etait deja uniforme ({@code INVALID_CREDENTIALS}),
+     * mais le TEMPS ne l'etait pas : un compte inconnu revenait sans payer le
+     * BCrypt (~241 ms) qu'un compte existant paie a chaque tentative. Cet ecart
+     * de latence disait « ce compte existe » aussi surement qu'un code d'erreur
+     * different. {@code egaliserLeTemps} fait le meme calcul contre une empreinte
+     * factice, pour que les deux chemins repondent au meme rythme.
      */
-    private Mono<User> userNotFound(String phoneNumber, String ipAddress, String userAgent) {
-        return authenticationLogService.logAuthenticationEvent(
+    private Mono<User> userNotFound(String phoneNumber, String motDePasse,
+                                    String ipAddress, String userAgent) {
+        return motDePasseService.egaliserLeTemps(motDePasse)
+                .then(authenticationLogService.logAuthenticationEvent(
                         null, phoneNumber, EventType.LOGIN, Status.FAILED,
-                        ipAddress, userAgent, AppConstants.USER_NOT_FOUND_MESSAGE)
+                        ipAddress, userAgent, AppConstants.USER_NOT_FOUND_MESSAGE))
                 .then(Mono.fromRunnable(() -> authMetrics.recordLoginFailure("credentials", "user_not_found")))
                 .then(Mono.error(new AuthException(ErrorCode.INVALID_CREDENTIALS)));
     }
@@ -886,18 +896,27 @@ public class AuthServiceImpl implements IAuthService {
     public Mono<VerificationResponse> initiatePhoneAuth(PhoneAuthRequest request) {
         log.info(ServiceConstants.LOG_INFO_PHONE_AUTH_REQUEST, request.getPhoneNumber());
 
+        // Compte INCONNU : meme reponse qu'un compte existant, et aucun code
+        // genere. Le chemin repondait avant USER_NOT_FOUND (404), ce qui laissait
+        // enumerer les numeros inscrits un appel a la fois — meme defaut que
+        // `initiateForgotPassword`, deja ferme de la meme façon. La reponse
+        // nominale « envoye par SMS » est renvoyee a l'identique, donc rien ne
+        // distingue un numero connu d'un inconnu.
         return userRepository.findByPhoneNumber(request.getPhoneNumber())
-                .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
                 .flatMap(user -> verificationCodeService.generateAndSendCode(
-                        request.getPhoneNumber(), user.getEmail(), VerificationCodeType.PHONE_VERIFICATION))
-                // `map` et non `thenReturn` : la reponse depend desormais de ce
-                // qui est REELLEMENT parti. L'amont ne peut pas etre vide — le
-                // `switchIfEmpty` ci-dessus leve sur un compte inconnu — donc
-                // aucune reponse ne disparait au passage.
-                .map(envoi -> verificationResponseMapper.toSuccessResponse(
-                        IVerificationCodeService.EnvoiDuCode.message(
-                                envoi.smsAccepte(), AppConstants.OTP_ENVOYE_PAR_SMS),
-                        AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
+                                request.getPhoneNumber(), user.getEmail(),
+                                VerificationCodeType.PHONE_VERIFICATION)
+                        // `map` et non `thenReturn` : la reponse du cas connu
+                        // depend de ce qui est REELLEMENT parti (SMS accepte ou
+                        // non), regle portee par EnvoiDuCode.
+                        .map(envoi -> verificationResponseMapper.toSuccessResponse(
+                                IVerificationCodeService.EnvoiDuCode.message(
+                                        envoi.smsAccepte(), AppConstants.OTP_ENVOYE_PAR_SMS),
+                                AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES)))
+                .switchIfEmpty(Mono.fromSupplier(() ->
+                        verificationResponseMapper.toSuccessResponse(
+                                AppConstants.OTP_ENVOYE_PAR_SMS,
+                                AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES)));
     }
 
     @Override
@@ -1031,16 +1050,22 @@ public class AuthServiceImpl implements IAuthService {
     public Mono<VerificationResponse> initiateEmailAuth(EmailAuthRequest request) {
         log.info("Demande d'authentification par email: {}", request.getEmail());
 
+        // Compte INCONNU : meme reponse, aucun code genere — jumeau de
+        // `initiatePhoneAuth`. Une adresse inconnue qui recevrait 404 dirait
+        // « cette adresse a un compte ».
         return userRepository.findByEmail(request.getEmail())
-                .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
                 .flatMap(user -> verificationCodeService.generateAndSendCode(
-                        tempPhoneFor(request.getEmail()), request.getEmail(),
-                        VerificationCodeType.EMAIL_VERIFICATION))
-                // Le message etait un LITTERAL annoncant l'envoi sans condition.
-                .map(envoi -> verificationResponseMapper.toSuccessResponse(
-                        IVerificationCodeService.EnvoiDuCode.message(
-                                envoi.courrielAccepte(), AppConstants.OTP_ENVOYE_PAR_COURRIEL),
-                        AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES));
+                                tempPhoneFor(request.getEmail()), request.getEmail(),
+                                VerificationCodeType.EMAIL_VERIFICATION)
+                        // Le message du cas connu suit ce qui est reellement parti.
+                        .map(envoi -> verificationResponseMapper.toSuccessResponse(
+                                IVerificationCodeService.EnvoiDuCode.message(
+                                        envoi.courrielAccepte(), AppConstants.OTP_ENVOYE_PAR_COURRIEL),
+                                AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES)))
+                .switchIfEmpty(Mono.fromSupplier(() ->
+                        verificationResponseMapper.toSuccessResponse(
+                                AppConstants.OTP_ENVOYE_PAR_COURRIEL,
+                                AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES)));
     }
 
     @Override
