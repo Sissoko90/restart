@@ -356,6 +356,18 @@ management:
         # `refresh` au passage serait silencieux, et c'est pourquoi un garde-fou
         # verifie chaque surcharge.
         include: health,info,metrics,prometheus,circuitbreakers,refresh
+        # DURCISSEMENT (securite par port) : ces endpoints ne sont servis par
+        # AUCUN port, meme avec un jeton ADMIN, et meme si un module les
+        # redeclare dans son propre `include` — `exclude` PRIME sur `include`
+        # (regle Spring Boot). Le port de management (181xx) se limite donc a :
+        #   lecture   -> health, info, prometheus, metrics, circuitbreakers
+        #   ADMIN     -> refresh (rechargement a chaud, break-glass authentifie)
+        # env fuit la cartographie de configuration ; loggers est modifiable par
+        # POST (DEBUG = fuite, OFF = aveuglement) ; httptrace rend les derniers
+        # echanges (en-tetes, jetons) ; heapdump/threaddump/beans/configprops
+        # vident la memoire et l'etat interne. Aucun n'a sa place sur le port de
+        # scrute. Un besoin reel se traite en retirant deliberement l'entree ici.
+        exclude: env,loggers,httptrace,heapdump,threaddump,beans,configprops
       base-path: /actuator
   endpoint:
     health:
