@@ -40,18 +40,26 @@ import java.time.LocalDate;
  * c'est-a-dire couper les envois precisement quand ils recommencent a
  * fonctionner.
  *
- * <h2>Redis indisponible : on LAISSE PASSER</h2>
+ * <h2>Redis indisponible : on REFUSE (echec FERME)</h2>
  *
- * Et c'est un choix assume, contre l'habitude de ce depot — ou un secret absent
- * refuse tout.
+ * Ce plafond est le SEUL garde-fou de depense en continu : la surveillance du
+ * solde chez le fournisseur ne passe qu'une fois par jour. S'il « laisse
+ * passer » quand Redis tombe, le garde-fou disparait en silence — et une boucle
+ * fautive peut vider le solde pendant TOUTE la panne, sans aucune borne. On
+ * prefere donc mettre les envois en pause le temps que Redis revienne.
  *
- * <p>La raison est la consequence d'un refus : les SMS de ce service portent les
- * codes de verification et de connexion. Refuser faute de pouvoir lire un
- * compteur transformerait un hoquet Redis en impossibilite de se connecter pour
- * tout le monde. Le risque qu'on evite — depasser un plafond de depense pendant
- * une panne Redis — est tres inferieur a celui qu'on creerait.
+ * <p><b>Contrepartie assumee.</b> Les SMS de ce service portent les codes de
+ * verification et de connexion : pendant une panne Redis, ils ne partent plus.
+ * C'est borne a la DUREE de la panne — une condition anormale — et non au
+ * fonctionnement normal, ou le compteur se lit sans probleme. Une panne Redis
+ * degrade de toute facon le reste de la plateforme (limitation de debit,
+ * politique de securite lisent la meme instance). Ce choix inverse l'ancien
+ * repli « laisser passer » : si l'exploitation juge l'indisponibilite OTP plus
+ * couteuse que le risque de depense non bornee, l'ancien comportement se
+ * retablit en remplacant {@code Mono.just(false)} par {@code Mono.just(true)}
+ * dans {@link #resteDuCredit()} — c'est le seul endroit.
  *
- * <p>Ce repli n'est pas silencieux, et c'est ce qui le rend acceptable : il
+ * <p>Ce refus n'est pas silencieux, et c'est ce qui le rend acceptable : il
  * journalise en {@code ERROR}. Un repli qui masque sa propre panne serait le
  * defaut ; un repli qui l'annonce est une decision.
  *
@@ -136,13 +144,16 @@ public class PlafondJournalierSms {
                     }
                 })
                 .onErrorResume(erreur -> {
-                    // Voir la javadoc de classe : on laisse passer, et on le
-                    // DIT. Le message de l'erreur peut porter l'adresse du
-                    // serveur Redis, seul le nom de sa classe est journalise.
+                    // ECHEC FERME : Redis illisible -> on REFUSE l'envoi (voir la
+                    // javadoc de classe). Laisser passer effacerait en silence le
+                    // seul garde-fou de depense en continu, et une boucle fautive
+                    // pourrait vider le solde pendant toute la panne. Le message
+                    // de l'erreur peut porter l'adresse du serveur Redis, seul le
+                    // nom de sa classe est journalise.
                     log.error("Plafond de depense SMS non verifiable ({}) : "
-                            + "l'envoi est autorise sans controle",
+                            + "envoi REFUSE le temps que Redis revienne",
                             erreur.getClass().getSimpleName());
-                    return Mono.just(true);
+                    return Mono.just(false);
                 });
     }
 
@@ -192,10 +203,12 @@ public class PlafondJournalierSms {
     /**
      * Lit le compteur, en traitant une valeur illisible comme un zero.
      *
-     * <p>Une valeur corrompue ne doit pas lever : cela viderait le {@code Mono}
-     * et le controle rendrait « plus de credit » alors que rien n'est connu.
-     * Zero autorise l'envoi, ce qui est le repli coherent avec celui de Redis
-     * indisponible.
+     * <p>Une valeur corrompue n'est PAS une panne Redis : la lecture a reussi,
+     * seule la donnee est illisible — cas rare et isole, et non une
+     * indisponibilite du compteur. La traiter comme zero autorise l'envoi ;
+     * echouer ferme ici couperait les envois sur une seule cle abimee, sans que
+     * Redis soit en panne. Le refus sur panne de lecture reste, lui, dans le
+     * {@code onErrorResume} de {@link #resteDuCredit()}.
      */
     private static int enNombre(String valeur) {
         try {

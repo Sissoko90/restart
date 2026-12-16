@@ -38,8 +38,8 @@ class MoteurDeModelesHtmlTest {
     /** Un modele du socle qui porte un corps HTML, livre dans modeles-html/. */
     private static final String MODELE_AVEC_HTML = "securite.code-de-verification";
 
-    /** Un modele du socle qui n'en porte pas. */
-    private static final String MODELE_SANS_HTML = "securite.nouvelle-connexion";
+    /** Un modele du socle qui n'en porte pas (aucun fichier modeles-html/). */
+    private static final String MODELE_SANS_HTML = "order.statut";
 
     private static MoteurDeModeles moteurSurLeFichierSeul() {
         SurchargeDeModeleRepository sansSurcharge = mock(SurchargeDeModeleRepository.class);

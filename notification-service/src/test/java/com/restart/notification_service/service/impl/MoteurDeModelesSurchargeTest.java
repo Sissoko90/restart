@@ -215,15 +215,15 @@ class MoteurDeModelesSurchargeTest {
         @Test
         @DisplayName("une surcharge peut créer une variante que le fichier n'a pas")
         void surchargePeutCreerUneVariante() {
-            String corpsSms = "Bienvenue.";
-            var moteur = moteur(surcharge("compte.bienvenue.sms.corps", corpsSms));
+            String corpsSms = "Nouvelle connexion.";
+            var moteur = moteur(surcharge("securite.nouvelle-connexion.sms.corps", corpsSms));
 
-            assertThat(moteur.valeurDuSocle("compte.bienvenue.sms.corps"))
+            assertThat(moteur.valeurDuSocle("securite.nouvelle-connexion.sms.corps"))
                     .withFailMessage("le fichier porte desormais cette cle : "
                             + "ce test ne mesure plus une CREATION")
                     .isNull();
 
-            var rendu = moteur.rendre("compte.bienvenue", CanalDeNotification.SMS,
+            var rendu = moteur.rendre("securite.nouvelle-connexion", CanalDeNotification.SMS,
                     Map.of("firstName", "Ada"));
             assertThat(rendu).isPresent();
             assertThat(rendu.get().corps()).isEqualTo(corpsSms);
@@ -251,16 +251,16 @@ class MoteurDeModelesSurchargeTest {
 
             // Le prealable : ce modele a bien un corps commun, et pas de
             // variante SMS. Sans ces deux faits, le test serait vacuement vert.
-            assertThat(moteur.valeurDuSocle("compte.bienvenue.corps"))
-                    .withFailMessage("compte.bienvenue.corps a disparu : ce test "
+            assertThat(moteur.valeurDuSocle("securite.nouvelle-connexion.corps"))
+                    .withFailMessage("securite.nouvelle-connexion.corps a disparu : ce test "
                             + "ne mesure plus un repli")
                     .isNotNull();
-            assertThat(moteur.valeurDuSocle("compte.bienvenue.sms.corps"))
-                    .withFailMessage("compte.bienvenue a desormais une variante "
+            assertThat(moteur.valeurDuSocle("securite.nouvelle-connexion.sms.corps"))
+                    .withFailMessage("securite.nouvelle-connexion a desormais une variante "
                             + "SMS : ce test ne mesure plus l'absence de repli")
                     .isNull();
 
-            assertThat(moteur.rendre("compte.bienvenue", CanalDeNotification.SMS,
+            assertThat(moteur.rendre("securite.nouvelle-connexion", CanalDeNotification.SMS,
                     Map.of("firstName", "Ada")))
                     .withFailMessage("""
                             Le SMS a replie sur le corps commun.

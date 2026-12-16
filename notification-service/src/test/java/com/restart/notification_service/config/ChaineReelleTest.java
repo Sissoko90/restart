@@ -552,8 +552,8 @@ class ChaineReelleTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"/actuator/health", "/actuator/health/readiness",
-                "/actuator/prometheus"})
-        @DisplayName("une sonde repond sans jeton ET sans signature")
+                "/actuator/info"})
+        @DisplayName("une sonde de sante repond sans jeton ET sans signature")
         void sondesOuvertes(String chemin) {
             appel(HttpMethod.GET, chemin, null, false, null).expectStatus().isOk();
         }
@@ -562,9 +562,15 @@ class ChaineReelleTest {
          * Le reste d'actuator expose la configuration et les niveaux de
          * journalisation. {@code startsWith("/actuator")} les aurait tous
          * ouverts — c'est le defaut que {@code CheminsPublics} a ferme.
+         *
+         * <p>{@code /actuator/prometheus} a REJOINT cette liste : il fuitait les
+         * chemins machine et la topologie des routes, et n'est donc plus une
+         * sonde publique. La collecte Prometheus en direct (sans role) n'est
+         * plus autorisee ; voir CheminsPublics.SONDES.
          */
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans"})
+        @ValueSource(strings = {"/actuator/env", "/actuator/loggers", "/actuator/beans",
+                "/actuator/prometheus"})
         @DisplayName("le reste d'actuator exige le role ADMIN")
         void actuatorProtege(String chemin) {
             signe(chemin, jeton(List.of("ROLE_USER"))).expectStatus().isForbidden();

@@ -32,7 +32,12 @@ import java.util.Set;
  *
  * <p>Si une liste vide coupait les envois, ajouter ce garde-fou aurait suffi a
  * casser l'envoi de tous les codes de verification sans que personne ne change
- * de configuration.
+ * de configuration — la liste est toujours vide en production.
+ *
+ * <p>Mais « vide = tout » ne doit pas etre SILENCIEUX : {@code SmsServiceImpl}
+ * l'annonce au demarrage par un avertissement, pour qu'un environnement qu'on
+ * croit restreint aux seuls numeros d'essai ne se revele pas, en pratique,
+ * ouvert a tous. {@link #inactif()} et {@link #taille()} servent a cela.
  *
  * <h2>La comparaison porte sur le numero NORMALISE</h2>
  *

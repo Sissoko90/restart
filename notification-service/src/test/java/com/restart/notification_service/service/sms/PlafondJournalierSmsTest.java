@@ -141,21 +141,28 @@ class PlafondJournalierSmsTest {
          * Le choix le plus discutable de cette classe, donc celui qui doit etre
          * verrouille par un test.
          *
-         * <p>Les SMS de ce service portent les codes de connexion. Refuser
-         * faute de pouvoir LIRE un compteur transformerait un hoquet Redis en
-         * impossibilite de se connecter pour tout le monde — un incident bien
-         * plus grave que celui qu'on cherche a eviter.
+         * <p>DECISION EXPLICITE (durcissement assume, pas machinal) : ce plafond
+         * est le SEUL garde-fou de depense en continu. Laisser passer quand la
+         * lecture Redis echoue effacait ce garde-fou en silence — une boucle
+         * fautive pouvait alors vider le solde pendant toute la panne, sans
+         * borne. On echoue donc FERME : l'envoi est refuse le temps que Redis
+         * revienne.
          *
-         * <p>Ce test existe pour qu'un futur durcissement « par principe » du
-         * repli soit un choix explicite, et non une correction machinale.
+         * <p>Contrepartie assumee : pendant une panne Redis, les codes OTP ne
+         * partent plus. C'est borne a la duree de la panne (condition anormale,
+         * ou le reste de la plateforme est de toute facon degrade), et non au
+         * fonctionnement normal. Si l'exploitation juge l'indisponibilite OTP
+         * plus couteuse, l'ancien repli « laisser passer » se retablit en un
+         * seul point : {@code Mono.just(false)} -> {@code Mono.just(true)} dans
+         * {@code resteDuCredit()}.
          */
         @Test
-        @DisplayName("une panne de lecture LAISSE PASSER l'envoi")
-        void panneDeLectureLaissePasser() {
+        @DisplayName("une panne de lecture REFUSE l'envoi (echec ferme)")
+        void panneDeLectureRefuse() {
             var plafond = new PlafondJournalierSms(redisEnPanne(), metriques(), 500);
 
             StepVerifier.create(plafond.resteDuCredit())
-                    .expectNext(true)
+                    .expectNext(false)
                     .verifyComplete();
         }
     }

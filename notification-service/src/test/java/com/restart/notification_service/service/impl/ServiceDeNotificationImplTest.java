@@ -164,6 +164,11 @@ class ServiceDeNotificationImplTest {
                 dispo,
                 new NotificationMetrics(new SimpleMeterRegistry()),
                 new ObjectMapper(),
+                // Le constructeur a gagne un ClientComptesAdmin (fan-out admin) ;
+                // ces tests ne portent pas sur ce fan-out, un mock suffit a les
+                // faire compiler. (Correctif d'un test deja casse avant ce
+                // chantier, independant des trois defauts d'infra corriges.)
+                mock(com.restart.notification_service.client.ClientComptesAdmin.class),
                 List.of(canaux));
     }
 

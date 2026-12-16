@@ -139,9 +139,13 @@ public class SecurityConfig {
                 )
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(CHEMINS_PUBLICS.motifsPermitAll()).permitAll()
-                        // Actuator au-dela des sondes : reserve a l'administration.
-                        // `/actuator/prometheus` figure dans les sondes, pour que
-                        // la collecte fonctionne sans role.
+                        // Actuator au-dela des sondes de sante : reserve a
+                        // l'administration. `/actuator/prometheus` a ete RETIRE
+                        // des sondes (il fuitait chemins machine et topologie) :
+                        // il tombe donc ICI, sous hasRole('ADMIN'). Consequence :
+                        // la collecte Prometheus EN DIRECT (sans signature ni
+                        // role) n'est plus autorisee et doit passer par un chemin
+                        // authentifie ou un port de management isole.
                         .pathMatchers("/actuator/**").hasRole("ADMIN")
                         // Les appels de SERVICE A SERVICE.
                         //

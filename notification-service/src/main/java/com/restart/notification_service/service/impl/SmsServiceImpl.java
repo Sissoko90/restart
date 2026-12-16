@@ -144,6 +144,23 @@ public class SmsServiceImpl implements ISmsService {
             return;
         }
         log.info(ServiceConstants.LOG_INFO_SMS_FOURNISSEUR_PRET, fournisseur.nom());
+
+        // Etat de la liste blanche, annonce au demarrage.
+        //
+        // Une liste VIDE laisse volontairement passer TOUS les numeros : c'est
+        // le bon defaut en production, ou le garde-fou est le plafond journalier
+        // et non cette liste (l'inverser couperait tous les codes OTP la ou la
+        // liste est toujours vide). Mais « vide = tout » doit se VOIR : sans cet
+        // avertissement, un environnement qu'on croit restreint aux seuls
+        // numeros d'essai enverrait en realite vers n'importe qui, en silence.
+        if (numerosAutorises.inactif()) {
+            log.warn("Liste blanche SMS VIDE : TOUS les numeros sont joignables. "
+                    + "Seul le plafond journalier borne la depense. Pour restreindre "
+                    + "les envois (dev/essais), renseigner sms.numeros-autorises.");
+        } else {
+            log.info("Liste blanche SMS active : {} numero(s) autorise(s) ; "
+                    + "tout autre numero est refuse.", numerosAutorises.taille());
+        }
     }
 
     @Override
