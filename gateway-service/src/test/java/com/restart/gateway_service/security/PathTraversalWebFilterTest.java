@@ -269,10 +269,10 @@ class PathTraversalWebFilterTest {
          */
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "/api/v1/market/produits?q=50%25",
-                "/api/v1/market/produits?q=%25",
-                "/api/v1/market/produits?q=TVA%2018%25",
-                "/api/v1/market/produits?q=T%5Fshirt"
+                "/api/v1/media/documents?q=50%25",
+                "/api/v1/media/documents?q=%25",
+                "/api/v1/media/documents?q=TVA%2018%25",
+                "/api/v1/media/documents?q=T%5Fshirt"
         })
         @DisplayName("un pour-cent litteral dans un parametre passe")
         void pourcentLitteralDansParametre(String cible) {

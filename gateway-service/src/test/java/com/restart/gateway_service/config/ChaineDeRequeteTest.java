@@ -82,13 +82,13 @@ class ChaineDeRequeteTest {
             assertThat(chaine).isEqualTo("?q=50%25");
 
             // Ce que la passerelle fait ensuite : recoller et construire.
-            assertThat(URI.create("http://aval:8092/market/produits" + chaine))
+            assertThat(URI.create("http://aval:8087/media/documents" + chaine))
                     .withFailMessage("""
                             L'URL cible n'est pas construisible.
 
                             C'est exactement ce qui sortait en 503 : URI.create levait \
                             « Malformed escape pair » sur un pour-cent decode.""")
-                    .hasToString("http://aval:8092/market/produits?q=50%25");
+                    .hasToString("http://aval:8087/media/documents?q=50%25");
         }
 
         @ParameterizedTest(name = "{0} -> {1}")
