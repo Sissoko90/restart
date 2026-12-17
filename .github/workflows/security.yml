@@ -177,9 +177,15 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM
           scanners: vuln
 
+      # L'upload vers l'onglet Security est best-effort : il echoue si le
+      # code-scanning n'est pas active sur le depot (ex. un fork du socle sans
+      # GitHub Advanced Security). On ne fait PAS echouer le job pour autant —
+      # le GATE de vulnerabilite reste « Trivy — blocage sur CRITICAL/HIGH »
+      # ci-dessous, qui lui est bloquant.
       - name: Publier dans l'onglet Sécurité
         uses: github/codeql-action/upload-sarif@v4
         if: always()
+        continue-on-error: true
         with:
           sarif_file: trivy.sarif
           category: trivy
@@ -201,6 +207,7 @@ jobs:
       - name: Publier l'analyse du dépôt
         uses: github/codeql-action/upload-sarif@v4
         if: always()
+        continue-on-error: true
         with:
           sarif_file: trivy-depot.sarif
           category: trivy-depot
