@@ -57,6 +57,13 @@ jobs:
   codeql:
     name: CodeQL (SAST)
     runs-on: ubuntu-latest
+    # Le code-scanning GitHub (ou l'action CodeQL qui y televerse ses resultats)
+    # n'est disponible que sur un depot PUBLIC, ou privé avec GitHub Advanced
+    # Security (reserve aux Organisations). Sur un depot privé de compte
+    # personnel — ex. le socle restart-platform — CodeQL echouerait a l'upload.
+    # On ne lance donc ce job que la ou le code-scanning existe ; ailleurs il est
+    # SAUTE (et non en echec). Le gate de vulnerabilite reste OWASP + Trivy.
+    if: github.event.repository.visibility == 'public'
     timeout-minutes: 45
     permissions:
       contents: read
