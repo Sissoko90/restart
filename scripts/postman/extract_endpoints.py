@@ -29,6 +29,7 @@ SERVICES = {
     # n'essaiera.
     "market-service": ("market_service", 8092),
     "order-service": ("order_service", 8093),
+    "payment-service": ("payment_service", 8094),
 }
 
 METHOD_ANNOTATIONS = {

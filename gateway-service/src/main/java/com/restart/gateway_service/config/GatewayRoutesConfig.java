@@ -341,6 +341,12 @@ public class GatewayRoutesConfig {
                 .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
                 .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
             )
+            .nest(path("/api/v1/payments/**"), builder -> builder
+                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+            )
             // Route: /api/v1/security-admin/** security-service
             //
             // Cette route n'existait pas, et c'etait le defaut : security-service
@@ -500,6 +506,12 @@ public class GatewayRoutesConfig {
                 .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
                 .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
                 .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
+            )
+            .nest(path("/api/v1/admin/payments/**"), builder -> builder
+                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
+                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
             )
             // Administration du SMS : solde chez le fournisseur, et declaration
             // de l'URL de rappel des accuses.

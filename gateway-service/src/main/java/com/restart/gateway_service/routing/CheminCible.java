@@ -181,6 +181,7 @@ public final class CheminCible {
         SERVICES_PAR_PREFIXE.put("/api/v1/media", "media-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/quotas", "quotas-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/settings", "setting-service");
+        SERVICES_PAR_PREFIXE.put("/api/v1/payments", "payment-service");
         // security-service : il n'etait route par AUCUN des deux mecanismes.
         //
         // Le module etait complet, teste et configure, et ses sept endpoints —
@@ -299,6 +300,7 @@ public final class CheminCible {
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/users", "user-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/quotas", "quotas-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/settings", "setting-service");
+        SERVICES_PAR_PREFIXE.put("/api/v1/admin/payments", "payment-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/document-types", "media-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/role-requirements", "media-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/documents", "media-service");
