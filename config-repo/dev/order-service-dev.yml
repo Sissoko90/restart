@@ -97,6 +97,12 @@ market-service:
   # produirait des commandes a moitie creees.
   timeout-seconds: 8
 
+payment-service:
+  url: ${PAYMENT_SERVICE_URL:http://localhost:8094}
+  # L'initiation d'un paiement appelle le fournisseur (Orange Money) et peut
+  # attendre sa reponse : meme marge que la reservation de stock.
+  timeout-seconds: 8
+
 user-service:
   url: ${USER_SERVICE_URL:http://localhost:8083}
   timeout-seconds: 3

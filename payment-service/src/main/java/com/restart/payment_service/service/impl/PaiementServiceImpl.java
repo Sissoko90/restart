@@ -58,6 +58,7 @@ public class PaiementServiceImpl implements IPaiementService {
     private final PaymentProviderRepository providerRepository;
     private final SelecteurDeFournisseur selecteur;
     private final ConfigurationSecretsFournisseurs secrets;
+    private final com.restart.payment_service.service.PublicateurDeStatutPaiement publicateurDeStatut;
 
     // ------------------------------------------------------------------
     // Initiation
@@ -238,15 +239,32 @@ public class PaiementServiceImpl implements IPaiementService {
     }
 
     /**
-     * Point d'extension : le paiement vient d'atteindre un statut TERMINAL. C'est ici
-     * que le projet branchera la suite (prévenir order-service du résultat, par Kafka
-     * ou {@code /internal}). Laissé propre et sans effet par défaut pour que
-     * payment-service reste agnostique au domaine.
+     * Le paiement vient d'atteindre un statut TERMINAL : on publie l'événement
+     * générique du statut.
+     *
+     * <h3>payment-service reste agnostique</h3>
+     * On émet un {@link com.restart.commons.paiement.PaiementStatutEvent} — un
+     * identifiant de paiement, un statut, une référence opaque — sur une file
+     * dont le contrat vit dans platform-commons. Ce service ne sait pas qu'il
+     * existe des commandes ; c'est order-service qui, en consommant, fera avancer
+     * la sienne sur un encaissement réussi. Aucun import d'un service métier.
+     *
+     * <h3>La publication ne compromet pas l'application du statut</h3>
+     * Le statut est déjà enregistré en base. L'émission est best-effort (voir
+     * {@link com.restart.payment_service.service.PublicateurDeStatutPaiement}) :
+     * un échec Kafka est journalisé, pas propagé.
      */
     private Mono<Void> onStatutTerminal(Payment paiement) {
         log.info("Paiement {} terminal : {} (commande {})",
                 paiement.getId(), paiement.getStatut(), paiement.getCommandeId());
-        return Mono.empty();
+
+        var evenement = com.restart.commons.paiement.PaiementStatutEvent.de(
+                paiement.getCommandeId(),
+                paiement.getId() == null ? null : paiement.getId().toString(),
+                paiement.getStatut(),
+                paiement.getTxnid());
+
+        return publicateurDeStatut.publier(evenement);
     }
 
     private boolean estTerminal(String statut) {

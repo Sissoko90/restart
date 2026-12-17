@@ -59,6 +59,8 @@ class PaiementServiceImplTest {
     private ConfigurationSecretsFournisseurs secrets;
     @Mock
     private IFournisseurDePaiement orange;
+    @Mock
+    private com.restart.payment_service.service.PublicateurDeStatutPaiement publicateurDeStatut;
 
     @InjectMocks
     private PaiementServiceImpl service;
@@ -67,6 +69,14 @@ class PaiementServiceImplTest {
 
     @BeforeEach
     void preparer() {
+        // L'émission du statut terminal est best-effort et branchée sur
+        // onStatutTerminal : par défaut, elle réussit sans effet. Permissif, car
+        // seuls les tests qui atteignent un statut terminal (reconfirmation
+        // réussie) y passent ; les autres ne la déclenchent pas.
+        org.mockito.Mockito.lenient()
+                .when(publicateurDeStatut.publier(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(reactor.core.publisher.Mono.empty());
+
         politiqueOrange = PaymentProvider.builder()
                 .code(CodeFournisseur.ORANGE_MONEY.name())
                 .libelle("Orange Money")

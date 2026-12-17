@@ -1,8 +1,10 @@
 package com.restart.order_service.service.impl;
 
 import com.restart.order_service.client.ClientMarketStock;
+import com.restart.order_service.client.ClientPaiement;
 import com.restart.order_service.dto.request.PassageEnCaisseRequest;
 import com.restart.order_service.dto.response.CommandeResponse;
+import com.restart.order_service.dto.response.InitiationPaiementResponse;
 import com.restart.order_service.dto.response.LigneCommandeResponse;
 import com.restart.order_service.entities.Commande;
 import com.restart.order_service.entities.CommandeLigne;
@@ -81,6 +83,7 @@ public class CommandeServiceImpl implements ICommandeService {
     private final PanierRepository paniers;
     private final PanierLigneRepository lignesDePanier;
     private final ClientMarketStock stock;
+    private final ClientPaiement paiements;
     private final MachineDeCommande machine;
     private final OrderMetrics metriques;
     private final ServiceDePromo promos;
@@ -93,6 +96,7 @@ public class CommandeServiceImpl implements ICommandeService {
             PanierRepository paniers,
             PanierLigneRepository lignesDePanier,
             ClientMarketStock stock,
+            ClientPaiement paiements,
             MachineDeCommande machine,
             OrderMetrics metriques,
             ServiceDePromo promos,
@@ -103,6 +107,7 @@ public class CommandeServiceImpl implements ICommandeService {
         this.paniers = paniers;
         this.lignesDePanier = lignesDePanier;
         this.stock = stock;
+        this.paiements = paiements;
         this.machine = machine;
         this.metriques = metriques;
         this.promos = promos;
@@ -576,6 +581,59 @@ public class CommandeServiceImpl implements ICommandeService {
     public Flux<CommandeResponse> commandesDeLaBoutique(UUID boutiqueId) {
         return commandes.findByBoutiqueIdOrderByCreatedAtDesc(boutiqueId)
                 .concatMap(commande -> avecLignes(commande, true));
+    }
+
+    @Override
+    public Mono<InitiationPaiementResponse> initierPaiement(PorteeDeLAcheteur portee,
+                                                            UUID commandeId, String provider,
+                                                            String lang) {
+        return commandes.findById(commandeId)
+                // L'APPARTENANCE d'abord : seul l'acheteur de la commande peut la
+                // payer. Tout autre cas rend 404, comme pour le detail — un 403
+                // confirmerait l'existence de la commande.
+                .filter(commande -> portee.authUserId().equals(commande.getAuthUserId()))
+                .switchIfEmpty(Mono.error(OrderException::introuvable))
+                .flatMap(commande -> {
+                    // On ne paie qu'une commande encore A_PAYER. Une commande deja
+                    // payee, expediee ou annulee n'a rien a encaisser : 409, l'etat
+                    // s'oppose a la demande. Ce controle protege aussi contre un
+                    // second paiement initie par double-clic.
+                    if (commande.getStatut() != StatutCommande.A_PAYER) {
+                        return Mono.error(new RefusExplique(HttpStatus.CONFLICT,
+                                "Cette commande n'est pas en attente de paiement"));
+                    }
+
+                    // LE MONTANT EST CALCULE ICI, cote serveur, a partir de la
+                    // commande figee : le brut des articles moins la remise deja
+                    // figee. Jamais depuis le navigateur. payment-service refuse
+                    // d'ailleurs par construction un montant venu du client.
+                    long remise = commande.getMontantRemise() == null ? 0L
+                            : commande.getMontantRemise();
+                    long aPayer = commande.getMontantArticles() - remise;
+                    if (aPayer <= 0) {
+                        // Une commande a payer dont le net est nul ou negatif est
+                        // une incoherence de donnees, pas une demande a honorer.
+                        return Mono.error(new RefusExplique(HttpStatus.CONFLICT,
+                                "Le montant a payer de cette commande est invalide"));
+                    }
+
+                    var demande = new ClientPaiement.InitierPaiement(
+                            commande.getId().toString(),
+                            commande.getAuthUserId(),
+                            BigDecimal.valueOf(aPayer),
+                            commande.getDevise(),
+                            provider,
+                            lang);
+
+                    // On N'AVANCE PAS le statut : la commande reste A_PAYER. Le
+                    // passage a PAYEE ne viendra que de la confirmation reelle de
+                    // l'encaissement, publiee par payment-service et consommee par
+                    // PaiementStatutListener. Une URL rendue ne prouve pas un
+                    // paiement.
+                    return paiements.initier(demande)
+                            .map(initie -> new InitiationPaiementResponse(
+                                    initie.paymentId(), initie.paymentUrl(), initie.statut()));
+                });
     }
 
     @Override

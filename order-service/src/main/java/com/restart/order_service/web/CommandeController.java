@@ -4,6 +4,7 @@ import com.restart.order_service.constants.CheminsDesCommandes;
 import com.restart.order_service.dto.request.DemandeDeRetourRequest;
 import com.restart.order_service.dto.request.PassageEnCaisseRequest;
 import com.restart.order_service.dto.response.CommandeResponse;
+import com.restart.order_service.dto.response.InitiationPaiementResponse;
 import com.restart.order_service.dto.response.RetourResponse;
 import com.restart.order_service.security.ResolveurDePortee;
 import com.restart.order_service.service.ICommandeService;
@@ -99,6 +100,30 @@ public class CommandeController {
                                           @Size(max = 500) String motif) {
         return portees.courante()
                 .flatMap(portee -> commandes.annulerParLAcheteur(portee, commandeId, motif));
+    }
+
+    /**
+     * Je paie une commande encore en attente de paiement.
+     *
+     * <p>Rend l'URL de la page de paiement (fournisseur) vers laquelle rediriger.
+     * La commande N'EST PAS marquee payee ici : elle le sera quand payment-service
+     * CONSTATERA l'encaissement reel et le publiera. Le montant est calcule cote
+     * serveur depuis la commande figee, jamais recu du navigateur.
+     *
+     * <p>409 si la commande n'est pas (ou plus) a payer — ce qui bloque aussi un
+     * second paiement lance par double-clic.
+     *
+     * @param provider fournisseur souhaite (ex. {@code ORANGE_MONEY}), ou absent
+     *                 pour le fournisseur par defaut
+     * @param lang     langue de la page de paiement (fr/en/ar), ou absente
+     */
+    @PostMapping("/{commandeId}/payer")
+    public Mono<InitiationPaiementResponse> payer(
+            @PathVariable UUID commandeId,
+            @RequestParam(required = false) @Size(max = 40) String provider,
+            @RequestParam(required = false) @Size(max = 8) String lang) {
+        return portees.courante()
+                .flatMap(portee -> commandes.initierPaiement(portee, commandeId, provider, lang));
     }
 
     /** Je demande un retour. Sankadi arbitrera. */

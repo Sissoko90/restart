@@ -78,6 +78,7 @@ class CommandeServiceImplTest {
     private PanierRepository paniers;
     private PanierLigneRepository lignesDePanier;
     private ClientMarketStock stock;
+    private com.restart.order_service.client.ClientPaiement paiements;
     private MachineDeCommande machine;
     private OrderMetrics metriques;
     private SimpleMeterRegistry registre;
@@ -93,6 +94,7 @@ class CommandeServiceImplTest {
         paniers = mock(PanierRepository.class);
         lignesDePanier = mock(PanierLigneRepository.class);
         stock = mock(ClientMarketStock.class);
+        paiements = mock(com.restart.order_service.client.ClientPaiement.class);
         machine = mock(MachineDeCommande.class);
         registre = new SimpleMeterRegistry();
         metriques = new OrderMetrics(registre);
@@ -108,7 +110,7 @@ class CommandeServiceImplTest {
         // constructeur ; les tests de restitution le pilotent explicitement.
         promos = mock(com.restart.order_service.service.ServiceDePromo.class);
         service = new CommandeServiceImpl(commandes, lignesDeCommande, paniers,
-                lignesDePanier, stock, machine, metriques, promos,
+                lignesDePanier, stock, paiements, machine, metriques, promos,
                 new BigDecimal("5.00"), 30L);
 
         panier = new Panier();

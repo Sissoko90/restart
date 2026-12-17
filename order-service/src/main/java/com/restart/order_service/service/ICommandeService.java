@@ -2,6 +2,7 @@ package com.restart.order_service.service;
 
 import com.restart.order_service.dto.request.PassageEnCaisseRequest;
 import com.restart.order_service.dto.response.CommandeResponse;
+import com.restart.order_service.dto.response.InitiationPaiementResponse;
 import com.restart.order_service.enums.RoleDeTransition;
 import com.restart.order_service.enums.StatutCommande;
 import com.restart.order_service.security.PorteeDeLAcheteur;
@@ -44,6 +45,24 @@ public interface ICommandeService {
 
     /** Les commandes recues par une boutique. */
     Flux<CommandeResponse> commandesDeLaBoutique(UUID boutiqueId);
+
+    /**
+     * L'acheteur demande à payer une commande encore {@code A_PAYER}.
+     *
+     * <p>Calcule le montant CÔTÉ SERVEUR (jamais depuis le navigateur), demande
+     * à payment-service d'initier le paiement, et rend l'URL de redirection.
+     * N'avance PAS le statut : la commande ne passe à {@code PAYEE} qu'à la
+     * confirmation réelle de l'encaissement (consommée par le listener de statut).
+     *
+     * @param provider fournisseur souhaité (ex. {@code ORANGE_MONEY}), ou nul
+     *                 pour le fournisseur par défaut actif
+     * @param lang     langue de la page de paiement (fr/en/ar), ou nul
+     * @throws com.restart.order_service.exception.OrderException 404 si ce n'est
+     *         pas la commande de l'acheteur, 409 si elle n'est pas (ou plus) à
+     *         payer, 503 si payment-service est indisponible
+     */
+    Mono<InitiationPaiementResponse> initierPaiement(PorteeDeLAcheteur portee, UUID commandeId,
+                                                     String provider, String lang);
 
     /**
      * L'acheteur annule, tant que rien n'est encaisse.
