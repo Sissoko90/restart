@@ -38,6 +38,15 @@ public class Payment implements Persistable<UUID> {
     @Column("commande_id")
     private String commandeId;
 
+    /**
+     * Propriétaire du paiement, posé par l'appelant de confiance (order-service
+     * via /internal). Opaque pour ce service ; sert à refuser GET /payments/{id}
+     * à un autre que le propriétaire (IDOR). Peut être null (init par un service
+     * sans utilisateur).
+     */
+    @Column("utilisateur_id")
+    private String utilisateurId;
+
     /** Nom de {@link com.restart.payment_service.enums.CodeFournisseur}. */
     private String provider;
 
@@ -67,6 +76,14 @@ public class Payment implements Persistable<UUID> {
 
     @Column("updated_at")
     private Instant updatedAt;
+
+    /**
+     * Langue souhaitée pour la page de paiement (paramètre d'initiation, NON
+     * persisté). Le fournisseur la traduit vers ce qu'il accepte (Orange : fr/en,
+     * l'arabe bascule en en).
+     */
+    @Transient
+    private String lang;
 
     @Transient
     @Builder.Default

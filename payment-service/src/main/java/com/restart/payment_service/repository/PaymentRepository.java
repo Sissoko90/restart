@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface PaymentRepository extends ReactiveCrudRepository<Payment, UUID> {
 
     Mono<Payment> findByReferenceUnique(String referenceUnique);
+
+    /** Pour le webhook Orange : retrouver le paiement par son notif_token. */
+    Mono<Payment> findByNotifToken(String notifToken);
 }

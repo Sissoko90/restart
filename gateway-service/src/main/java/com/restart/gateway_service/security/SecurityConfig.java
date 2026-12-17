@@ -140,6 +140,15 @@ public class SecurityConfig {
                         // sur refus.
                         .pathMatchers("/api/v1/sms/accuses/**").permitAll()
 
+                        // Webhook Orange Money, à destination de payment-service.
+                        // Public au Gateway par nécessité : Orange notifie depuis
+                        // ses serveurs et ne présente ni JWT ni signature. Comme
+                        // pour les accusés SMS, le Gateway signe l'appel en aval et
+                        // l'authenticité métier repose sur le notif_token + la
+                        // reconfirmation via l'API de statut (jamais sur le corps
+                        // reçu). POST seul.
+                        .pathMatchers(HttpMethod.POST, "/api/v1/payments/orange/notif").permitAll()
+
                         // JWKS : public par nature — les services doivent pouvoir
                         // récupérer les clés publiques sans être déjà authentifiés.
                         .pathMatchers("/.well-known/jwks.json").permitAll()

@@ -19,9 +19,12 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
  * la passerelle (signature HMAC vérifiée par {@code GatewayAccessWebFilter}).
  * Le JWT identifie l'appelant et porte le rôle.
  *
- * <p>V1 : aucun chemin public spécifique (le webhook Orange public arrive en
- * V2). Seules les sondes, la page d'erreur et la doc via passerelle sont
- * ouvertes — comme les autres services de base.
+ * <p>Un seul chemin public spécifique : le webhook Orange ({@code /payments/orange/notif}).
+ * Orange appelle depuis ses serveurs — il ne peut ni signer (HMAC passerelle) ni
+ * porter un JWT. Comme {@code /sms/accuses}, le chemin est ouvert ; l'authenticité
+ * vient du {@code notif_token} + la reconfirmation via l'API de statut (voir
+ * {@code OrangeWebhookController}). Les sondes, la page d'erreur et la doc via
+ * passerelle restent ouvertes comme pour les autres services de base.
  */
 @Configuration
 @EnableWebFluxSecurity
@@ -34,6 +37,9 @@ public class SecurityConfig {
     private static final CheminsPublics CHEMINS_PUBLICS = CheminsPublics.sondes()
             .pageDErreur()
             .documentationViaPasserelle()
+            // Webhook Orange : public (Orange ne peut ni signer ni porter de JWT) ;
+            // authenticité par notif_token + reconfirmation via l'API de statut.
+            .cheminExact("/payments/orange/notif")
             .construire();
 
     @Bean

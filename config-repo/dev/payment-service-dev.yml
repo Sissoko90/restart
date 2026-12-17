@@ -63,6 +63,10 @@ payment:
     oauth-url: ${ORANGE_OAUTH_URL:https://api.orange.com/oauth/v3/token}
     webpay-base-url: ${ORANGE_WEBPAY_BASE_URL:https://api.orange.com/orange-money-webpay/dev/v1}
     currency: ${ORANGE_CURRENCY:XOF}
+    # Délai (secondes) borné sur CHAQUE appel sortant Orange (token, init, statut).
+    # Un fournisseur muet ne doit pas retenir une EventLoop ; au-delà, le
+    # disjoncteur compte une indisponibilité.
+    timeout-seconds: ${ORANGE_TIMEOUT_SECONDS:10}
   moov:
     api-key: ${MOOV_API_KEY:}
   stripe:
@@ -82,6 +86,20 @@ springdoc:
     path: /swagger-ui.html
     enabled: true
   show-actuator: true
+
+# ==========================================================
+# DISJONCTEUR DES APPELS SORTANTS (vers les fournisseurs de paiement)
+# ==========================================================
+# Piloté programmatiquement par IDisjoncteurSortant (platform-commons), car les
+# annotations @CircuitBreaker sont inertes ici (pas d'aspectjweaver). Seule une
+# INDISPONIBILITÉ du fournisseur compte comme un échec ; un refus métier (clé,
+# devise, montant) laisse le disjoncteur fermé.
+resilience:
+  sortant:
+    taux-echec-pourcent: ${PAYMENT_CB_FAILURE_RATE:50}
+    fenetre-appels: ${PAYMENT_CB_WINDOW:10}
+    appels-minimum: ${PAYMENT_CB_MIN_CALLS:5}
+    attente-ouvert-secondes: ${PAYMENT_CB_WAIT_OPEN:30}
 
 # Configuration Resilience4j
 resilience4j:

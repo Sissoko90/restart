@@ -373,6 +373,12 @@ public class JwtWebFilter implements WebFilter {
                 // tous les accuses seraient rejetes en 401 — un point d'entree
                 // ecrit, route, et jamais atteint.
                 || path.startsWith("/api/v1/sms/accuses/")
+                // Webhook Orange Money -> payment-service. Orange notifie sans
+                // JWT ; le Gateway signe en aval, payment-service verifie la
+                // signature, et l'authenticite metier tient au notif_token + a la
+                // reconfirmation via l'API de statut. Chemin EXACT, POST en
+                // pratique (SecurityConfig restreint la methode).
+                || path.equals("/api/v1/payments/orange/notif")
                 // Surface SDK d'auth-service : tout ce qui PRECEDE l'obtention
                 // d'un jeton. Sans ces lignes, le filtre exigerait un jeton
                 // pour obtenir un jeton — et c'est ce qu'il faisait : la
