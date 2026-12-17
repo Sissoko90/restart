@@ -22,10 +22,10 @@ name: Publier platform-commons
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'platform-commons/**'
-      - 'pom.xml'
+    # TEMPORAIRE : cablage-interfaces-admin ajoute pour publier une premiere
+    # fois avant la fusion sur main (workflow_dispatch exige le fichier sur la
+    # branche par defaut). A restaurer en [main] + paths juste apres.
+    branches: [main, cablage-interfaces-admin]
 
 permissions:
   contents: read
