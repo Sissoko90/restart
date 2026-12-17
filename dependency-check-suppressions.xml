@@ -66,4 +66,25 @@
     <cve>CVE-2026-29181</cve>
   </suppress>
 
+  <!--
+    DOMPurify 3.1.6 embarqué (JavaScript) DANS swagger-ui 5.18.2, lui-même tiré
+    par springdoc-openapi-starter-webflux-ui dans chaque module. CVE XSS :
+      CVE-2026-144292 (10.0), CVE-2026-116803 (10.0), CVE-2026-65898 (5.1).
+    Dans swagger-ui, DOMPurify ne sanitise que le contenu de NOTRE spec OpenAPI
+    (descriptions/exemples générés depuis nos annotations : first-party, pas
+    d'entrée attaquant), et la page Swagger UI est servie derrière l'auth de la
+    passerelle. Aucun HTML non fiable n'atteint le sanitiseur -> contournement
+    XSS non exploitable dans ce déploiement.
+    Pas un bump : le corriger exige springdoc 3.1.1 (saut majeur 2.x->3.x non
+    supporté officiellement sur Spring Boot 4.0). À REVOIR quand springdoc
+    publiera une ligne Boot 4.0/4.1 stable embarquant swagger-ui >= 5.35.1.
+  -->
+  <suppress>
+    <notes>DOMPurify embarque dans swagger-ui ; ne sanitise que notre spec OpenAPI first-party, UI sous auth, pas de HTML non fiable.</notes>
+    <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+    <cve>CVE-2026-144292</cve>
+    <cve>CVE-2026-116803</cve>
+    <cve>CVE-2026-65898</cve>
+  </suppress>
+
 </suppressions>
