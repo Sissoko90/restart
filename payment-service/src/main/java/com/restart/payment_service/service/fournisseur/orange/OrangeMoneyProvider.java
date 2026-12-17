@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -83,6 +84,23 @@ public class OrangeMoneyProvider implements IFournisseurDePaiement {
         return CodeFournisseur.ORANGE_MONEY;
     }
 
+    /**
+     * Ajoute à l'URL de retour/annulation les identifiants permettant au front de
+     * retrouver le paiement. Au retour on pose {@code paiement} (la source de
+     * vérité, interrogée via {@code GET /payments/{id}}) et {@code commande} (repli
+     * sur l'état de la commande) ; à l'annulation, {@code commande} suffit.
+     * {@link UriComponentsBuilder} encode les valeurs et gère un éventuel
+     * {@code ?} déjà présent dans l'URL de base.
+     */
+    private String avecParams(String base, Payment paiement, boolean retour) {
+        UriComponentsBuilder b = UriComponentsBuilder.fromUriString(base);
+        if (retour) {
+            b.queryParam("paiement", paiement.getId());
+        }
+        b.queryParam("commande", paiement.getCommandeId());
+        return b.build().encode().toUriString();
+    }
+
     // ------------------------------------------------------------------
     // Token OAuth — mis en cache, rafraîchi avant expiration
     // ------------------------------------------------------------------
@@ -130,13 +148,19 @@ public class OrangeMoneyProvider implements IFournisseurDePaiement {
     @Override
     public Mono<Payment> initier(Payment paiement) {
         String devise = paiement.getDevise() != null ? paiement.getDevise() : deviseParDefaut;
+        // URLs de retour/annulation PAR paiement : le navigateur revient sur le
+        // front avec de quoi retrouver le paiement (source de vérité) et, à défaut,
+        // la commande. L'id et le commandeId sont posés dès la construction du
+        // Payment (clé assignée par l'application), donc disponibles ici.
+        String returnParPaiement = avecParams(returnUrl, paiement, true);
+        String cancelParPaiement = avecParams(cancelUrl, paiement, false);
         OrangeMessages.WebpaymentRequest corps = new OrangeMessages.WebpaymentRequest(
                 merchantKey,
                 devise,
                 paiement.getReferenceUnique(),
                 paiement.getMontant(),
-                returnUrl,
-                cancelUrl,
+                returnParPaiement,
+                cancelParPaiement,
                 notifUrl,
                 langOrange(paiement),
                 paiement.getReferenceUnique());
