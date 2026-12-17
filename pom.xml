@@ -324,8 +324,8 @@
 			  FileBackedOutputStream, corrigee en 32.0.0-jre (ferme aussi
 			  CVE-2020-8908, <7). La BOM Spring Boot n'expose PAS de
 			  `guava.version` (verifie : absente du BOM) — epinglage explicite
-			  ICI, sinon ignore. N'entre que par owasp-java-html-sanitizer dans
-			  gateway (les autres modules resolvent deja 33.x via google-cloud).
+			  ICI, sinon ignore. N'entre plus dans gateway (sanitizer retire) ;
+			  seuls les autres modules le tirent, en 33.x via google-cloud.
 			-->
 			<dependency>
 				<groupId>com.google.guava</groupId>
