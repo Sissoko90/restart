@@ -188,26 +188,28 @@ class ModuleLivrableTest {
     void chaqueServiceEstJoignable() throws IOException {
         Path racine = racineDuDepot();
 
-        // IL N'Y A QU'UN SEUL MECANISME DE ROUTAGE, et ce test en lisait trois.
+        // DEUX mecanismes de routage REELS, et ce test lit les deux.
         //
-        // Sa version precedente acceptait trois preuves : une mention dans le
-        // RouterFunction, une adresse d'equilibrage dans le YAML, ou une
-        // mention dans CheminCible. Les deux dernieres ne prouvaient rien.
+        // 1. Le RouterFunction Java (GatewayRoutesConfig) : les services de BASE.
+        // 2. Les routes PRODUIT declarees en config (gateway.produit.routes dans
+        //    config-repo) : les services METIER d'un projet. Depuis le
+        //    decouplage, la base est agnostique au projet — market/order, et tout
+        //    service d'un autre projet, ne sont plus codes dans le gateway : ils
+        //    sont charges par RoutesProduitProperties (routage REEL) et par
+        //    CheminCible (enregistrerRoutesProduit). C'est une vraie source, lue a
+        //    l'execution — contrairement a l'ancien YAML spring.cloud.gateway, que
+        //    AUCUN moteur ne lisait (pas de spring-cloud-starter-gateway) et qui a
+        //    ete retire.
         //
-        // Le YAML : gateway-service ne declare pas
-        // spring-cloud-starter-gateway, donc aucun moteur ne lisait ses onze
-        // routes — qui etaient de surcroit indentees sous la clef
-        // `geolocation:` et non sous `spring:`. Elles sont retirees.
-        //
-        // CheminCible : il dit vers QUEL service un prefixe doit aller, ce qui
-        // sert au mode maintenance et a la signature. Il ne route rien. Un
-        // prefixe peut y figurer sans qu'aucune route ne le serve — et six
-        // l'etaient.
-        //
-        // Ne reste donc que la seule preuve qui en soit une.
+        // CheminCible reste exclu comme PREUVE de routage : il dit vers QUEL
+        // service un prefixe va (maintenance, signature), il ne route rien.
         String routeur = Files.readString(racine.resolve(
                 "gateway-service/src/main/java/com/restart/gateway_service/"
                         + "config/GatewayRoutesConfig.java"));
+        // Un service produit est route s'il figure comme `service: <module>` sous
+        // gateway.produit.routes de la config du gateway.
+        String routesProduit = Files.readString(racine.resolve(
+                "config-repo/dev/gateway-service-dev.yml"));
 
         List<String> injoignables = new ArrayList<>();
         for (String module : modulesDuReacteur(racine)) {
@@ -218,8 +220,9 @@ class ModuleLivrableTest {
             if (!Files.exists(sources) || !aDesControleurs(sources)) {
                 continue;
             }
-            boolean route = routeur.contains("\"" + module + "\"");
-            if (!route) {
+            boolean routeBase = routeur.contains("\"" + module + "\"");
+            boolean routeProduit = routesProduit.contains("service: " + module);
+            if (!routeBase && !routeProduit) {
                 injoignables.add(module);
             }
         }

@@ -293,35 +293,35 @@ class MaintenanceWebFilterTest {
         @Test
         @DisplayName("seuls le chemin ET la methode vises sont coupes")
         void seulLeCheminEtLaMethodeVises() {
-            maintenanceSurChemin("market-service",
-                    new RegleDeMaintenance("POST", "/market/produits",
-                            "Depot de produit momentanement suspendu", ""));
+            maintenanceSurChemin("media-service",
+                    new RegleDeMaintenance("POST", "/media/documents",
+                            "Depot de document momentanement suspendu", ""));
 
             // POST sur le chemin vise : coupe.
             chaineAtteinte.set(false);
             StepVerifier.create(filtre.filter(
-                    appel(HttpMethod.POST, "/api/v1/market/produits"), chaine))
+                    appel(HttpMethod.POST, "/api/v1/media/documents"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte.get())
-                    .withFailMessage("POST /market/produits aurait du etre coupe")
+                    .withFailMessage("POST /media/documents aurait du etre coupe")
                     .isFalse();
 
             // GET sur le MEME chemin : la lecture passe.
             chaineAtteinte.set(false);
             StepVerifier.create(filtre.filter(
-                    appel(HttpMethod.GET, "/api/v1/market/produits"), chaine))
+                    appel(HttpMethod.GET, "/api/v1/media/documents"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte.get())
-                    .withFailMessage("GET /market/produits aurait du passer (methode non visee)")
+                    .withFailMessage("GET /media/documents aurait du passer (methode non visee)")
                     .isTrue();
 
             // POST sur un AUTRE chemin du meme service : passe.
             chaineAtteinte.set(false);
             StepVerifier.create(filtre.filter(
-                    appel(HttpMethod.POST, "/api/v1/market/categories"), chaine))
+                    appel(HttpMethod.POST, "/api/v1/media/types"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte.get())
-                    .withFailMessage("POST /market/categories aurait du passer (chemin non vise)")
+                    .withFailMessage("POST /media/types aurait du passer (chemin non vise)")
                     .isTrue();
         }
 
@@ -331,16 +331,16 @@ class MaintenanceWebFilterTest {
         @Test
         @DisplayName("la methode « * » coupe toutes les methodes du chemin")
         void methodeEtoileCoupeTout() {
-            maintenanceSurChemin("market-service",
-                    new RegleDeMaintenance("*", "/market/produits", "Rayon ferme", ""));
+            maintenanceSurChemin("media-service",
+                    new RegleDeMaintenance("*", "/media/documents", "Depot ferme", ""));
 
             for (HttpMethod methode : new HttpMethod[]{HttpMethod.GET, HttpMethod.POST}) {
                 chaineAtteinte.set(false);
                 StepVerifier.create(filtre.filter(
-                        appel(methode, "/api/v1/market/produits"), chaine))
+                        appel(methode, "/api/v1/media/documents"), chaine))
                         .verifyComplete();
                 assertThat(chaineAtteinte.get())
-                        .withFailMessage("%s /market/produits aurait du etre coupe par « * »", methode)
+                        .withFailMessage("%s /media/documents aurait du etre coupe par « * »", methode)
                         .isFalse();
             }
         }
@@ -352,24 +352,24 @@ class MaintenanceWebFilterTest {
         @Test
         @DisplayName("un motif {id} coupe le segment concret, la methode discrimine")
         void motifAvecVariable() {
-            maintenanceSurChemin("order-service",
-                    new RegleDeMaintenance("DELETE", "/orders/{id}",
-                            "Annulation suspendue", ""));
+            maintenanceSurChemin("quotas-service",
+                    new RegleDeMaintenance("DELETE", "/quotas/{id}",
+                            "Suppression suspendue", ""));
 
             chaineAtteinte.set(false);
             StepVerifier.create(filtre.filter(
-                    appel(HttpMethod.DELETE, "/api/v1/orders/42"), chaine))
+                    appel(HttpMethod.DELETE, "/api/v1/quotas/42"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte.get())
-                    .withFailMessage("DELETE /orders/42 aurait du etre coupe")
+                    .withFailMessage("DELETE /quotas/42 aurait du etre coupe")
                     .isFalse();
 
             chaineAtteinte.set(false);
             StepVerifier.create(filtre.filter(
-                    appel(HttpMethod.GET, "/api/v1/orders/42"), chaine))
+                    appel(HttpMethod.GET, "/api/v1/quotas/42"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte.get())
-                    .withFailMessage("GET /orders/42 aurait du passer (methode non visee)")
+                    .withFailMessage("GET /quotas/42 aurait du passer (methode non visee)")
                     .isTrue();
         }
 
@@ -381,12 +381,12 @@ class MaintenanceWebFilterTest {
         @Test
         @DisplayName("regles presentes mais aucune ne vise : passe")
         void aucuneRegleNeVise() {
-            maintenanceSurChemin("order-service",
-                    new RegleDeMaintenance("POST", "/orders", "Commande suspendue", ""));
+            maintenanceSurChemin("quotas-service",
+                    new RegleDeMaintenance("POST", "/quotas", "Attribution suspendue", ""));
 
             chaineAtteinte.set(false);
             StepVerifier.create(filtre.filter(
-                    appel(HttpMethod.GET, "/api/v1/orders/42"), chaine))
+                    appel(HttpMethod.GET, "/api/v1/quotas/42"), chaine))
                     .verifyComplete();
             assertThat(chaineAtteinte.get())
                     .withFailMessage("une requete non visee par les regles aurait du passer")

@@ -49,6 +49,32 @@ gateway:
   proxy:
     timeout-seconds: ${GATEWAY_PROXY_TIMEOUT_SECONDS:30}
 
+  # ==========================================
+  # ROUTES PRODUIT (specifiques a CE projet : SanKadi)
+  # ==========================================
+  # La base (restart-platform) est agnostique au projet : ni GatewayRoutesConfig
+  # ni CheminCible ne nomment market/order. Les services METIER d'un projet se
+  # declarent ICI, en donnees — un nouveau projet remplace ce bloc par les siens,
+  # sans toucher au code de la base.
+  #
+  # `chemin` = prefixe public SANS /** (comme CheminCible). Resolus APRES les
+  # prefixes de base et AVANT le /api/v1/admin general : un /api/v1/admin/<x>
+  # part donc vers son service, jamais capture par interface-service.
+  #
+  # Declarer admin/market AVANT market n'est pas requis (segments disjoints),
+  # mais documente l'intention. RoutageCoherentTest verifie l'accord routeur <->
+  # CheminCible ; une maintenance par-service passe par serviceCible().
+  produit:
+    routes:
+      - chemin: /api/v1/admin/market
+        service: market-service
+      - chemin: /api/v1/market
+        service: market-service
+      - chemin: /api/v1/admin/orders
+        service: order-service
+      - chemin: /api/v1/orders
+        service: order-service
+
   # ------------------------------------------------------------------
   # Plafonds de débit (par IP, fenêtre glissante)
   # ------------------------------------------------------------------

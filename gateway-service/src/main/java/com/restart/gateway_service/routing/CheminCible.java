@@ -291,10 +291,11 @@ public final class CheminCible {
         // interface-service, qui ne porte pas cette surface.
         //
         // AVANT /api/v1/admin, pour la meme raison que les suivants.
-        // Le catalogue, les boutiques et les categories de la place de marche.
-        SERVICES_PAR_PREFIXE.put("/api/v1/market", "market-service");
-        SERVICES_PAR_PREFIXE.put("/api/v1/orders", "order-service");
-
+        // Les routes PRODUIT (place de marche, commandes, et tout service d'un
+        // autre projet) ne sont PLUS declarees ici : la base est agnostique au
+        // projet. Elles sont chargees depuis la config `gateway.produit.routes`
+        // par enregistrerRoutesProduit(), et resolues APRES les prefixes de base
+        // mais AVANT le /api/v1/admin general (voir serviceCible).
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/users", "user-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/quotas", "quotas-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/settings", "setting-service");
@@ -324,15 +325,45 @@ public final class CheminCible {
         // entree, une maintenance d'interface-service couperait l'envoi de
         // notifications — c'est-a-dire le moyen d'annoncer la maintenance.
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/notifications", "notification-service");
-        // EN DERNIER : capturerait les trois precedents sinon.
-        // La moderation du marche. AVANT /api/v1/admin, comme les autres
-        // surfaces d'administration qui ne sont pas portees par
-        // interface-service : la resolution retient le prefixe le plus LONG,
-        // mais l'ordre de declaration documente l'intention.
-        SERVICES_PAR_PREFIXE.put("/api/v1/admin/market", "market-service");
-        SERVICES_PAR_PREFIXE.put("/api/v1/admin/orders", "order-service");
+        // Le /api/v1/admin GENERAL (interface-service) n'est PLUS declare ici :
+        // il est applique EN DERNIER par serviceCible() et servicesParPrefixe(),
+        // apres les prefixes de base ET les prefixes produit charges depuis la
+        // config. Ainsi un /api/v1/admin/<produit> (ex. la moderation de la
+        // place de marche) est toujours resolu avant le general, sans que la
+        // base ait a connaitre le projet.
+    }
 
-        SERVICES_PAR_PREFIXE.put("/api/v1/admin", "interface-service");
+    /**
+     * Le prefixe general d'administration, applique EN DERNIER.
+     *
+     * <p>Toute surface /api/v1/admin/<x> portee par un service autre
+     * qu'interface-service (base : users, quotas, settings, documents, sms... ;
+     * produit : la moderation du marche, etc.) doit etre resolue AVANT lui,
+     * sinon elle serait capturee ici et une maintenance de ce service couperait
+     * interface-service. Le sortir de la table et l'appliquer en dernier garantit
+     * cet ordre quels que soient les prefixes produit ajoutes par la config.
+     */
+    private static final String PREFIXE_ADMIN_GENERAL = "/api/v1/admin";
+    private static final String SERVICE_ADMIN_GENERAL = "interface-service";
+
+    /**
+     * Prefixes produit, charges depuis la config `gateway.produit.routes` au
+     * demarrage (voir EnregistreurRoutesProduit). Vide par defaut : la base ne
+     * connait aucun projet. Volatile + remplacement de reference : ecrit une
+     * seule fois au demarrage, lu sans verrou a chaque requete.
+     */
+    private static volatile Map<String, String> servicesProduit = Map.of();
+
+    /**
+     * Enregistre les prefixes produit (prefixe public sans {@code /**} -> nom du
+     * service Consul). Appele une fois au demarrage par un composant lie a
+     * `gateway.produit.routes`. L'ordre de la map fournie est conserve, et ces
+     * prefixes sont resolus apres les prefixes de base, avant /api/v1/admin.
+     */
+    public static void enregistrerRoutesProduit(Map<String, String> routes) {
+        servicesProduit = routes == null || routes.isEmpty()
+                ? Map.of()
+                : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(routes));
     }
 
     /**
@@ -352,6 +383,16 @@ public final class CheminCible {
             if (estLeSegment(cheminEntrant, entree.getKey())) {
                 return entree.getValue();
             }
+        }
+        // Prefixes produit (config), apres la base, avant le /admin general.
+        for (Map.Entry<String, String> entree : servicesProduit.entrySet()) {
+            if (estLeSegment(cheminEntrant, entree.getKey())) {
+                return entree.getValue();
+            }
+        }
+        // EN DERNIER : /api/v1/admin general -> interface-service.
+        if (estLeSegment(cheminEntrant, PREFIXE_ADMIN_GENERAL)) {
+            return SERVICE_ADMIN_GENERAL;
         }
         return null;
     }
@@ -377,8 +418,13 @@ public final class CheminCible {
      * de perdre le garde-fou, pas le routage.
      */
     public static Map<String, String> servicesParPrefixe() {
-        return java.util.Collections.unmodifiableMap(
-                new LinkedHashMap<>(SERVICES_PAR_PREFIXE));
+        Map<String, String> tout = new LinkedHashMap<>(SERVICES_PAR_PREFIXE);
+        // Prefixes produit (config), puis le /admin general EN DERNIER : meme
+        // ordre que serviceCible, pour que le garde-fou RoutageCoherentTest lise
+        // exactement la table que la resolution applique.
+        tout.putAll(servicesProduit);
+        tout.put(PREFIXE_ADMIN_GENERAL, SERVICE_ADMIN_GENERAL);
+        return java.util.Collections.unmodifiableMap(tout);
     }
 
     private CheminCible() {

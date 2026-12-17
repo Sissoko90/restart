@@ -39,6 +39,8 @@ import static org.springframework.web.reactive.function.server.RouterFunctions.r
  * 5. Réponse retournée sans bloquer le thread
  */
 @Configuration
+@org.springframework.boot.context.properties.EnableConfigurationProperties(
+        com.restart.gateway_service.routing.RoutesProduitProperties.class)
 public class GatewayRoutesConfig {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayRoutesConfig.class);
@@ -195,7 +197,9 @@ public class GatewayRoutesConfig {
      * Utilise le WebClient de NettyConfig
      */
     @Bean
-    public RouterFunction<ServerResponse> gatewayRoutes(WebClient webClient) {
+    public RouterFunction<ServerResponse> gatewayRoutes(
+            WebClient webClient,
+            com.restart.gateway_service.routing.RoutesProduitProperties routesProduit) {
 
         return route()
             // Route: /.well-known/jwks.json  interface-service (decouverte des cles)
@@ -476,57 +480,15 @@ public class GatewayRoutesConfig {
             //
             // AVANT la route generale /api/v1/admin/**, comme les chemins de
             // media-service juste en dessous.
-            // LA PLACE DE MARCHE.
-            //
-            // /api/v1/admin/market/** AVANT la route generale /api/v1/admin/**,
-            // comme toutes les surfaces d'administration portees par un autre
-            // service qu'interface-service. Place apres, elle partirait chez
-            // interface-service, qui ne porte aucun chemin /admin/market — et
-            // la moderation entiere rendrait 404.
-            .nest(path("/api/v1/admin/market/**"), builder -> builder
-                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-            )
-            // Le catalogue, les boutiques et les categories.
-            //
-            // Aucune reecriture : le service recoit /market/**, qui est aussi
-            // le prefixe de ses controleurs. CheminsDuMarche les nomme une fois
-            // de son cote.
-            .nest(path("/api/v1/market/**"), builder -> builder
-                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .PATCH("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "market-service", defaultCircuitBreaker))
-            )
-            // LES COMMANDES.
-            //
-            // /api/v1/admin/orders/** AVANT la route generale /api/v1/admin/**,
-            // pour la meme raison que pour market : place apres, elle partirait
-            // chez interface-service, qui ne porte aucun chemin /admin/orders,
-            // et tout l'arbitrage des retours rendrait 404.
-            .nest(path("/api/v1/admin/orders/**"), builder -> builder
-                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-            )
-            // Le panier, les commandes et la vue boutique.
-            //
-            // Aucune reecriture : le service recoit /orders/**, qui est aussi le
-            // prefixe de ses controleurs. CheminsDesCommandes les nomme une fois
-            // de son cote.
-            //
-            // DELETE est present : vider son panier passe par la.
-            .nest(path("/api/v1/orders/**"), builder -> builder
-                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .PATCH("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "order-service", defaultCircuitBreaker))
-            )
+            // LES ROUTES PRODUIT (place de marche, commandes, et tout service
+            // d'un autre projet) ne sont PLUS codees ici : la base est agnostique
+            // au projet. Elles sont declarees en configuration
+            // (`gateway.produit.routes`) et construites a CETTE position — donc
+            // AVANT la route generale /api/v1/admin/** plus bas, pour qu'un
+            // /api/v1/admin/<produit> parte vers son service et non vers
+            // interface-service. CheminCible les resout au meme endroit
+            // (enregistrerRoutesProduit), et RoutageCoherentTest verifie l'accord.
+            .add(construireRoutesProduit(webClient, routesProduit))
             .nest(path("/api/v1/admin/quotas/**"), builder -> builder
                 .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "quotas-service", defaultCircuitBreaker))
                 .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "quotas-service", defaultCircuitBreaker))
@@ -713,6 +675,40 @@ public class GatewayRoutesConfig {
             .GET("/api/v1/services-sante",
                     request -> recupererSante(request, webClient))
             .build();
+    }
+
+    /**
+     * Construit les routes PRODUIT depuis la configuration.
+     *
+     * <p>Code GENERIQUE : aucun nom de projet. Chaque entree de
+     * {@code gateway.produit.routes} devient un sous-arbre proxifie (toutes
+     * methodes) vers son service, avec le disjoncteur par defaut. La base sans
+     * config produit rend un routeur vide, qui ne capte rien. Appele a la
+     * position des anciennes routes market/order — donc avant la route generale
+     * /api/v1/admin/** — pour que l'ordre des prefixes admin produit tienne
+     * (voir {@link com.restart.gateway_service.routing.CheminCible}).
+     */
+    private RouterFunction<ServerResponse> construireRoutesProduit(
+            WebClient webClient,
+            com.restart.gateway_service.routing.RoutesProduitProperties routesProduit) {
+        // Base pure (aucune route produit) : routeur NEUTRE qui n'associe jamais.
+        // route().build() leverait « No routes registered » sur une liste vide ;
+        // une RouterFunction qui rend Mono.empty() laisse simplement la requete
+        // continuer vers les routes suivantes de la chaine.
+        if (routesProduit.routes().isEmpty()) {
+            return request -> reactor.core.publisher.Mono.empty();
+        }
+        var builder = route();
+        for (var routeProduit : routesProduit.routes()) {
+            final String service = routeProduit.service();
+            builder.nest(path(routeProduit.chemin() + "/**"), b -> b
+                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, service, defaultCircuitBreaker))
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, service, defaultCircuitBreaker))
+                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, service, defaultCircuitBreaker))
+                .PATCH("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, service, defaultCircuitBreaker))
+                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, service, defaultCircuitBreaker)));
+        }
+        return builder.build();
     }
 
     /**
