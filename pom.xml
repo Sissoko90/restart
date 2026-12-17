@@ -877,4 +877,26 @@
 			</dependencies>
 		</profile>
 	</profiles>
+
+	<!--
+	  Publication de platform-commons (le « SDK » du socle) sur GitHub Packages,
+	  pour qu'un autre projet en depende sans copier le code. SEUL platform-commons
+	  (et ce POM parent, dont il herite) est publie : le workflow
+	  publier-platform-commons.yml cible explicitement ces deux artefacts. Depot
+	  d'accueil actuel : Sissoko90/restart ; il suivra platform-commons vers
+	  restart-platform lors de l'extraction. N'affecte ni la compilation ni les
+	  tests — seulement `mvn deploy`.
+	-->
+	<distributionManagement>
+		<repository>
+			<id>github</id>
+			<name>GitHub Packages Sissoko90/restart</name>
+			<url>https://maven.pkg.github.com/Sissoko90/restart</url>
+		</repository>
+		<snapshotRepository>
+			<id>github</id>
+			<name>GitHub Packages Sissoko90/restart</name>
+			<url>https://maven.pkg.github.com/Sissoko90/restart</url>
+		</snapshotRepository>
+	</distributionManagement>
 </project>
