@@ -121,7 +121,7 @@ gateway:
 # ==========================================
 logging:
   level:
-    com.abdatytch.user_service: DEBUG
+    com.restart.user_service: DEBUG
     org.springframework.security: DEBUG
     org.springframework.kafka: INFO
 

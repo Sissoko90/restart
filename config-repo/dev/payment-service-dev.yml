@@ -1,70 +1,122 @@
-# ==========================================
+# ==========================================================
 # PAYMENT SERVICE - Configuration DEV
-# ==========================================
+# ==========================================================
+# Fournisseurs de paiement (Orange Money, Moov, Stripe). La politique
+# (activé/défaut/ordre) vit en base ; les SECRETS vivent ici en ${ENV}, jamais
+# en base ni exposés au front.
+# ==========================================================
 
 server:
-  port: 8085
+  port: 8094
 
 spring:
   application:
     name: payment-service
-  profiles:
-    active: dev
-  
-  # DATABASE CONFIGURATION
-  # Note: datasource credentials sont chargés depuis .env via DotenvConfig
-  datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      maximum-pool-size: 20
-      minimum-idle: 10
-      connection-timeout: 30000
-  
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.MySQLDialect
-        format_sql: true
-  
-  # Kafka Configuration - DEV
-  kafka:
-    bootstrap-servers: localhost:9092
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-    consumer:
-      group-id: payment-service-group-dev
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: "*"
-      auto-offset-reset: earliest
-  
-  # OAuth2 Resource Server - autorité JWT = interface-service (plus de Keycloak)
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8088}
-          jwk-set-uri: ${JWKS_URL:http://localhost:8088/dev/.well-known/jwks.json}
+  cloud:
+    consul:
+      discovery:
+        health-check-path: /actuator/health/liveness
 
-# Payment Providers Configuration - DEV (mock values)
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_PAYMENT:payment_service_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    pool:
+      enabled: true
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      validation-query: SELECT 1
+
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_PAYMENT:payment_service_db}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+# ==========================================================
+# JWT - audience propre au service (voir docs/JWT-CONTRACT.md)
+# ==========================================================
+jwt:
+  audience: payment-service
+
+# ==========================================================
+# GATEWAY SECURITY
+# ==========================================================
+gateway:
+  secret:
+    key: ${GATEWAY_SECRET_KEY}
+
+# ==========================================================
+# SECRETS DES FOURNISSEURS — en environnement UNIQUEMENT.
+# ==========================================================
+# Un fournisseur ne peut être ACTIVÉ depuis l'admin que si ses secrets sont
+# présents ici. Ils ne sont JAMAIS renvoyés par l'API ni éditables au front.
+# (Vault-ready : ces mêmes clés pourront provenir d'un backend Vault, avec
+#  l'environnement en repli, sans changer le code.)
 payment:
-  providers:
-    orange-money:
-      api-key: ${ORANGE_MONEY_API_KEY}
-      api-secret: ${ORANGE_MONEY_API_SECRET}
-      merchant-id: ${ORANGE_MONEY_MERCHANT_ID:dev-merchant-id}
-      base-url: https://api.orange.com/orange-money-webpay/dev/v1
-    moov-money:
-      api-key: ${MOOV_MONEY_API_KEY}
-      api-secret: ${MOOV_MONEY_API_SECRET}
-      merchant-id: ${MOOV_MONEY_MERCHANT_ID:dev-merchant-id}
-      base-url: https://api.moov-africa.com/v1
-  
-  transaction:
-    timeout-seconds: 300
-    max-retry-attempts: 3
+  orange:
+    basic-auth: ${ORANGE_BASIC_AUTH:}
+    merchant-key: ${ORANGE_MERCHANT_KEY:}
+    oauth-url: ${ORANGE_OAUTH_URL:https://api.orange.com/oauth/v3/token}
+    webpay-base-url: ${ORANGE_WEBPAY_BASE_URL:https://api.orange.com/orange-money-webpay/dev/v1}
+    currency: ${ORANGE_CURRENCY:XOF}
+    # Délai (secondes) borné sur CHAQUE appel sortant Orange (token, init, statut).
+    # Un fournisseur muet ne doit pas retenir une EventLoop ; au-delà, le
+    # disjoncteur compte une indisponibilité.
+    timeout-seconds: ${ORANGE_TIMEOUT_SECONDS:10}
+  moov:
+    api-key: ${MOOV_API_KEY:}
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:}
+  # URLs de retour/annulation (front) et de notification (webhook public via la
+  # passerelle) — définies côté projet, utilisées par l'initiation en V2.
+  urls:
+    return: ${PAYMENT_RETURN_URL:http://localhost:5173/paiement/retour}
+    cancel: ${PAYMENT_CANCEL_URL:http://localhost:5173/paiement/annule}
+    notif: ${PAYMENT_NOTIF_URL:http://localhost:8081/api/v1/payments/orange/notif}
+
+# Configuration OpenAPI/Swagger
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+  show-actuator: true
+
+# ==========================================================
+# DISJONCTEUR DES APPELS SORTANTS (vers les fournisseurs de paiement)
+# ==========================================================
+# Piloté programmatiquement par IDisjoncteurSortant (platform-commons), car les
+# annotations @CircuitBreaker sont inertes ici (pas d'aspectjweaver). Seule une
+# INDISPONIBILITÉ du fournisseur compte comme un échec ; un refus métier (clé,
+# devise, montant) laisse le disjoncteur fermé.
+resilience:
+  sortant:
+    taux-echec-pourcent: ${PAYMENT_CB_FAILURE_RATE:50}
+    fenetre-appels: ${PAYMENT_CB_WINDOW:10}
+    appels-minimum: ${PAYMENT_CB_MIN_CALLS:5}
+    attente-ouvert-secondes: ${PAYMENT_CB_WAIT_OPEN:30}
+
+# Configuration Resilience4j
+resilience4j:
+  ratelimiter:
+    instances:
+      paymentService:
+        limitForPeriod: 100
+        limitRefreshPeriod: 1s
+        timeoutDuration: 0s
+  circuitbreaker:
+    instances:
+      paymentService:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 50
+        eventConsumerBufferSize: 10

@@ -1,2 +1,2 @@
 org.springframework.boot.env.EnvironmentPostProcessor=\
-com.abdatytch.auth_service.config.DotenvConfig
+com.restart.auth_service.config.DotenvConfig

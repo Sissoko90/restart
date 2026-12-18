@@ -776,7 +776,7 @@ public class AuthResponseMapper {
 {
   "timestamp": "2026-02-11T17:35:00.123Z",
   "level": "INFO",
-  "logger": "com.abdatytch.auth_service.service.impl.AuthServiceImpl",
+  "logger": "com.restart.auth_service.service.impl.AuthServiceImpl",
   "message": "User login successful",
   "userId": "user-123",
   "ipAddress": "192.168.1.100",

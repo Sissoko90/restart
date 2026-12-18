@@ -1,2 +1,2 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-com.abdatytch.gateway_service.DotenvConfig
+com.restart.gateway_service.DotenvConfig

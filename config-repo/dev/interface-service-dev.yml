@@ -231,6 +231,19 @@ maintenance:
   # un domaine que le projet ne porte plus. Defaut vide : sans les TROIS
   # valeurs, le compte de maintenance n'est pas cree, et le service demarre.
   email: ${MAINTENANCE_EMAIL:}
+  # Secret TOTP FOURNI (option 1), et non genere a l'aveugle au seeding.
+  #
+  # Avant : le seeder generait le secret et ne le loguait que masque — donc
+  # personne ne pouvait enroler l'authentificateur, et /maintenance/auth
+  # (qui EXIGE un code TOTP) etait inutilisable le jour J. Ici, l'exploitant
+  # genere lui-meme un secret Base32, le met dans son authentificateur ET dans
+  # MAINTENANCE_TOTP_SECRET : le seeder l'applique au compte. Le code ne connait
+  # donc jamais un secret que l'humain ignore.
+  #
+  # Defaut vide : si absent, le seeder retombe sur l'ancien comportement
+  # (generation + QR logue masque), pour ne rien casser des environnements qui
+  # ne l'ont pas encore renseigne.
+  totp-secret: ${MAINTENANCE_TOTP_SECRET:}
 
 # ==========================================================
 # ALERTES CRITIQUES DE SÉCURITÉ

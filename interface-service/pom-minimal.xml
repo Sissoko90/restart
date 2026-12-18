@@ -10,7 +10,7 @@
 		<relativePath/>
 	</parent>
 	
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>interface-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>Interface Service</name>

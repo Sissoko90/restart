@@ -50,7 +50,7 @@
     </root>
 
     <!-- Application Logger -->
-    <logger name="com.abdatytch.media_service" level="DEBUG"/>
+    <logger name="com.restart.media_service" level="DEBUG"/>
     <logger name="org.springframework.data.mongodb" level="DEBUG"/>
     <logger name="io.minio" level="DEBUG"/>
     <logger name="reactor.netty" level="INFO"/>

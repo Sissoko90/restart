@@ -1,0 +1,169 @@
+package com.restart.setting_service.web;
+
+import com.restart.commons.security.ResourceOwnershipGuard;
+import com.restart.setting_service.exception.SettingNotFoundException;
+import com.restart.setting_service.constant.SettingsConstants;
+import com.restart.setting_service.dto.request.UpdateSettingRequest;
+import com.restart.setting_service.dto.response.SettingResponse;
+import com.restart.setting_service.dto.response.UserSettingResponse;
+import com.restart.setting_service.enums.SettingCategory;
+import com.restart.setting_service.service.ISettingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * Lecture des paramètres système et gestion des préférences utilisateur.
+ *
+ * <p>Exposé sous {@code /settings/**} ; le Gateway y route {@code /api/v1/settings/**}.
+ * L'écriture des paramètres <b>système</b> est réservée aux administrateurs et vit
+ * dans {@link AdminSettingController}.
+ */
+@RestController
+@RequestMapping(SettingsConstants.BASE_PATH)
+@RequiredArgsConstructor
+@Slf4j
+@Tag(name = "Settings", description = "Paramètres système (lecture) et préférences utilisateur")
+public class SettingController {
+
+    private final ISettingService settingService;
+    private final com.restart.setting_service.service.IBanniereService banniereService;
+    private final com.restart.setting_service.service.IAfficheService afficheService;
+    private final com.restart.setting_service.service.IThemeService themeService;
+    private final com.restart.setting_service.service.IHeroImageService heroImageService;
+    private final com.restart.setting_service.service.IEvenementService evenementService;
+
+    @GetMapping("/theme-actif")
+    @Operation(summary = "Le thème/événement actif",
+            description = "Endpoint PUBLIC : le thème saisonnier en cours (ou 204 si aucun). "
+                    + "Le site l'applique (accent, décor, hero festif).")
+    public Mono<ResponseEntity<com.restart.setting_service.dto.response.ThemeActifResponse>> themeActif() {
+        return themeService.themeActif()
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/bannieres")
+    @Operation(summary = "Les bannières à afficher",
+            description = "Endpoint PUBLIC : les bannières actives et dans leur fenêtre, "
+                    + "triées ; le site les fait tourner une à une.")
+    public Flux<com.restart.setting_service.dto.response.BanniereResponse> getBannieres() {
+        return banniereService.aAfficher();
+    }
+
+    @GetMapping("/affiches")
+    @Operation(summary = "Les affiches de l'accueil",
+            description = "Endpoint PUBLIC : les affiches actives et dans leur fenêtre, triées ; "
+                    + "le carrousel d'accueil les fait défiler.")
+    public Flux<com.restart.setting_service.dto.response.AfficheResponse> getAffiches() {
+        return afficheService.aAfficher();
+    }
+
+    @GetMapping("/hero-images")
+    @Operation(summary = "Les images du hero par défaut",
+            description = "Endpoint PUBLIC : les images actives du hero d'accueil (hors "
+                    + "événement), triées ; le site les fait tourner.")
+    public Flux<com.restart.setting_service.dto.response.HeroImageResponse> getHeroImages() {
+        return heroImageService.actives();
+    }
+
+    @GetMapping("/events")
+    @Operation(summary = "Les evenements commerciaux",
+            description = "Endpoint PUBLIC : les evenements actifs, tries (sans leurs "
+                    + "journees) ; le detail d'un evenement se lit par son slug.")
+    public Flux<com.restart.setting_service.dto.response.EvenementResponse> getEvents() {
+        return evenementService.actifs();
+    }
+
+    @GetMapping("/events/{slug}")
+    @Operation(summary = "Le detail d'un evenement (calendrier)",
+            description = "Endpoint PUBLIC : l'evenement et ses journees actives, "
+                    + "triees et images signees. 404 si le slug est inconnu ou inactif.")
+    public Mono<com.restart.setting_service.dto.response.EvenementResponse> getEvent(
+            @PathVariable String slug) {
+        return evenementService.parSlug(slug);
+    }
+
+    @GetMapping("/system")
+    @Operation(summary = "Tous les paramètres système",
+            description = "Valeur courante, valeur par défaut et indicateur de surcharge")
+    public Flux<SettingResponse> getSystemSettings(
+            @RequestParam(required = false) SettingCategory category) {
+        return category != null
+                ? settingService.getSystemSettingsByCategory(category)
+                : settingService.getAllSystemSettings();
+    }
+
+    @GetMapping("/system/{key}")
+    @Operation(summary = "Un paramètre système")
+    public Mono<SettingResponse> getSystemSetting(@PathVariable String key) {
+        return settingService.getSystemSetting(key);
+    }
+
+    @GetMapping("/banniere")
+    @Operation(summary = "La bannière promotionnelle globale",
+            description = "Endpoint PUBLIC : un visiteur non connecté peut lire la bannière. "
+                    + "N'expose QUE la bannière, jamais les autres réglages système.")
+    public Mono<com.restart.setting_service.dto.response.BannerResponse> getBanniere() {
+        return settingService.getBanniere();
+    }
+
+    /**
+     * Refus indistinguable d'une ressource absente.
+     *
+     * <p>Un 403 confirmerait l'existence du porteur : sur une suite
+     * d'identifiants, cela permet d'enumerer les comptes sans lire une seule
+     * preference.
+     */
+    private Throwable refus(String userId) {
+        return new SettingNotFoundException("Aucune preference pour " + userId);
+    }
+
+    @GetMapping("/users/{userId}")
+    @Operation(summary = "Préférences d'un utilisateur")
+    public Flux<UserSettingResponse> getUserSettings(@PathVariable String userId) {
+        // L'identifiant vient du chemin. Sans verification, tout porteur d'un
+        // jeton valide lisait les preferences de n'importe qui — et leur valeur
+        // est une chaine libre, qui peut contenir n'importe quelle donnee
+        // personnelle (voir docs/COMPLIANCE.md).
+        return ResourceOwnershipGuard.guardMany(userId, refus(userId),
+                settingService.getUserSettings(userId));
+    }
+
+    @GetMapping("/users/{userId}/{key}")
+    @Operation(summary = "Une préférence utilisateur",
+            description = "404 si l'utilisateur n'a pas défini cette préférence")
+    public Mono<ResponseEntity<UserSettingResponse>> getUserSetting(
+            @PathVariable String userId, @PathVariable String key) {
+        return ResourceOwnershipGuard.guard(userId, refus(userId),
+                settingService.getUserSetting(userId, key)
+                        .map(ResponseEntity::ok)
+                        .defaultIfEmpty(ResponseEntity.notFound().build()));
+    }
+
+    @PutMapping("/users/{userId}/{key}")
+    @Operation(summary = "Définir une préférence utilisateur")
+    public Mono<UserSettingResponse> updateUserSetting(
+            @PathVariable String userId,
+            @PathVariable String key,
+            @Valid @RequestBody UpdateSettingRequest request) {
+        // Modifier les preferences d'autrui : la meme faille, en ecriture.
+        return ResourceOwnershipGuard.guard(userId, refus(userId),
+                settingService.updateUserSetting(userId, key, request.getValue()));
+    }
+
+    @DeleteMapping("/users/{userId}/{key}")
+    @Operation(summary = "Supprimer une préférence utilisateur")
+    public Mono<ResponseEntity<Void>> deleteUserSetting(
+            @PathVariable String userId, @PathVariable String key) {
+        return ResourceOwnershipGuard.guard(userId, refus(userId),
+                settingService.deleteUserSetting(userId, key)
+                        .thenReturn(ResponseEntity.noContent().<Void>build()));
+    }
+}

@@ -3,12 +3,12 @@
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
-		<groupId>com.abdatytch</groupId>
+		<groupId>com.restart</groupId>
 		<artifactId>restart-platform</artifactId>
 		<version>0.0.1-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>auth-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>auth-service</name>
@@ -26,9 +26,6 @@
 		<tag/>
 		<url/>
 	</scm>
-	<properties>
-		<log4j2.version>2.25.3</log4j2.version>
-	</properties>
 	<dependencies>
 		<!-- Détection des appels bloquants sur threads non bloquants (tests) -->
 		<dependency>
@@ -47,7 +44,7 @@
 
 		<!-- Socle sécurité partagé : JWKS, HMAC Gateway, comparaison de secrets -->
 		<dependency>
-			<groupId>com.abdatytch</groupId>
+			<groupId>com.restart</groupId>
 			<artifactId>platform-commons</artifactId>
 			<version>${project.version}</version>
 		</dependency>

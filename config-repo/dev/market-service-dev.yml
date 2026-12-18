@@ -131,7 +131,7 @@ market:
 
 logging:
   level:
-    com.abdatytch.market_service: DEBUG
+    com.restart.market_service: DEBUG
     org.springframework.security: DEBUG
 
 # ==========================================
