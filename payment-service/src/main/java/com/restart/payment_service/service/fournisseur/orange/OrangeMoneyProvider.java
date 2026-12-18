@@ -142,6 +142,23 @@ public class OrangeMoneyProvider implements IFournisseurDePaiement {
         return disjoncteur.proteger(DISJONCTEUR, appel);
     }
 
+    /**
+     * Référence COURTE et alphanumérique envoyée à Orange dans le champ
+     * {@code reference}. Orange contraint la syntaxe de ce champ : un
+     * {@code referenceUnique} complet (UUID de commande + suffixe) est refusé
+     * « code 24 : reference bad syntax ». On garde l'{@code order_id} long et
+     * unique (lui n'est pas contraint), mais on dérive ici une référence de 15
+     * caractères max, alphanumérique, à partir du referenceUnique (donc
+     * régénérée avec lui au réessai 1204). Elle sert d'affichage/support : la
+     * corrélation se fait par {@code notif_token} (webhook) et {@code txnid}
+     * (statut), jamais par cette référence.
+     */
+    private String referenceCourte(Payment paiement) {
+        String brut = paiement.getReferenceUnique().replaceAll("[^A-Za-z0-9]", "");
+        String queue = brut.length() > 12 ? brut.substring(brut.length() - 12) : brut;
+        return "SNK" + queue;
+    }
+
     // ------------------------------------------------------------------
     // Initiation
     // ------------------------------------------------------------------
@@ -163,7 +180,7 @@ public class OrangeMoneyProvider implements IFournisseurDePaiement {
                 cancelParPaiement,
                 notifUrl,
                 langOrange(paiement),
-                paiement.getReferenceUnique());
+                referenceCourte(paiement));
 
         return token().flatMap(jeton -> {
             Mono<OrangeMessages.WebpaymentResponse> appel = webClient.post()

@@ -120,8 +120,13 @@ public class PaiementServiceImpl implements IPaiementService {
 
     private Payment construire(InitierPaiementRequest demande, PaymentProvider provider) {
         Instant maintenant = Instant.now();
-        String devise = (demande.devise() != null && !demande.devise().isBlank())
-                ? demande.devise() : provider.getDevise();
+        // La devise envoyée au fournisseur est celle CONFIGURÉE sur le provider
+        // (compte marchand : OUV en bac à sable Orange, XOF en prod), et NON la
+        // devise commerciale de la commande : c'est le rail de paiement qui
+        // dicte la devise acceptée. La devise de la requête ne sert que de repli
+        // si le provider n'en déclare pas.
+        String devise = (provider.getDevise() != null && !provider.getDevise().isBlank())
+                ? provider.getDevise() : demande.devise();
         return Payment.builder()
                 .id(UUID.randomUUID())
                 .commandeId(demande.commandeId())
