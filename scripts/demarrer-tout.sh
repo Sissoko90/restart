@@ -63,23 +63,26 @@ demarrer() {
 }
 
 attendre_sante() {
+  # Port de sante = management (1+port) par defaut ; 4e arg pour surcharger
+  # (config-service expose son actuator sur son port principal 8888).
   local nom="$1" port="$2" max="${3:-60}"
+  local hport="${4:-1$port}"
   local i code
   for i in $(seq 1 "$max"); do
-    code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$port/actuator/health" 2>/dev/null)
+    code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$hport/actuator/health" 2>/dev/null)
     if [ "$code" = "200" ]; then
-      echo "  [ok] $nom sain (:$port, ${i}x2s)"
+      echo "  [ok] $nom sain (:$hport, ${i}x2s)"
       return 0
     fi
     sleep 2
   done
-  echo "  [TIMEOUT] $nom (:$port) pas sain apres $((max*2))s — voir logs/$nom.log"
+  echo "  [TIMEOUT] $nom (:$hport) pas sain apres $((max*2))s — voir logs/$nom.log"
   return 1
 }
 
 echo "=== 1/3  config-service (les autres lisent leur config chez lui) ==="
 demarrer config-service 8888
-attendre_sante config-service 8888 60
+attendre_sante config-service 8888 60 8888
 
 echo "=== 2/3  services metier ==="
 demarrer interface-service 8088
@@ -92,6 +95,7 @@ demarrer setting-service 8090
 demarrer security-service 8091
 demarrer market-service 8092
 demarrer order-service 8093
+demarrer payment-service 8094
 
 echo "=== 3/3  gateway (la seule porte, port 8081) ==="
 demarrer gateway-service 8081
@@ -101,7 +105,7 @@ echo "Attente de la sante des services cles (jusqu'a 2 min)..."
 attendre_sante gateway-service 8081 90
 for s in auth-service:8082 interface-service:8088 setting-service:8090 \
          market-service:8092 order-service:8093 user-service:8083 \
-         media-service:8087 security-service:8091; do
+         media-service:8087 security-service:8091 payment-service:8094; do
   attendre_sante "${s%%:*}" "${s##*:}" 45
 done
 

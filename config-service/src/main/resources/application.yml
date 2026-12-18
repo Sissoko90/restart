@@ -29,6 +29,14 @@ spring:
       server:
         native:
           search-locations: file://${user.home}/Documents/Restart/config-repo/dev
+    # config-service est joint par URL FIXE (:8888, loopback) : ni les clients
+    # (spring.config.import), ni Prometheus (cibles statiques) ne le cherchent
+    # via la decouverte. On ne l'enregistre donc PAS dans Consul — son entree y
+    # etait TOUJOURS rouge (Consul sonde 10.10.10.10:8888, lui n'ecoute qu'en
+    # loopback). Ne touche pas au bind loopback, qui reste le bon defaut.
+    consul:
+      discovery:
+        register: false
 
 server:
   port: 8888

@@ -153,6 +153,14 @@ spring:
   # ==========================================
   # Note: consul.host et consul.port sont chargés depuis .env via DotenvConfig
   cloud:
+    # NE PAS desactiver l'enregistrement du management ici
+    # (`service-registry.auto-registration.register-management`). L'entree
+    # "xxx-service-management" porte le CHECK de sante sur le port de management
+    # (181xx), seul port ou l'actuator est expose. Avec `query-passing: true`
+    # (plus bas), ce check DECIDE du routage : sans lui, Consul sonde le port
+    # principal (pas d'actuator -> 404/500 -> critical), tout passe rouge et le
+    # gateway ne route plus (503). Les 2 entrees Consul par service sont donc
+    # fonctionnelles, pas cosmetiques.
     consul:
       discovery:
         enabled: true
