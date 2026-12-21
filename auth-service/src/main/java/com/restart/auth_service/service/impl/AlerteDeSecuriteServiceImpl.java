@@ -44,6 +44,8 @@ public class AlerteDeSecuriteServiceImpl implements IAlerteDeSecuriteService {
     static final String EVENEMENT_NOUVEL_APPAREIL = "nouvel_appareil";
     static final String EVENEMENT_SECURITE_ACTIVEE = "securite_activee";
     static final String EVENEMENT_IDENTIFIANTS_MENACES = "identifiants_menaces";
+    static final String EVENEMENT_EXPORT_DEMANDE = "export_demande";
+    static final String EVENEMENT_EXPORT_PRET = "export_pret";
 
     /** Resultats. Valeurs BORNEES. */
     static final String RESULTAT_ENVOYEE = "envoyee";
@@ -233,6 +235,25 @@ public class AlerteDeSecuriteServiceImpl implements IAlerteDeSecuriteService {
     public Mono<Void> identifiantsMenaces(User user) {
         return alerteRiche(user, EVENEMENT_IDENTIFIANTS_MENACES,
                 AppConstants.MODELE_ALERTE_IDENTIFIANTS_MENACES, java.util.Map.of())
+                .onErrorResume(erreur -> Mono.empty());
+    }
+
+    @Override
+    public Mono<Void> exportDemande(User user, ContexteDeSecurite contexte) {
+        return alerteRiche(user, EVENEMENT_EXPORT_DEMANDE,
+                AppConstants.MODELE_ALERTE_EXPORT_DEMANDE,
+                java.util.Map.of(AppConstants.VARIABLE_CIRCONSTANCES, circonstances(contexte)))
+                .onErrorResume(erreur -> {
+                    log.warn("Alerte « export demandé » non envoyée ({})",
+                            erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                });
+    }
+
+    @Override
+    public Mono<Void> exportPret(User user) {
+        return alerteRiche(user, EVENEMENT_EXPORT_PRET,
+                AppConstants.MODELE_ALERTE_EXPORT_PRET, java.util.Map.of())
                 .onErrorResume(erreur -> Mono.empty());
     }
 

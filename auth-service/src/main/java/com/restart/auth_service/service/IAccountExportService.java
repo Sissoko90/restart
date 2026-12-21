@@ -22,7 +22,8 @@ public interface IAccountExportService {
      * @param requestedBy qui déclenche (ici, la personne elle-même)
      * @return l'identifiant de la demande, à interroger jusqu'à l'état PRET
      */
-    Mono<UUID> demanderExport(String subjectId, String requestedBy);
+    Mono<UUID> demanderExport(String subjectId, String requestedBy, String code,
+                              com.restart.auth_service.dto.ContexteDeSecurite contexte);
 
     /**
      * État d'avancement, réservé au porteur de la demande.

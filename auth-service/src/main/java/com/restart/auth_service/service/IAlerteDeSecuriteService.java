@@ -177,6 +177,24 @@ public interface IAlerteDeSecuriteService {
     }
 
     /**
+     * Un export de l'ensemble des données personnelles vient d'être DEMANDÉ.
+     *
+     * <p>Signal anti-détournement : un attaquant tenant une session pourrait
+     * exfiltrer tout le dossier d'un clic. On prévient le titulaire pendant, pas
+     * le jour où il s'étonne d'une fuite. Informative (pas d'action « ce n'est pas
+     * moi » ici) ; l'escalade reste du ressort de {@link #securiteActivee} et des
+     * changements de contact.
+     */
+    default Mono<Void> exportDemande(User user, ContexteDeSecurite contexte) {
+        return Mono.empty();
+    }
+
+    /** L'archive d'export est PRÊTE au téléchargement. */
+    default Mono<Void> exportPret(User user) {
+        return Mono.empty();
+    }
+
+    /**
      * Active ou désactive l'alerte de nouvelle connexion.
      *
      * @throws com.restart.auth_service.exception.AuthException

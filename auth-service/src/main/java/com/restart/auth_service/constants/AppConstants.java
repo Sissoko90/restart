@@ -558,6 +558,9 @@ public final class AppConstants {
     public static final String MODELE_ALERTE_NOUVEL_APPAREIL =
             "securite.nouvelle-connexion-nouvel-appareil";
     public static final String MODELE_ALERTE_SECURITE_ACTIVEE = "securite.securite-activee";
+    /** Durcissement du droit d'accès : export RGPD demandé, puis archive prête. */
+    public static final String MODELE_ALERTE_EXPORT_DEMANDE = "securite.export-demande";
+    public static final String MODELE_ALERTE_EXPORT_PRET = "securite.export-pret";
     public static final String MODELE_ALERTE_IDENTIFIANTS_MENACES =
             "securite.identifiants-menaces";
 

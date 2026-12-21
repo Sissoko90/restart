@@ -88,4 +88,13 @@ public class CachePolitiqueAuth {
     public boolean deuxiemeFacteurObligatoireUtilisateur() {
         return snapshot.booleen(ClesRedisSecurite.CLE_POLITIQUE_2FA_OBLIGATOIRE_UTILISATEUR, false);
     }
+
+    /**
+     * L'export RGPD en libre-service est-il autorisé ? Repli <b>true</b> : le
+     * droit d'accès (RGPD art. 15) reste ouvert si la politique est illisible ;
+     * le drapeau ne sert qu'à SUSPENDRE volontairement le parcours.
+     */
+    public boolean exportLibreServiceAutorise() {
+        return snapshot.booleen(ClesRedisSecurite.CLE_POLITIQUE_EXPORT_LIBRE_SERVICE, true);
+    }
 }

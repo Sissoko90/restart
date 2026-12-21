@@ -10,7 +10,14 @@ import com.restart.auth_service.entities.ExportRequest;
 import com.restart.auth_service.repository.ExportPartRepository;
 import com.restart.auth_service.repository.ExportRequestRepository;
 import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.constants.ErrorCode;
+import com.restart.auth_service.dto.ContexteDeSecurite;
+import com.restart.auth_service.entities.User;
+import com.restart.auth_service.exception.AuthException;
 import com.restart.auth_service.service.IAccountExportService;
+import com.restart.auth_service.service.IAlerteDeSecuriteService;
+import com.restart.auth_service.service.ISecondFacteurService;
+import com.restart.auth_service.service.securite.CachePolitiqueAuth;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -63,6 +70,9 @@ public class AccountExportService implements IAccountExportService {
     private final ClientArchiveMedia clientArchive;
     private final UserRepository userRepository;
     private final ObjectMapper mapper;
+    private final CachePolitiqueAuth cachePolitique;
+    private final ISecondFacteurService secondFacteurService;
+    private final IAlerteDeSecuriteService alertes;
 
     public AccountExportService(ExportRequestRepository requetes,
                                 ExportPartRepository parties,
@@ -70,7 +80,10 @@ public class AccountExportService implements IAccountExportService {
                                 ClientSourceExport clientSource,
                                 ClientArchiveMedia clientArchive,
                                 UserRepository userRepository,
-                                ObjectMapper mapper) {
+                                ObjectMapper mapper,
+                                CachePolitiqueAuth cachePolitique,
+                                ISecondFacteurService secondFacteurService,
+                                IAlerteDeSecuriteService alertes) {
         this.requetes = requetes;
         this.parties = parties;
         this.proprietes = proprietes;
@@ -78,10 +91,50 @@ public class AccountExportService implements IAccountExportService {
         this.clientArchive = clientArchive;
         this.userRepository = userRepository;
         this.mapper = mapper;
+        this.cachePolitique = cachePolitique;
+        this.secondFacteurService = secondFacteurService;
+        this.alertes = alertes;
     }
 
     @Override
-    public Mono<UUID> demanderExport(String subjectId, String requestedBy) {
+    public Mono<UUID> demanderExport(String subjectId, String requestedBy, String code,
+                                     ContexteDeSecurite contexte) {
+        // (c) Drapeau de politique : un admin peut suspendre le libre-service.
+        //     Repli true (droit d'accès RGPD) porté par CachePolitiqueAuth.
+        if (!cachePolitique.exportLibreServiceAutorise()) {
+            return Mono.error(new AuthException(ErrorCode.EXPORT_LIBRE_SERVICE_PROTEGE));
+        }
+        return userRepository.findById(subjectId)
+                .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
+                // (a) Step-up : si le compte a un TOTP actif, exiger un code frais.
+                //     Sinon on ne peut imposer un facteur absent sans priver la
+                //     personne de son droit d'accès — la notif (b) couvre ce cas.
+                .flatMap(user -> stepUpSiNecessaire(user, code, contexte)
+                        // (d) Doublon : une seule demande EN_COURS à la fois. Si une
+                        //     existe, renvoyer son identifiant (idempotent) sans
+                        //     relancer d'assemblage ni renotifier.
+                        .then(requetes.findBySubjectIdAndStatut(subjectId, StatutExport.EN_COURS)
+                                .next()
+                                .map(existante -> UUID.fromString(existante.getId()))
+                                .switchIfEmpty(creerEtLancer(user, subjectId, requestedBy, contexte))));
+    }
+
+    /**
+     * Impose le second facteur UNIQUEMENT si le compte a un TOTP actif.
+     * {@code confirmerPourUneOperation} gère déjà le code absent (AUTH_1009) et le
+     * code faux (AUTH_1001), avec comptage anti-force-brute.
+     */
+    private Mono<Void> stepUpSiNecessaire(User user, String code, ContexteDeSecurite contexte) {
+        String ip = contexte == null ? null : contexte.getIpAddress();
+        return secondFacteurService.etatDeuxFacteurs(user)
+                .flatMap(etat -> etat.isTotpActif()
+                        ? secondFacteurService.confirmerPourUneOperation(user, code, ip)
+                        : Mono.empty());
+    }
+
+    /** Crée la demande, prévient le titulaire, lance l'assemblage détaché. */
+    private Mono<UUID> creerEtLancer(User user, String subjectId, String requestedBy,
+                                     ContexteDeSecurite contexte) {
         UUID requestId = UUID.randomUUID();
 
         ExportRequest request = new ExportRequest();
@@ -92,9 +145,11 @@ public class AccountExportService implements IAccountExportService {
         request.setStatut(StatutExport.EN_COURS);
 
         return requetes.save(request)
-                // Détaché : l'assemblage ne doit pas retenir la réponse HTTP. Il
-                // gère lui-même ses erreurs (marquerEchec) ; le log ici n'est
-                // qu'un dernier filet.
+                // (b) Prévenir que l'export a été DEMANDÉ (best-effort, n'échoue jamais).
+                .flatMap(saved -> alertes.exportDemande(user, contexte)
+                        .onErrorResume(e -> Mono.empty()).thenReturn(saved))
+                // Détaché : l'assemblage ne retient pas la réponse HTTP. Il gère ses
+                // propres erreurs (marquerEchec) ; le log ici n'est qu'un dernier filet.
                 .doOnSuccess(saved -> assembler(requestId.toString(), subjectId)
                         .subscribeOn(Schedulers.boundedElastic())
                         .subscribe(
@@ -192,9 +247,13 @@ public class AccountExportService implements IAccountExportService {
                     r.setStatut(StatutExport.PRET);
                     r.setArchivePath(chemin);
                     r.setCompletedAt(LocalDateTime.now());
-                    return requetes.save(r);
+                    return requetes.save(r)
+                            // (b) Prévenir que l'archive est PRÊTE (best-effort).
+                            .then(userRepository.findById(r.getSubjectId())
+                                    .flatMap(alertes::exportPret)
+                                    .onErrorResume(e -> Mono.empty()));
                 })
-                .doOnSuccess(r -> log.info("Export {} prêt", requestId))
+                .doOnSuccess(v -> log.info("Export {} prêt", requestId))
                 .then();
     }
 

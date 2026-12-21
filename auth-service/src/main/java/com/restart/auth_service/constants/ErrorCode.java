@@ -70,6 +70,9 @@ public enum ErrorCode implements CodeErreur {
     
     // User Errors (4xxx)
     USER_NOT_FOUND("USER_4001", "Utilisateur non trouvé"),
+    // Export RGPD désactivé par la politique de sécurité (security.export-libre-service=false).
+    // Le nom contient PROTEGE → statut() renvoie 403 (voir plus bas).
+    EXPORT_LIBRE_SERVICE_PROTEGE("EXPORT_9001", "L'export de données en libre-service est désactivé"),
     USER_ALREADY_EXISTS("USER_4002", "Utilisateur déjà existant"),
     
     // System Errors (5xxx)
