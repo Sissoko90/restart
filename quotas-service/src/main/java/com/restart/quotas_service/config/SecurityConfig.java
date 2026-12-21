@@ -1,8 +1,10 @@
 package com.restart.quotas_service.config;
 
+import com.restart.commons.security.AutorisationInterne;
 import com.restart.commons.security.CheminsPublics;
 import com.restart.quotas_service.security.JwtAuthenticationWebFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableReactiveMethodSecurity;
@@ -33,8 +35,23 @@ public class SecurityConfig {
             .documentationViaPasserelle()
             .construire();
 
+    /**
+     * Autorisation des appels internes : secret partagé comparé à temps
+     * constant. Ajouté pour l'export RGPD ({@code GET /internal/export/
+     * {subjectId}}), appel de service à service qui ne doit pas tomber sous
+     * {@code anyExchange().authenticated()}. Les six autres services métier
+     * déclarent déjà ce bean ; quotas-service en manquait, faute d'endpoint
+     * interne jusqu'ici.
+     */
     @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    public AutorisationInterne autorisationInterne(
+            @Value("${security.internal-secret:}") String secretInterne) {
+        return new AutorisationInterne(secretInterne);
+    }
+
+    @Bean
+    public SecurityWebFilterChain securityWebFilterChain(
+            ServerHttpSecurity http, AutorisationInterne autorisationInterne) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 // API sans état : aucune session, l'identité vient du JWT à chaque requête
@@ -63,6 +80,10 @@ public class SecurityConfig {
                         // `/api-docs/**`, alias springfox, n'a pas ete repris : la
                         // plateforme emploie springdoc, rien ne le sert.
                         .pathMatchers(CHEMINS_PUBLICS.motifsPermitAll()).permitAll()
+                        // Appels de service a service (export RGPD) : secret
+                        // partage via AutorisationInterne, pas de JWT. Declare
+                        // AVANT anyExchange().authenticated().
+                        .pathMatchers("/internal/**").access(autorisationInterne)
                         .pathMatchers("/actuator/**").hasRole("ADMIN")
                         .pathMatchers("/admin/**").hasRole("ADMIN")
                         // H5 : CONSOMMER/LIBERER un quota est une operation de

@@ -299,13 +299,28 @@ media-service:
 # GET /internal/export/{subjectId}, puis assemble en une archive. Ajouter un
 # service a l'export = une entree ici + l'endpoint /internal/export dans ce
 # service ; l'orchestrateur n'a pas a changer (voir ExportProperties).
-# PHASE A : user-service seul. PHASE B ajoutera order, market, quotas, setting,
-# notification, media et payment. security reste EXCLU (antifraude).
+# Toutes les sources sont branchees. security reste EXCLU (antifraude). Chaque
+# source expose GET /internal/export/{subjectId} (lecture seule). payment :
+# export partiel possible (utilisateur_id nullable).
 export:
   timeout-seconds: ${EXPORT_TIMEOUT_SECONDS:20}
   sources:
     - name: user-service
       url: ${USER_SERVICE_URL:http://localhost:8083}
+    - name: order-service
+      url: ${ORDER_SERVICE_URL:http://localhost:8093}
+    - name: market-service
+      url: ${MARKET_SERVICE_URL:http://localhost:8092}
+    - name: setting-service
+      url: ${SETTING_SERVICE_URL:http://localhost:8090}
+    - name: quotas-service
+      url: ${QUOTAS_SERVICE_URL:http://localhost:8089}
+    - name: notification-service
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+    - name: media-service
+      url: ${MEDIA_SERVICE_URL:http://localhost:8087}
+    - name: payment-service
+      url: ${PAYMENT_SERVICE_URL:http://localhost:8094}
 
 # ==========================================
 # EMAIL CONFIGURATION (SMTP)
