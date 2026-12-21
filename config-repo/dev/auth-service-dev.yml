@@ -286,6 +286,27 @@ user-service:
   url: ${USER_SERVICE_URL:http://localhost:8083}
   timeout-seconds: ${USER_SERVICE_TIMEOUT_SECONDS:3}
 
+# media-service : pour DEPOSER l'archive d'export RGPD et en obtenir un lien
+# signe (POST /internal/media/export/**). Appel interne direct, hors passerelle.
+media-service:
+  url: ${MEDIA_SERVICE_URL:http://localhost:8087}
+  timeout-seconds: ${MEDIA_SERVICE_TIMEOUT_SECONDS:10}
+
+# ==========================================
+# EXPORT RGPD (droit d'acces, art. 15)
+# ==========================================
+# Les services sources dont AccountExportService tire un fragment via
+# GET /internal/export/{subjectId}, puis assemble en une archive. Ajouter un
+# service a l'export = une entree ici + l'endpoint /internal/export dans ce
+# service ; l'orchestrateur n'a pas a changer (voir ExportProperties).
+# PHASE A : user-service seul. PHASE B ajoutera order, market, quotas, setting,
+# notification, media et payment. security reste EXCLU (antifraude).
+export:
+  timeout-seconds: ${EXPORT_TIMEOUT_SECONDS:20}
+  sources:
+    - name: user-service
+      url: ${USER_SERVICE_URL:http://localhost:8083}
+
 # ==========================================
 # EMAIL CONFIGURATION (SMTP)
 # ==========================================
