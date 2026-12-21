@@ -83,8 +83,24 @@ public class JwtAuthenticationWebFilter implements WebFilter {
 
         String token = authHeader.substring(BEARER_PREFIX.length());
 
+        // L'échec de VALIDATION du jeton (parse) est capté AVANT le flatMap et
+        // converti en Optional vide, pour NE capturer QUE cet échec. Si le
+        // onErrorResume englobait la chaîne aval, il attraperait aussi les erreurs
+        // métier du gestionnaire (4xx/5xx), les prendrait pour un jeton rejeté et
+        // rejouerait la chaîne — d'où un 401 et une double exécution. On n'utilise
+        // pas non plus switchIfEmpty : chain.filter rend un Mono<Void> vide MÊME en
+        // succès, ce qui le redéclencherait. Un seul chain.filter par requête.
         return Mono.fromCallable(() -> parse(token))
-                .flatMap(claims -> {
+                .map(java.util.Optional::of)
+                .onErrorResume(error -> {
+                    log.warn("JWT rejeté : {}", error.getMessage());
+                    return Mono.just(java.util.Optional.<Claims>empty());
+                })
+                .flatMap(jeton -> {
+                    if (jeton.isEmpty()) {
+                        return chain.filter(exchange);
+                    }
+                    Claims claims = jeton.get();
                     String role = extractRole(claims);
                     var authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(),
@@ -95,12 +111,6 @@ public class JwtAuthenticationWebFilter implements WebFilter {
 
                     return chain.filter(exchange)
                             .contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication));
-                })
-                .onErrorResume(error -> {
-                    // Token invalide : on poursuit sans authentification.
-                    // Spring Security refusera l'accès aux routes protégées.
-                    log.warn("JWT rejeté : {}", error.getMessage());
-                    return chain.filter(exchange);
                 });
     }
 

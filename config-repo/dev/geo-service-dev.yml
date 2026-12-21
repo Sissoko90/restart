@@ -1,6 +1,9 @@
 # ==========================================
 # GEO SERVICE - Configuration DEV
 # ==========================================
+# Socle PANAFRICAIN, data-driven : aucun pays codé en dur. Base PostGIS dédiée
+# (conteneur geo-postgis, port 5435) — distincte du postgres principal.
+# ==========================================
 
 server:
   port: 8084
@@ -8,37 +11,36 @@ server:
 spring:
   application:
     name: geo-service
-  
-  # DATABASE CONFIGURATION
-  # Note: datasource credentials sont chargés depuis .env via DotenvConfig
-  datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      maximum-pool-size: 10
-      minimum-idle: 5
-      connection-timeout: 30000
-  
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.MySQLDialect
-        format_sql: true
-  
-  data:
-    redis:
-      host: localhost
-      port: 6379
-      timeout: 60000
-      lettuce:
-        pool:
-          max-active: 8
-          max-idle: 8
-          min-idle: 0
-  
-  # OAuth2 Resource Server - autorité JWT = interface-service (plus de Keycloak)
+  cloud:
+    consul:
+      discovery:
+        health-check-path: /actuator/health
+
+  # ==========================================
+  # BASE — PostgreSQL/PostGIS via R2DBC (réactif, non-bloquant)
+  # ==========================================
+  r2dbc:
+    url: r2dbc:postgresql://${GEO_DB_HOST:localhost}:${GEO_DB_PORT:5435}/${GEO_DB_NAME:geo_service_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      validation-query: SELECT 1
+
+  # ==========================================
+  # SCHÉMA — Flyway (JDBC, au démarrage seulement, jamais sur le chemin requête)
+  # ==========================================
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://${GEO_DB_HOST:localhost}:${GEO_DB_PORT:5435}/${GEO_DB_NAME:geo_service_db}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+  # OAuth2 Resource Server — autorité JWT = interface-service (JWKS)
   security:
     oauth2:
       resourceserver:
@@ -46,7 +48,49 @@ spring:
           issuer-uri: ${JWT_ISSUER_URI:http://localhost:8088}
           jwk-set-uri: ${JWKS_URL:http://localhost:8088/dev/.well-known/jwks.json}
 
+# ==========================================
+# JWT — validation (émetteur + audience propres à geo-service)
+# Le minteur (interface-service) pose geo-service dans l'aud ; ici on exige
+# NOTRE nom précis, pas la liste partagée héritée de application-dev.yml.
+# ==========================================
+jwt:
+  issuer: interface-service
+  audience: geo-service
+
+# ==========================================
+# GATEWAY SECURITY (signature HMAC, provenance passerelle)
+# ==========================================
+gateway:
+  secret:
+    key: ${GATEWAY_SECRET_KEY}
+
+logging:
+  level:
+    com.restart.geo_service: DEBUG
+
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: diskSpace,r2dbc
+        liveness:
+          include: ping
+  health:
+    r2dbc:
+      enabled: true
+
+cors:
+  allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:8081,http://localhost:4200
+  allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
+  allowed-headers: Authorization,Content-Type,Accept,X-Requested-With,X-XSRF-TOKEN,X-Secret-Key
+  exposed-headers: Authorization,X-Total-Count
+  allow-credentials: true
+  max-age: 3600
+
+# ==========================================
+# Paramètres métier geo
+# ==========================================
 geo:
   max-distance-km: 50
   default-radius-km: 10
-  cache-ttl-seconds: 300

@@ -239,6 +239,33 @@ services:
       timeout: 5s
       retries: 5
 
+  # PostGIS DEDIE au geo-service (geofencing : zones de livraison, ST_Contains).
+  # Conteneur SEPARE du `postgres` principal : l'image postgres standard
+  # n'embarque pas PostGIS, et on ne peut pas changer l'image du conteneur qui
+  # detient deja les donnees (version majeure figee -> restauration impossible).
+  # geo_service_db vit donc ici, sur son propre port.
+  geo-postgis:
+    image: postgis/postgis:17-3.5
+    # L'image officielle PostGIS n'a pas de variante arm64 ; on garde la MÊME
+    # image qu'en production et on l'émule sur Apple Silicon (dev local).
+    platform: linux/amd64
+    container_name: geo-postgis
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD doit être défini dans .env}
+      POSTGRES_DB: ${GEO_DB_NAME:-geo_service_db}
+    ports:
+      - "${GEO_DB_PORT:-5435}:5432"
+    volumes:
+      - geo-postgis-data:/var/lib/postgresql/data
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${GEO_DB_NAME:-geo_service_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 # ==========================================================
 # RÉSEAUX
 # microservices-network : communication interne des services
@@ -262,3 +289,4 @@ volumes:
   loki-data:
   mongodb-data:
   postgres-data:
+  geo-postgis-data:

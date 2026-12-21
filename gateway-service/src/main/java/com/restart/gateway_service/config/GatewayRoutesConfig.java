@@ -341,6 +341,12 @@ public class GatewayRoutesConfig {
                 .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
                 .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "setting-service", defaultCircuitBreaker))
             )
+            .nest(path("/api/v1/geo/**"), builder -> builder
+                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "geo-service", defaultCircuitBreaker))
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "geo-service", defaultCircuitBreaker))
+                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "geo-service", defaultCircuitBreaker))
+                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "geo-service", defaultCircuitBreaker))
+            )
             .nest(path("/api/v1/payments/**"), builder -> builder
                 .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
                 .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))

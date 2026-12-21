@@ -142,6 +142,14 @@ public class JwtAuthenticationWebFilter implements WebFilter {
             // Ici, un Mono vide rendu par la validation ferait disparaitre la
             // requete. Ce filtre ne refuse jamais : il transmet sans identite et
             // laisse SecurityConfig decider.
+            // Échec de VALIDATION du jeton : traité comme jeton invalide → on
+            // poursuit sans authentification. Placé AVANT le flatMap pour NE PAS
+            // capturer les erreurs métier de la chaîne aval (sinon tout 4xx/5xx
+            // du gestionnaire deviendrait 401 et la chaîne s'exécuterait deux fois).
+            .onErrorResume(e -> {
+                log.error("Erreur lors de la validation du JWT: {}", e.getMessage());
+                return Mono.just(Boolean.FALSE);
+            })
             .defaultIfEmpty(Boolean.FALSE)
             .flatMap(isValid -> {
                 if (Boolean.TRUE.equals(isValid)) {
@@ -213,10 +221,6 @@ public class JwtAuthenticationWebFilter implements WebFilter {
                 
                 // Token invalide, continuer sans authentification
                 log.debug("JWT invalide, accès non authentifié");
-                return chain.filter(exchange);
-            })
-            .onErrorResume(e -> {
-                log.error("Erreur lors de la validation du JWT: {}", e.getMessage());
                 return chain.filter(exchange);
             });
     }
