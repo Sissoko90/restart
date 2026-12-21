@@ -1,5 +1,6 @@
 package com.restart.setting_service.web;
 
+import com.restart.commons.consent.ConsentementDeFinalite;
 import com.restart.commons.security.ResourceOwnershipGuard;
 import com.restart.setting_service.exception.SettingNotFoundException;
 import com.restart.setting_service.constant.SettingsConstants;
@@ -17,6 +18,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Lecture des paramètres système et gestion des préférences utilisateur.
@@ -165,5 +170,36 @@ public class SettingController {
         return ResourceOwnershipGuard.guard(userId, refus(userId),
                 settingService.deleteUserSetting(userId, key)
                         .thenReturn(ResponseEntity.noContent().<Void>build()));
+    }
+
+    /**
+     * Confort en lecture : les consentements par finalité d'une personne, projetés
+     * depuis les clés {@code consentement.finalite.*} de son magasin.
+     *
+     * <p>Rend une carte {@code finalite -> true|false|null} pour les quatre
+     * finalités connues ({@link ConsentementDeFinalite.Finalite}). {@code null}
+     * signifie que la personne ne s'est pas prononcée (c'est le lecteur — le
+     * service d'analytics/reco — qui applique alors sa politique, refus par
+     * défaut). L'ÉCRITURE ne passe PAS par ici : elle réutilise
+     * {@code PUT /settings/users/{userId}/{key}} avec la clé
+     * {@code consentement.finalite.<x>}. Même garde de propriété que le reste.
+     */
+    @GetMapping("/users/{userId}/consentements")
+    @Operation(summary = "Consentements par finalité d'un utilisateur",
+            description = "Projette les clés consentement.finalite.* en {finalite: true|false|null}. "
+                    + "null = la personne ne s'est pas prononcée. L'écriture passe par PUT .../{key}.")
+    public Mono<Map<String, Boolean>> getUserConsents(@PathVariable String userId) {
+        return ResourceOwnershipGuard.guard(userId, refus(userId),
+                settingService.getUserSettings(userId)
+                        .filter(s -> s.getValue() != null)
+                        .collectMap(UserSettingResponse::getKey, UserSettingResponse::getValue)
+                        .map(prefs -> {
+                            Map<String, Boolean> consentements = new LinkedHashMap<>();
+                            for (ConsentementDeFinalite.Finalite f : ConsentementDeFinalite.Finalite.values()) {
+                                consentements.put(f.name().toLowerCase(Locale.ROOT),
+                                        ConsentementDeFinalite.lire(prefs, f));
+                            }
+                            return consentements;
+                        }));
     }
 }
