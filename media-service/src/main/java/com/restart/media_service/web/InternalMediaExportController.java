@@ -62,10 +62,13 @@ public class InternalMediaExportController {
     @Operation(summary = "Un lien signé frais vers une archive d'export déjà déposée")
     public Mono<ResponseEntity<LienReponse>> lien(@RequestBody DemandeLien demande) {
         String chemin = demande.chemin();
-        // Borne de sécurité : on ne signe que le préfixe des exports. Refuser
+        // Borne de sécurité : on ne signe QUE les archives d'export. Refuser
         // tout le reste empêche de détourner ce point pour signer une pièce
-        // d'identité.
-        if (chemin == null || !chemin.startsWith(PREFIXE)) {
+        // d'identité. Le stockage ASSAINIT le chemin (FileNameSanitizer remplace
+        // '/' par '_'), donc la clé réellement stockée commence par "exports_" :
+        // on accepte les deux formes (logique et assainie).
+        if (chemin == null
+                || !(chemin.startsWith(PREFIXE) || chemin.startsWith("exports_"))) {
             return Mono.just(ResponseEntity.badRequest().build());
         }
         return stockage.genererLienSigne(chemin, VALIDITE)
