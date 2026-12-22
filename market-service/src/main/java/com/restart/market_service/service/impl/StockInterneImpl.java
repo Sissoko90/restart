@@ -4,11 +4,13 @@ import com.restart.market_service.dto.request.ReservationStockRequest;
 import com.restart.market_service.dto.request.RestitutionStockRequest;
 import com.restart.market_service.dto.response.LigneDecriteResponse;
 import com.restart.market_service.dto.response.LigneReserveeResponse;
+import com.restart.market_service.entities.Boutique;
 import com.restart.market_service.entities.MouvementStock;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.entities.ProduitVariante;
 import com.restart.market_service.enums.TypeMouvementStock;
 import com.restart.market_service.exception.MarketException;
+import com.restart.market_service.repository.BoutiqueRepository;
 import com.restart.market_service.repository.MouvementStockRepository;
 import com.restart.market_service.repository.ProduitRepository;
 import com.restart.market_service.repository.ProduitVarianteRepository;
@@ -60,13 +62,16 @@ public class StockInterneImpl implements IStockInterne {
     private final ProduitRepository produits;
     private final ProduitVarianteRepository variantes;
     private final MouvementStockRepository mouvements;
+    private final BoutiqueRepository boutiques;
     private final ResolveurDePortee portees;
 
     public StockInterneImpl(ProduitRepository produits, ProduitVarianteRepository variantes,
-                            MouvementStockRepository mouvements, ResolveurDePortee portees) {
+                            MouvementStockRepository mouvements, BoutiqueRepository boutiques,
+                            ResolveurDePortee portees) {
         this.produits = produits;
         this.variantes = variantes;
         this.mouvements = mouvements;
+        this.boutiques = boutiques;
         this.portees = portees;
     }
 
@@ -115,6 +120,15 @@ public class StockInterneImpl implements IStockInterne {
                     }
                     return Mono.just(reservees);
                 })
+                // L'ORIGINE DE LA LIVRAISON, posee sur chaque ligne.
+                //
+                // Un seul chargement groupe des boutiques distinctes (une
+                // requete, pas une par ligne), apres que la reservation est
+                // acquise et coherente. La position d'une boutique est stable ;
+                // la lire ici ne rouvre aucune fenetre de prix. Une boutique
+                // sans position laisse les coordonnees nulles, et order-service
+                // retombe sur le forfait.
+                .flatMap(this::poserLOrigine)
                 // HISTORIQUE, best-effort et DETACHE de la transaction.
                 //
                 // L'ecriture est lancee par une souscription independante
@@ -124,6 +138,38 @@ public class StockInterneImpl implements IStockInterne {
                 // echouer une vente. A ce point, `reservees` est deja valide et
                 // coherent (la taille a ete verifiee juste au-dessus).
                 .doOnNext(this::journaliserSorties);
+    }
+
+    /**
+     * Pose la position de la boutique (origine de la livraison) sur chaque
+     * ligne reservee.
+     *
+     * <p>Charge en UNE requete les boutiques distinctes du lot, puis recopie
+     * chaque ligne avec la latitude/longitude de sa boutique. Une boutique
+     * introuvable ou sans position laisse les coordonnees nulles : ce n'est pas
+     * une erreur, c'est l'absence de geoloc, et order-service la traite comme un
+     * repli sur le forfait.
+     */
+    private Mono<List<LigneReserveeResponse>> poserLOrigine(List<LigneReserveeResponse> reservees) {
+        List<java.util.UUID> boutiqueIds = reservees.stream()
+                .map(LigneReserveeResponse::boutiqueId)
+                .distinct()
+                .toList();
+        return boutiques.findAllById(boutiqueIds)
+                .collectMap(Boutique::getId, b -> b)
+                .map(parId -> reservees.stream()
+                        .map(l -> {
+                            Boutique b = parId.get(l.boutiqueId());
+                            Double lat = b == null ? null : b.getLatitude();
+                            Double lng = b == null ? null : b.getLongitude();
+                            return new LigneReserveeResponse(
+                                    l.produitId(), l.varianteId(), l.boutiqueId(), l.pays(),
+                                    l.nomProduit(), l.couleur(), l.taille(), l.sku(),
+                                    l.prixUnitaire(), l.devise(), l.quantite(),
+                                    l.sousPromotion(), l.prixReference(), l.canal(),
+                                    lat, lng);
+                        })
+                        .toList());
     }
 
     /** Ecrit une sortie de stock par ligne reservee. Best-effort, jamais fatal. */
@@ -290,7 +336,12 @@ public class StockInterneImpl implements IStockInterne {
                 // source pour « a quel tarif, par quel canal, avec quelle remise ».
                 tarif.sousPromotion(),
                 tarif.prixReference(),
-                tarif.canal());
+                tarif.canal(),
+                // La position de la boutique n'est pas connue ici (on n'a que le
+                // produit et la variante) : elle est posee apres coup par
+                // poserLOrigine, en un seul chargement groupe des boutiques.
+                null,
+                null);
     }
 
     /**

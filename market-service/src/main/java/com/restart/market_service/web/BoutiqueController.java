@@ -143,6 +143,16 @@ public class BoutiqueController {
         return boutiques.mettreAJourVitrine(jeton.getSubject(), demande);
     }
 
+    @PatchMapping("/moi/position")
+    @Operation(summary = "Poser la position de la boutique",
+            description = "Latitude/longitude du point d'ou partent les livraisons : enregistrees "
+                    + "aussitot, sans re-moderation. Origine du calcul de frais par distance.")
+    public Mono<BoutiqueResponse> positionMoi(
+            @AuthenticationPrincipal Jwt jeton,
+            @Valid @RequestBody com.restart.market_service.dto.request.PositionBoutiqueRequest demande) {
+        return boutiques.mettreAJourPosition(jeton.getSubject(), demande);
+    }
+
     @PatchMapping("/moi/galerie")
     @Operation(summary = "Remplacer la galerie d'affiches",
             description = "Etat complet et ordonne de la galerie. Les fichiers sont deposes chez "

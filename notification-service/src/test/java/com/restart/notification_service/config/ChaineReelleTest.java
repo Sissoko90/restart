@@ -3,7 +3,7 @@ package com.restart.notification_service.config;
 import com.restart.commons.security.AutorisationInterne;
 import com.restart.commons.security.DecodeurJwtDeLaPlateforme;
 import com.restart.commons.security.HMACSignatureUtil;
-import com.restart.notification_service.security.GatewayAccessWebFilter;
+import com.restart.notification_service.filter.GatewayAccessWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

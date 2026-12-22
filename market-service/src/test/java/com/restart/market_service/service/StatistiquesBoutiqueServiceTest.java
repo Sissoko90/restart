@@ -168,6 +168,6 @@ class StatistiquesBoutiqueServiceTest {
     private static BoutiqueResponse boutique(UUID id) {
         return new BoutiqueResponse(id, null, "Sankadi", null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
-                StatutBoutique.APPROUVEE, null, null, null, LocalDateTime.now());
+                StatutBoutique.APPROUVEE, null, null, null, LocalDateTime.now(), null, null);
     }
 }

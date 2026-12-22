@@ -80,6 +80,20 @@ public class Commande extends BaseEntity {
     @Column("remise_source")
     private String remiseSource;
 
+    /*
+     * LE FRAIS DE LIVRAISON, facture en plus des articles.
+     *
+     * Fige a la creation de la commande, calcule cote serveur par geo-service
+     * (zone + bareme, distance boutique -> destination) : jamais une valeur
+     * venue du navigateur. Entier (XOF n'a pas de centimes), par defaut 0 pour
+     * les lignes anterieures a la facturation du frais.
+     *
+     * Il s'ajoute au net : ce que l'acheteur paie =
+     * montant_articles - montant_remise + frais_livraison.
+     */
+    @Column("frais_livraison")
+    private Long fraisLivraison = 0L;
+
     /* ----------------------------------------------------------------------
        LE PASSAGE EN CAISSE QUI A PRODUIT CETTE COMMANDE
 
@@ -273,6 +287,14 @@ public class Commande extends BaseEntity {
 
     public void setRemiseSource(String remiseSource) {
         this.remiseSource = remiseSource;
+    }
+
+    public Long getFraisLivraison() {
+        return fraisLivraison;
+    }
+
+    public void setFraisLivraison(Long fraisLivraison) {
+        this.fraisLivraison = fraisLivraison;
     }
 
     public UUID getPassageId() {

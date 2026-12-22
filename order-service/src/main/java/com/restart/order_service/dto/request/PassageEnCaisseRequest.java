@@ -1,5 +1,7 @@
 package com.restart.order_service.dto.request;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -86,5 +88,29 @@ public record PassageEnCaisseRequest(
         @Pattern(regexp = "[A-Z]{2}", message = "Le pays doit etre un code ISO a 2 lettres majuscules")
         String pays,
 
-        @Size(max = 300) String instructions) {
+        @Size(max = 300) String instructions,
+
+        /*
+         * LE POINT DE LIVRAISON, en coordonnees.
+         *
+         * Nuls dans ce DTO (bornes verifiees seulement s'ils sont presents),
+         * mais le service les EXIGE pour facturer la livraison : sans point, on
+         * ne peut pas savoir si l'adresse tombe dans une zone couverte, et une
+         * personne hors de toute zone ne doit pouvoir ni commander ni payer.
+         * L'absence est donc un refus explicite cote service, pas un repli
+         * silencieux a zero.
+         *
+         * C'est l'ecran qui les renseigne (position choisie sur la carte au
+         * passage en caisse), comme pour l'adresse texte : lui sait ce qu'il a
+         * affiche. La distance est ensuite calculee cote serveur depuis la
+         * boutique — le client ne peut pas minorer le frais en mentant sur la
+         * distance.
+         */
+        @DecimalMin(value = "-90", message = "Latitude invalide")
+        @DecimalMax(value = "90", message = "Latitude invalide")
+        Double destinataireLat,
+
+        @DecimalMin(value = "-180", message = "Longitude invalide")
+        @DecimalMax(value = "180", message = "Longitude invalide")
+        Double destinataireLng) {
 }

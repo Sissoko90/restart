@@ -65,7 +65,15 @@ public record BoutiqueResponse(
         String conditionsVersion,
         /** Date d'acceptation des CGV (preuve). Nulle en vitrine publique. */
         LocalDateTime conditionsAccepteesLe,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        /**
+         * Position de la boutique (point d'où partent ses livraisons). Nulles tant
+         * que le vendeur ne l'a pas posée. <b>PUBLIQUES</b> (conservées par
+         * {@link #publique(BoutiqueResponse)}) : le passage en caisse en a besoin
+         * pour mesurer la distance jusqu'au point de livraison.
+         */
+        Double latitude,
+        Double longitude) {
 
     /** La meme boutique, sans son dossier administratif ni la preuve de consentement. */
     public static BoutiqueResponse publique(BoutiqueResponse complete) {
@@ -78,7 +86,9 @@ public record BoutiqueResponse(
                 complete.whatsapp(), complete.videoUrl(), complete.galerie(),
                 complete.statut(), null,
                 null, null,
-                complete.createdAt());
+                complete.createdAt(),
+                // La position reste PUBLIQUE : le checkout en a besoin.
+                complete.latitude(), complete.longitude());
     }
 
     /**
@@ -92,7 +102,8 @@ public record BoutiqueResponse(
                 logoUrl, couvertureUrl,
                 histoire, siteWeb, facebook, instagram, whatsapp, videoUrl, galerie,
                 statut, motifDecision,
-                conditionsVersion, conditionsAccepteesLe, createdAt);
+                conditionsVersion, conditionsAccepteesLe, createdAt,
+                latitude, longitude);
     }
 
     /** La meme boutique avec sa galerie (liens signes) remplacee. */
@@ -102,6 +113,7 @@ public record BoutiqueResponse(
                 logoUrl, couvertureUrl,
                 histoire, siteWeb, facebook, instagram, whatsapp, videoUrl, galerie,
                 statut, motifDecision,
-                conditionsVersion, conditionsAccepteesLe, createdAt);
+                conditionsVersion, conditionsAccepteesLe, createdAt,
+                latitude, longitude);
     }
 }

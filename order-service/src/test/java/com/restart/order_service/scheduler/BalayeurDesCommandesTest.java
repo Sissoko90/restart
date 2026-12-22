@@ -73,7 +73,7 @@ class BalayeurDesCommandesTest {
 
     private CommandeResponse reponse() {
         return new CommandeResponse(UUID.randomUUID(), "CMD-X", StatutCommande.ANNULEE,
-                UUID.randomUUID(), "ML", 0L, 0L, 0L, null, null, null, "XOF",
+                UUID.randomUUID(), "ML", 0L, 0L, 0L, 0L, null, null, null, "XOF",
                 null, null, null, null, null, null, null, null,
                 "Aminata Traore", "+223 76 54 32 10", "ACI 2000, rue 347",
                 "Bamako", null, "ML", null,

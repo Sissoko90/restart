@@ -1,4 +1,4 @@
-package com.restart.geo_service.security;
+package com.restart.geo_service.filter;
 
 import com.restart.commons.security.CheminDeDecision;
 import com.restart.commons.security.CheminInterne;

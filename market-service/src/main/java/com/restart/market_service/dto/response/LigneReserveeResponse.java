@@ -30,6 +30,10 @@ import java.util.UUID;
  *                      applique a CET acheteur pour CETTE quantite, decide par
  *                      {@code tarifer}. Permet la ventilation detail/gros des
  *                      ventes sans la redeviner apres coup.
+ * @param boutiqueLat   latitude de la boutique (origine de la livraison), ou
+ *                      {@code null} si la boutique ne s'est pas encore
+ *                      geolocalisee
+ * @param boutiqueLng   longitude de la boutique
  */
 public record LigneReserveeResponse(
         UUID produitId,
@@ -45,5 +49,16 @@ public record LigneReserveeResponse(
         int quantite,
         boolean sousPromotion,
         Long prixReference,
-        String canal) {
+        String canal,
+        // L'ORIGINE DE LA LIVRAISON, transportee par la reponse de reservation.
+        //
+        // order-service en a besoin pour calculer le frais par distance
+        // (boutique -> client) sans un second appel : l'aller-retour de
+        // reservation, qu'il fait deja, rend aussi la position de la boutique.
+        // Un appel dedie ajouterait un mode de panne sur le chemin le plus
+        // critique du parcours. Nulle quand la boutique n'a pas renseigne sa
+        // position : order-service retombe alors sur le forfait de la zone,
+        // jamais sur zero.
+        Double boutiqueLat,
+        Double boutiqueLng) {
 }

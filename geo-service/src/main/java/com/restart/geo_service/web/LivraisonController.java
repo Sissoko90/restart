@@ -26,11 +26,15 @@ public class LivraisonController {
 
     @GetMapping("/livraison")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Frais de livraison pour un point (pays + latitude/longitude)")
+    @Operation(summary = "Frais de livraison pour un point (pays + latitude/longitude)",
+            description = "origineLat/origineLng (facultatifs) = position de la boutique ; requis pour "
+                    + "les modes par distance (PAR_KM, PALIERS). Sans eux, on applique le forfait.")
     public Mono<FraisLivraisonResponse> frais(
             @RequestParam String paysCode,
             @RequestParam double lat,
-            @RequestParam double lng) {
-        return zoneService.resoudre(paysCode, lat, lng);
+            @RequestParam double lng,
+            @RequestParam(required = false) Double origineLat,
+            @RequestParam(required = false) Double origineLng) {
+        return zoneService.resoudre(paysCode, lat, lng, origineLat, origineLng);
     }
 }

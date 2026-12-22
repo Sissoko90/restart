@@ -81,6 +81,16 @@ public class Boutique extends BaseEntity {
     @Column("video_url")
     private String videoUrl;
 
+    /* --- Position géographique : le point d'où partent les livraisons.
+       Posée par le vendeur sur une carte ; nulle tant qu'il ne l'a pas fait.
+       Sert d'origine au calcul de frais par distance (« à la Uber »). --- */
+
+    @Column("latitude")
+    private Double latitude;
+
+    @Column("longitude")
+    private Double longitude;
+
     @Column("statut")
     private StatutBoutique statut;
 
@@ -118,6 +128,11 @@ public class Boutique extends BaseEntity {
     public void setWhatsapp(String whatsapp) { this.whatsapp = whatsapp; }
     public String getVideoUrl() { return videoUrl; }
     public void setVideoUrl(String videoUrl) { this.videoUrl = videoUrl; }
+
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
 
     /** Le proprietaire est-il professionnel au sens de ce service. */
     public boolean estProfessionnelle() {

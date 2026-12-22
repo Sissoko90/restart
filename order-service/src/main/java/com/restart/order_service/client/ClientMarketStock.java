@@ -215,6 +215,13 @@ public class ClientMarketStock {
             // aura change. Absents d'une vieille reponse -> defauts surs au mapping.
             boolean sousPromotion,
             Long prixReference,
-            String canal) {
+            String canal,
+            // L'ORIGINE DE LA LIVRAISON : la position de la boutique, rendue par
+            // market-service SUR LE MEME aller-retour que la reservation. Nulle
+            // quand la boutique ne s'est pas geolocalisee -> le calcul du frais
+            // retombe sur le forfait de la zone, jamais sur zero. Absente d'une
+            // vieille reponse market -> nulle par @JsonIgnoreProperties.
+            Double boutiqueLat,
+            Double boutiqueLng) {
     }
 }

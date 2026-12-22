@@ -36,6 +36,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -68,7 +69,10 @@ class CommandeServiceImplTest {
      */
     private static final PassageEnCaisseRequest LIVRAISON = new PassageEnCaisseRequest(
             "Aminata Traore", "+223 76 54 32 10", "ACI 2000, rue 347",
-            "Bamako", null, "ML", "En face de la mairie");
+            "Bamako", null, "ML", "En face de la mairie",
+            // Le point de livraison est desormais obligatoire : sans lui, on ne
+            // peut pas savoir si l'adresse est couverte (Bamako ici).
+            12.6392, -8.0029);
 
     private static final PorteeDeLAcheteur SANS_PAYS =
             new PorteeDeLAcheteur(ACHETEUR, null, null, false);
@@ -78,6 +82,7 @@ class CommandeServiceImplTest {
     private PanierRepository paniers;
     private PanierLigneRepository lignesDePanier;
     private ClientMarketStock stock;
+    private com.restart.order_service.client.ClientGeo geo;
     private com.restart.order_service.client.ClientPaiement paiements;
     private MachineDeCommande machine;
     private OrderMetrics metriques;
@@ -94,6 +99,13 @@ class CommandeServiceImplTest {
         paniers = mock(PanierRepository.class);
         lignesDePanier = mock(PanierLigneRepository.class);
         stock = mock(ClientMarketStock.class);
+        geo = mock(com.restart.order_service.client.ClientGeo.class);
+        // Par defaut geo dessert, frais 0 : les tests qui ne portent pas sur la
+        // livraison gardent montantAPayer = articles - remise. Les tests de
+        // livraison redefinissent cette reponse.
+        when(geo.frais(any(), anyDouble(), anyDouble(), any(), any()))
+                .thenReturn(Mono.just(new com.restart.order_service.client.ClientGeo.Frais(
+                        true, 0L, "XOF", "FORFAIT", null)));
         paiements = mock(com.restart.order_service.client.ClientPaiement.class);
         machine = mock(MachineDeCommande.class);
         registre = new SimpleMeterRegistry();
@@ -110,7 +122,7 @@ class CommandeServiceImplTest {
         // constructeur ; les tests de restitution le pilotent explicitement.
         promos = mock(com.restart.order_service.service.ServiceDePromo.class);
         service = new CommandeServiceImpl(commandes, lignesDeCommande, paniers,
-                lignesDePanier, stock, paiements, machine, metriques, promos,
+                lignesDePanier, stock, geo, paiements, machine, metriques, promos,
                 new BigDecimal("5.00"), 30L);
 
         panier = new Panier();
@@ -134,7 +146,9 @@ class CommandeServiceImplTest {
                 UUID.randomUUID(), UUID.randomUUID(), boutiqueId, "ML",
                 "Bazin", "rouge", "M", "SKU", prix, "XOF", quantite,
                 // Defaut : vente au detail, hors promotion.
-                false, null, "DETAIL");
+                false, null, "DETAIL",
+                // Position de la boutique (origine) : Bamako.
+                12.6500, -8.0000);
     }
 
     /** Une ligne reservee dont on choisit l'etat de promotion et le canal. */
@@ -143,7 +157,9 @@ class CommandeServiceImplTest {
         return new ClientMarketStock.LigneReservee(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "ML",
                 "Bazin", "rouge", "M", "SKU", prix, "XOF", 2,
-                sousPromotion, prixReference, canal);
+                sousPromotion, prixReference, canal,
+                // Position de la boutique (origine) : Bamako.
+                12.6500, -8.0000);
     }
 
     /** Comme {@link #laBaseAccepteLesEcritures()}, mais garde la DERNIERE ligne ecrite. */
@@ -365,7 +381,8 @@ class CommandeServiceImplTest {
             laBaseAccepteLesEcrituresEnCapturant(ecrite);
 
             var sansPays = new PassageEnCaisseRequest(
-                    "Aminata Traore", "76543210", "ACI 2000", "Bamako", null, null, null);
+                    "Aminata Traore", "76543210", "ACI 2000", "Bamako", null, null, null,
+                    12.6392, -8.0029);
             service.passerCommande(PORTEE, sansPays).block();
 
             assertThat(ecrite.get().getLivraisonPays())
@@ -377,37 +394,38 @@ class CommandeServiceImplTest {
         }
 
         /**
-         * Une destination differente du pays de l'acheteur est CONSERVEE.
+         * La livraison d'un pays a un autre est REFUSEE pour l'instant.
          *
-         * <p>{@code pays} et {@code livraisonPays} ne disent pas la meme
-         * chose : le premier determine la portee de catalogue et la fiscalite,
-         * le second ou va le colis. Ecraser l'un par l'autre donnerait soit la
-         * mauvaise portee, soit le mauvais colis.
+         * <p>Depuis que le frais de livraison est facture, livrer un colis d'une
+         * boutique (ML) vers un autre pays (SN) suppose des frais, une
+         * logistique et des delais internationaux qui n'existent pas encore :
+         * c'est une fonctionnalite a venir. On refuse proprement plutot que
+         * d'appliquer un tarif domestique qui serait faux.
+         *
+         * <p>Le refus survient AVANT toute ecriture : aucune commande n'est
+         * creee, et le stock reserve sera rendu par la compensation.
          */
         @Test
-        @DisplayName("livrer a l'etranger ne change pas le pays de l'acheteur")
-        void destinationDistincteDuPaysDeLAcheteur() {
+        @DisplayName("livrer d'un pays a un autre est refuse (feature a venir)")
+        void livraisonTransfrontaliereRefusee() {
             when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
             when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
                     .thenReturn(Flux.just(lignePanier()));
+            // Boutique au Mali (pays "ML" porte par la ligne reservee).
             when(stock.reserver(any())).thenReturn(Mono.just(List.of(
                     reservee(UUID.randomUUID(), 10000L, 1))));
-
-            var ecrite = new java.util.concurrent.atomic.AtomicReference<Commande>();
-            laBaseAccepteLesEcrituresEnCapturant(ecrite);
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+            laBaseAccepteLesEcritures();
 
             var versLeSenegal = new PassageEnCaisseRequest(
                     "Fatou Diop", "+221 77 123 45 67", "Sacre-Coeur 3",
-                    "Dakar", "12000", "SN", null);
-            service.passerCommande(PORTEE, versLeSenegal).block();
+                    "Dakar", "12000", "SN", null, 14.6937, -17.4441);
 
-            Commande c = ecrite.get();
-            assertThat(c.getLivraisonPays()).isEqualTo("SN");
-            assertThat(c.getPays())
-                    .withFailMessage("""
-                            Le pays de l'ACHETEUR a ete ecrase par la destination. Sa \
-                            portee de catalogue et sa fiscalite en dependent.""")
-                    .isEqualTo("ML");
+            StepVerifier.create(service.passerCommande(PORTEE, versLeSenegal))
+                    .verifyError(com.restart.order_service.exception.RefusExplique.class);
+
+            // Aucune commande ecrite : le refus precede l'ecriture.
+            verify(commandes, never()).save(any(Commande.class));
         }
 
         /**
@@ -433,7 +451,7 @@ class CommandeServiceImplTest {
 
             var avecDesVides = new PassageEnCaisseRequest(
                     "  Aminata Traore  ", " 76543210 ", "  ACI 2000  ", " Bamako ",
-                    "   ", "ML", "  ");
+                    "   ", "ML", "  ", 12.6392, -8.0029);
             service.passerCommande(PORTEE, avecDesVides).block();
 
             Commande c = ecrite.get();
@@ -444,6 +462,94 @@ class CommandeServiceImplTest {
             // espaces s'imprime de travers sur une etiquette.
             assertThat(c.getLivraisonDestinataire()).isEqualTo("Aminata Traore");
             assertThat(c.getLivraisonVille()).isEqualTo("Bamako");
+        }
+    }
+
+    @Nested
+    @DisplayName("Le frais de livraison")
+    class FraisDeLivraison {
+
+        /**
+         * Le frais calcule par geo est FIGE sur la commande et AJOUTE au net :
+         * ce que l'acheteur paie = articles - remise + frais. Il est calcule
+         * cote serveur, jamais repris du client.
+         */
+        @Test
+        @DisplayName("le frais est fige sur la commande et ajoute au montant a payer")
+        void fraisFactureEtAjoute() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            when(geo.frais(any(), anyDouble(), anyDouble(), any(), any()))
+                    .thenReturn(Mono.just(new com.restart.order_service.client.ClientGeo.Frais(
+                            true, 1500L, "XOF", "PAR_KM", new BigDecimal("3.20"))));
+
+            var ecrite = new java.util.concurrent.atomic.AtomicReference<Commande>();
+            laBaseAccepteLesEcrituresEnCapturant(ecrite);
+
+            var rendues = service.passerCommande(PORTEE, LIVRAISON).block();
+
+            assertThat(ecrite.get().getFraisLivraison())
+                    .withFailMessage("Le frais n'est pas fige sur la commande en base.")
+                    .isEqualTo(1500L);
+            assertThat(rendues).hasSize(1);
+            assertThat(rendues.get(0).fraisLivraison()).isEqualTo(1500L);
+            assertThat(rendues.get(0).montantAPayer())
+                    .withFailMessage("Le frais n'est pas ajoute au montant a payer.")
+                    .isEqualTo(11500L);
+        }
+
+        /**
+         * Une adresse hors de toute zone couverte -> REFUS. Ni commande, ni
+         * paiement hors de la couverture (regle du patron). Le refus precede
+         * l'ecriture : aucune commande n'est creee.
+         */
+        @Test
+        @DisplayName("hors zone couverte : la commande est refusee")
+        void horsZoneRefusee() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+            when(geo.frais(any(), anyDouble(), anyDouble(), any(), any()))
+                    .thenReturn(Mono.just(new com.restart.order_service.client.ClientGeo.Frais(
+                            false, 0L, null, null, null)));
+            laBaseAccepteLesEcritures();
+
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
+                    .verifyError(com.restart.order_service.exception.RefusExplique.class);
+
+            verify(commandes, never()).save(any(Commande.class));
+        }
+
+        /**
+         * geo indisponible et rien en cache (le client rend
+         * dependanceIndisponible) -> REFUS, jamais un frais a zero silencieux.
+         * Une panne de plusieurs jours suspend les ventes plutot que de brader
+         * la livraison.
+         */
+        @Test
+        @DisplayName("geo indisponible sans repli : la commande est refusee, pas facturee a zero")
+        void geoIndisponibleRefuse() {
+            when(paniers.ouvertDe(ACHETEUR)).thenReturn(Mono.just(panier));
+            when(lignesDePanier.findByPanierIdOrderByCreatedAtAsc(panier.getId()))
+                    .thenReturn(Flux.just(lignePanier()));
+            when(stock.reserver(any())).thenReturn(Mono.just(List.of(
+                    reservee(UUID.randomUUID(), 10000L, 1))));
+            when(stock.rendre(any())).thenReturn(Mono.just(1));
+            when(geo.frais(any(), anyDouble(), anyDouble(), any(), any()))
+                    .thenReturn(Mono.error(com.restart.order_service.exception.OrderException
+                            .dependanceIndisponible("geo-service")));
+            laBaseAccepteLesEcritures();
+
+            StepVerifier.create(service.passerCommande(PORTEE, LIVRAISON))
+                    .verifyError(com.restart.order_service.exception.OrderException.class);
+
+            verify(commandes, never()).save(any(Commande.class));
         }
     }
 

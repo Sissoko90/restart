@@ -111,6 +111,21 @@ notification-service:
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
   timeout-seconds: 5
 
+geo-service:
+  url: ${GEO_SERVICE_URL:http://localhost:8084}
+  # Court : la resolution du frais est un ST_Contains + un ST_Distance, sans
+  # appel sortant. Si geo ne repond pas sous ce delai, le disjoncteur s'ouvre et
+  # le frais est servi du cache de repli ; a defaut, la commande est refusee
+  # proprement (jamais facturee a zero).
+  timeout-seconds: 3
+  # Duree pendant laquelle un frais deja calcule reste servable quand geo est en
+  # panne. Un frais incalculable ne devient JAMAIS gratuit : on sert la derniere
+  # valeur connue pour cette destination, sinon on refuse. Assez long pour
+  # traverser une panne de plusieurs heures sans brader une seule livraison.
+  cache-repli-heures: ${ORDER_GEO_CACHE_REPLI_HEURES:24}
+  # Borne memoire du cache de repli (nombre de destinations retenues).
+  cache-taille-max: ${ORDER_GEO_CACHE_TAILLE_MAX:5000}
+
 # ==========================================
 # Reglages propres aux commandes
 # ==========================================

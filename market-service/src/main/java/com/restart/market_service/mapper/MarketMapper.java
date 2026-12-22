@@ -52,7 +52,8 @@ public final class MarketMapper {
                 java.util.List.of(),
                 boutique.getStatut(), boutique.getMotifDecision(),
                 boutique.getConditionsVersion(), boutique.getConditionsAccepteesLe(),
-                boutique.getCreatedAt());
+                boutique.getCreatedAt(),
+                boutique.getLatitude(), boutique.getLongitude());
     }
 
     public static ProduitResponse versReponse(Produit produit, String nomDeLaBoutique,

@@ -4,13 +4,12 @@ import com.restart.geo_service.dto.request.AdresseRequest;
 import com.restart.geo_service.dto.response.AdresseResponse;
 import com.restart.geo_service.entities.Adresse;
 import com.restart.geo_service.entities.PaysNiveau;
+import com.restart.geo_service.exception.RefusExplique;
 import com.restart.geo_service.repository.AdresseRepository;
 import com.restart.geo_service.repository.PaysNiveauRepository;
 import com.restart.geo_service.repository.PaysRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
@@ -60,8 +59,7 @@ public class AdresseService {
         boolean defaut = Boolean.TRUE.equals(req.parDefaut());
 
         return adresses.findByIdAndAuthUserId(id, authUserId)
-                .switchIfEmpty(Mono.error(new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Adresse introuvable")))
+                .switchIfEmpty(Mono.error(RefusExplique.introuvable("Adresse introuvable")))
                 .flatMap(a -> validerPaysEtNiveaux(code, valeurs).then(Mono.defer(() -> {
                     appliquer(a, authUserId, code, valeurs, req);
                     a.prepareForSave();
@@ -74,8 +72,7 @@ public class AdresseService {
     /** Fait de cette adresse l'unique adresse par défaut de l'appelant. */
     public Mono<AdresseResponse> definirParDefaut(String authUserId, String id) {
         return adresses.findByIdAndAuthUserId(id, authUserId)
-                .switchIfEmpty(Mono.error(new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Adresse introuvable")))
+                .switchIfEmpty(Mono.error(RefusExplique.introuvable("Adresse introuvable")))
                 .flatMap(a -> adresses.retirerLesDefauts(authUserId).then(Mono.defer(() -> {
                     a.setParDefaut(true);
                     a.prepareForSave();
@@ -88,8 +85,7 @@ public class AdresseService {
     public Mono<Void> supprimer(String authUserId, String id) {
         return adresses.supprimerPourProprietaire(id, authUserId)
                 .flatMap(n -> n == 0
-                        ? Mono.error(new ResponseStatusException(
-                                HttpStatus.NOT_FOUND, "Adresse introuvable"))
+                        ? Mono.error(RefusExplique.introuvable("Adresse introuvable"))
                         : Mono.empty());
     }
 
@@ -99,17 +95,15 @@ public class AdresseService {
      */
     private Mono<Void> validerPaysEtNiveaux(String code, Map<String, String> valeurs) {
         return pays.findById(code)
-                .switchIfEmpty(Mono.error(new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "Pays inconnu")))
+                .switchIfEmpty(Mono.error(RefusExplique.demandeInvalide("Pays inconnu")))
                 .flatMap(p -> Boolean.TRUE.equals(p.getActif())
                         ? niveaux.findByPaysCodeOrderByPosition(code).collectList()
-                        : Mono.error(new ResponseStatusException(
-                                HttpStatus.BAD_REQUEST, "Ce pays n'est pas ouvert")))
+                        : Mono.error(RefusExplique.demandeInvalide("Ce pays n'est pas ouvert")))
                 .flatMap(liste -> {
                     String manquant = premierObligatoireManquant(liste, valeurs);
                     if (manquant != null) {
-                        return Mono.<Void>error(new ResponseStatusException(
-                                HttpStatus.BAD_REQUEST, "Niveau obligatoire manquant : " + manquant));
+                        return Mono.<Void>error(
+                                RefusExplique.demandeInvalide("Niveau obligatoire manquant : " + manquant));
                     }
                     return Mono.empty();
                 });

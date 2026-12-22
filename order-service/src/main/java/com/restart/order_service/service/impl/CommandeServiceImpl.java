@@ -1,5 +1,6 @@
 package com.restart.order_service.service.impl;
 
+import com.restart.order_service.client.ClientGeo;
 import com.restart.order_service.client.ClientMarketStock;
 import com.restart.order_service.client.ClientPaiement;
 import com.restart.order_service.dto.request.PassageEnCaisseRequest;
@@ -83,6 +84,7 @@ public class CommandeServiceImpl implements ICommandeService {
     private final PanierRepository paniers;
     private final PanierLigneRepository lignesDePanier;
     private final ClientMarketStock stock;
+    private final ClientGeo geo;
     private final ClientPaiement paiements;
     private final MachineDeCommande machine;
     private final OrderMetrics metriques;
@@ -96,6 +98,7 @@ public class CommandeServiceImpl implements ICommandeService {
             PanierRepository paniers,
             PanierLigneRepository lignesDePanier,
             ClientMarketStock stock,
+            ClientGeo geo,
             ClientPaiement paiements,
             MachineDeCommande machine,
             OrderMetrics metriques,
@@ -107,6 +110,7 @@ public class CommandeServiceImpl implements ICommandeService {
         this.paniers = paniers;
         this.lignesDePanier = lignesDePanier;
         this.stock = stock;
+        this.geo = geo;
         this.paiements = paiements;
         this.machine = machine;
         this.metriques = metriques;
@@ -350,6 +354,12 @@ public class CommandeServiceImpl implements ICommandeService {
 
         var decomposition = CalculDesMontants.decomposer(montantArticles, tauxDeCommission);
 
+        // LE FRAIS DE LIVRAISON, resolu AVANT d'ecrire la commande : il en fait
+        // partie, et un frais incalculable (hors zone, livraison
+        // transfrontaliere, geo indisponible sans repli) doit EMPECHER la
+        // commande, jamais la laisser naitre a zero.
+        return fraisDeLivraison(reservees, livraison, portee).flatMap(frais -> {
+
         Commande commande = new Commande();
         commande.setNumero(NumeroDeCommande.nouveau());
         commande.setAuthUserId(portee.authUserId());
@@ -380,6 +390,8 @@ public class CommandeServiceImpl implements ICommandeService {
         // pays differents ne vendent pas dans la meme monnaie. Toutes les
         // lignes d'une commande partagent la boutique, donc la devise.
         commande.setDevise(reservees.get(0).devise());
+        // Le frais de livraison, fige sur la commande (voir fraisDeLivraison).
+        commande.setFraisLivraison(frais);
         commande.setAPayerJusquAu(
                 LocalDateTime.now().plusMinutes(delaiDePaiementMinutes));
 
@@ -431,6 +443,99 @@ public class CommandeServiceImpl implements ICommandeService {
                             // seul appel sur six l'ignorait.
                             return rendreDepuisLesReservees(ecrite, reservees, false);
                         })));
+        });
+    }
+
+    /**
+     * Resout le frais de livraison d'UNE commande (une boutique), ou refuse.
+     *
+     * <h3>La regle centrale : jamais zero par defaut sur le chemin de l'argent</h3>
+     *
+     * <ul>
+     *   <li>Pas de point de livraison -> REFUS : sans coordonnees, on ne peut
+     *       pas savoir si l'adresse est couverte, et une personne hors zone ne
+     *       doit pouvoir ni commander ni payer.</li>
+     *   <li>Livraison d'un pays a un autre (pays de la boutique != pays de
+     *       destination) -> REFUS pour l'instant : les frais, la logistique et
+     *       les delais y different, c'est une fonctionnalite a venir
+     *       ({@link #livraisonTransfrontaliere}). La regle de visibilite reste
+     *       entiere : un compte simple ne voit que son pays, un pro beneficie du
+     *       multi-pays a l'affichage ; mais la LIVRAISON inter-pays attend cette
+     *       feature.</li>
+     *   <li>Hors de toute zone couverte -> REFUS (ni commande, ni paiement).</li>
+     *   <li>Geo indisponible et rien en cache -> REFUS propre (reessayez), via
+     *       {@link ClientGeo}. Jamais zero.</li>
+     *   <li>Sinon -> le frais calcule, en unite entiere.</li>
+     * </ul>
+     *
+     * <p>L'origine (position de la boutique) voyage sur la reponse de
+     * reservation : pas de second appel. Nulle quand la boutique ne s'est pas
+     * geolocalisee -> geo retombe sur le forfait de la zone.
+     */
+    private Mono<Long> fraisDeLivraison(List<ClientMarketStock.LigneReservee> reservees,
+                                        PassageEnCaisseRequest livraison,
+                                        PorteeDeLAcheteur portee) {
+        Double destLat = livraison.destinataireLat();
+        Double destLng = livraison.destinataireLng();
+        if (destLat == null || destLng == null) {
+            return Mono.error(RefusExplique.demandeInvalide(
+                    "Un point de livraison (position sur la carte) est obligatoire pour "
+                            + "calculer la livraison"));
+        }
+
+        // Pays de DESTINATION : celui de l'adresse, a defaut celui de l'acheteur
+        // (cas le plus frequent). Meme repli que pour livraisonPays.
+        String paysDestination = livraison.pays() == null || livraison.pays().isBlank()
+                ? portee.pays()
+                : livraison.pays();
+
+        // Pays de la BOUTIQUE (origine), porte par chaque ligne reservee.
+        String paysBoutique = reservees.get(0).pays();
+
+        // LIVRAISON TRANSFRONTALIERE : detectee, refusee proprement pour
+        // l'instant. Point d'extension de la future feature.
+        if (paysBoutique != null && paysDestination != null
+                && !paysBoutique.equalsIgnoreCase(paysDestination)) {
+            return livraisonTransfrontaliere(paysBoutique, paysDestination);
+        }
+
+        Double origineLat = reservees.get(0).boutiqueLat();
+        Double origineLng = reservees.get(0).boutiqueLng();
+
+        return geo.frais(paysDestination, destLat, destLng, origineLat, origineLng)
+                .flatMap(frais -> {
+                    if (!frais.desservi()) {
+                        // Hors zone : ni commande, ni paiement.
+                        return Mono.error(RefusExplique.demandeInvalide(
+                                "Cette adresse n'est pas dans une zone de livraison "
+                                        + "couverte pour le moment"));
+                    }
+                    return Mono.just(frais.montant());
+                });
+    }
+
+    /**
+     * La livraison d'un pays a un autre : refusee aujourd'hui, anticipee dans
+     * l'architecture.
+     *
+     * <h3>POINT D'EXTENSION de la future feature transfrontaliere</h3>
+     *
+     * Les frais, la logistique et les delais d'une livraison inter-pays
+     * different d'une livraison domestique. Le jour ou elle ouvre, c'est ICI que
+     * se branchera son bareme dedie (par couple de pays, transporteur, delai
+     * annonce), au lieu du refus actuel. La detection (pays boutique != pays
+     * destination) est deja faite en amont : seule la CONDUITE change.
+     *
+     * <p>Refuser plutot que facturer le tarif domestique est le choix honnete :
+     * un tarif domestique applique a un colis international serait faux, et
+     * l'acheteur paierait un montant sans rapport avec le cout reel.
+     */
+    private Mono<Long> livraisonTransfrontaliere(String paysBoutique, String paysDestination) {
+        log.info("Livraison transfrontaliere refusee (feature a venir) : boutique={} "
+                + "destination={}", paysBoutique, paysDestination);
+        return Mono.error(RefusExplique.demandeInvalide(
+                "La livraison internationale (d'un pays a un autre) n'est pas encore "
+                        + "disponible. Choisissez une adresse dans le pays de la boutique."));
     }
 
     private Mono<Void> ecrireLesLignes(UUID commandeId,
@@ -609,7 +714,12 @@ public class CommandeServiceImpl implements ICommandeService {
                     // d'ailleurs par construction un montant venu du client.
                     long remise = commande.getMontantRemise() == null ? 0L
                             : commande.getMontantRemise();
-                    long aPayer = commande.getMontantArticles() - remise;
+                    // Le frais de livraison S'AJOUTE au net des articles : c'est
+                    // ce que l'acheteur paie reellement. Fige sur la commande a
+                    // la creation, jamais recalcule ni repris du client.
+                    long frais = commande.getFraisLivraison() == null ? 0L
+                            : commande.getFraisLivraison();
+                    long aPayer = commande.getMontantArticles() - remise + frais;
                     if (aPayer <= 0) {
                         // Une commande a payer dont le net est nul ou negatif est
                         // une incoherence de donnees, pas une demande a honorer.
@@ -793,12 +903,15 @@ public class CommandeServiceImpl implements ICommandeService {
     private CommandeResponse rendre(Commande commande, List<LigneCommandeResponse> lignes,
                                     boolean montrerLaCommission) {
         long remise = commande.getMontantRemise() == null ? 0L : commande.getMontantRemise();
+        long frais = commande.getFraisLivraison() == null ? 0L : commande.getFraisLivraison();
         return new CommandeResponse(
                 commande.getId(), commande.getNumero(), commande.getStatut(),
                 commande.getBoutiqueId(), commande.getPays(),
                 commande.getMontantArticles(),
                 remise,
-                commande.getMontantArticles() - remise,
+                frais,
+                // Ce que l'acheteur paie : net des articles + livraison.
+                commande.getMontantArticles() - remise + frais,
                 commande.getCodePromo(),
                 montrerLaCommission ? commande.getCommissionMontant() : null,
                 montrerLaCommission ? commande.getMontantDuALaBoutique() : null,

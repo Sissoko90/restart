@@ -69,6 +69,13 @@ logging:
     com.restart.geo_service: DEBUG
 
 management:
+  endpoints:
+    web:
+      exposure:
+        # `refresh` : recharge la config sans redémarrer (spring-cloud-context).
+        # Réservé ADMIN par SecurityConfig (/actuator/** => ADMIN). Sert à basculer
+        # le fournisseur de carte/géocodeur à chaud — voir RechargementAChaud.
+        include: health,info,refresh
   endpoint:
     health:
       group:
@@ -94,3 +101,63 @@ cors:
 geo:
   max-distance-km: 50
   default-radius-km: 10
+
+# ==========================================
+# Fond de carte (fournisseur de tuiles) — servi au frontend par /geo/carte/config
+# ==========================================
+# Le moteur de rendu reste MapLibre. On ne change QUE la source des tuiles.
+# fournisseur : osm (défaut, sans clé) | maptiler | google | custom.
+# Basculer à chaud = changer la valeur puis POST /actuator/refresh (ADMIN).
+# Une clé de TUILES voyage jusqu'au navigateur (c'est lui qui télécharge les
+# tuiles) : on la protège par restriction de referrer/domaine chez le
+# fournisseur, pas en la cachant. La clé du GÉOCODEUR, elle, reste au serveur.
+#
+# ⚠ Les clés de TUILES et de GÉOCODEUR sont des variables DISTINCTES, et il faut
+# deux clés différentes : la clé de tuiles est publique (navigateur), restreinte
+# par referrer/domaine et limitée à l'API de tuiles ; la clé de géocodeur reste
+# serveur, restreinte par IP et limitée à l'API de géocodage. Réutiliser une
+# seule clé exposerait la clé de géocodage via les tuiles.
+carte:
+  fournisseur: ${CARTE_FOURNISSEUR:osm}
+  maptiler-cle: ${CARTE_MAPTILER_CLE:}
+  google-cle: ${CARTE_GOOGLE_CLE:}
+  # custom : gabarits XYZ bruts (tes propres tuiles ou un proxy, clé incluse).
+  plan-url: ${CARTE_PLAN_URL:}
+  satellite-url: ${CARTE_SATELLITE_URL:}
+  attribution: ${CARTE_ATTRIBUTION:}
+
+# ==========================================
+# Géocodage (autocomplétion d'adresse)
+# ==========================================
+# Proxy côté serveur : le navigateur ne parle jamais au géocodeur en direct.
+# fournisseur : photon (OSM, sans clé, défaut) | maptiler | google. Les trois
+# analyseurs sont câblés dans ServiceGeocodage — basculer ne demande aucun code
+# neuf, seulement cette valeur (+ la clé) et un POST /actuator/refresh. La clé
+# ne touche jamais le navigateur : geo-service fait proxy.
+geocodage:
+  fournisseur: ${GEOCODAGE_FOURNISSEUR:photon}
+  photon-url: ${GEOCODAGE_PHOTON_URL:https://photon.komoot.io/api}
+  # Clés DISTINCTES de celles des tuiles (voir l'avertissement du bloc `carte`) :
+  # celles-ci restent au serveur, à restreindre par IP et à l'API de géocodage.
+  maptiler-cle: ${GEOCODAGE_MAPTILER_CLE:}
+  google-cle: ${GEOCODAGE_GOOGLE_CLE:}
+  limite: 6
+  timeout-seconds: 4
+  cache-ttl-minutes: 30
+  cache-taille-max: 1000
+
+# ==========================================
+# Routage (distance / temps de trajet, matrice)
+# ==========================================
+# Valhalla derrière un port RoutingProvider. valhalla-url VIDE = aucun moteur :
+# on sert directement la LIGNE DROITE (haversine), sans tentative réseau. Brancher
+# Valhalla (OSRM/GraphHopper : autre adaptateur) = renseigner l'URL + POST
+# /actuator/refresh (ValhallaAdapter est @RefreshScope), sans redémarrage.
+# Estimation INDICATIVE : le frais facturé reste résolu par les zones.
+routage:
+  valhalla-url: ${ROUTAGE_VALHALLA_URL:}
+  timeout-seconds: ${ROUTAGE_TIMEOUT_SECONDS:3}
+  # Vitesse moyenne du repli haversine (km/h) → temps estimé en ligne droite.
+  vitesse-moyenne-kmh: ${ROUTAGE_VITESSE_KMH:25}
+  # Borne anti-abus : taille max de chaque liste d'une matrice (origines/destinations).
+  max-points: ${ROUTAGE_MAX_POINTS:25}

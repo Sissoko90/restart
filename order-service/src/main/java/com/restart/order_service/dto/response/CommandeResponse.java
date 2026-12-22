@@ -45,7 +45,16 @@ public record CommandeResponse(
         long montantArticles,
         /** La remise d'un code promo, figee. 0 si aucun code. Visible a l'acheteur. */
         long montantRemise,
-        /** Ce que l'acheteur paie reellement : {@code montantArticles - montantRemise}. */
+        /**
+         * Le frais de livraison facture, fige a la creation. Calcule cote
+         * serveur par geo-service ; 0 pour les commandes anterieures a cette
+         * facturation. Visible a l'acheteur, qui le paie.
+         */
+        long fraisLivraison,
+        /**
+         * Ce que l'acheteur paie reellement :
+         * {@code montantArticles - montantRemise + fraisLivraison}.
+         */
         long montantAPayer,
         /** Le code promo applique, ou nul. */
         String codePromo,

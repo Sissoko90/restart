@@ -226,6 +226,26 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
     }
 
     @Override
+    public Mono<BoutiqueResponse> mettreAJourPosition(
+            String authUserId,
+            com.restart.market_service.dto.request.PositionBoutiqueRequest demande) {
+        // Position de la boutique : persistee aussitot, SANS re-moderation (comme
+        // le logo ou l'identite de vitrine). Les bornes lat/lng sont deja validees
+        // par @DecimalMin/@DecimalMax sur la requete ; ici, on se contente de poser
+        // le point. C'est l'origine du calcul de frais par distance.
+        return boutiques.findByAuthUserId(authUserId)
+                .switchIfEmpty(Mono.error(MarketException.introuvable()))
+                .flatMap(boutique -> {
+                    boutique.setLatitude(demande.latitude());
+                    boutique.setLongitude(demande.longitude());
+                    return boutiques.save(boutique);
+                })
+                .map(MarketMapper::versReponse)
+                .flatMap(r -> ImagesBoutique.signer(media, r))
+                .flatMap(r -> avecGalerieSignee(r, r.id()));
+    }
+
+    @Override
     public Mono<BoutiqueResponse> mettreAJourGalerie(
             String authUserId,
             com.restart.market_service.dto.request.GalerieBoutiqueRequest demande) {

@@ -1,7 +1,7 @@
 package com.restart.payment_service;
 
 import com.restart.commons.security.JwksKeyProvider;
-import com.restart.payment_service.security.JwtAuthenticationWebFilter;
+import com.restart.payment_service.filter.JwtAuthenticationWebFilter;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

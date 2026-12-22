@@ -43,6 +43,14 @@ public interface IBoutiqueService {
     Mono<BoutiqueResponse> mettreAJourVitrine(String authUserId,
             com.restart.market_service.dto.request.VitrineBoutiqueRequest demande);
 
+    /**
+     * Position de la boutique (origine des livraisons) : immediate, SANS
+     * re-moderation. Le vendeur pose son repere sur une carte ; le calcul de
+     * frais par distance s'en sert comme point de depart.
+     */
+    Mono<BoutiqueResponse> mettreAJourPosition(String authUserId,
+            com.restart.market_service.dto.request.PositionBoutiqueRequest demande);
+
     /** Remplace la galerie d'affiches de la boutique (etat complet, ordonne). */
     Mono<BoutiqueResponse> mettreAJourGalerie(String authUserId,
             com.restart.market_service.dto.request.GalerieBoutiqueRequest demande);

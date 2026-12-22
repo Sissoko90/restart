@@ -4,7 +4,7 @@ import com.restart.commons.security.HMACSignatureUtil;
 import com.restart.market_service.entities.Produit;
 import com.restart.market_service.enums.StatutModeration;
 import com.restart.market_service.mapper.MarketMapper;
-import com.restart.market_service.security.GatewayAccessWebFilter;
+import com.restart.market_service.filter.GatewayAccessWebFilter;
 import com.restart.market_service.security.PorteeDuCatalogue;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

@@ -2,7 +2,7 @@ package com.restart.payment_service.config;
 
 import com.restart.commons.security.AutorisationInterne;
 import com.restart.commons.security.CheminsPublics;
-import com.restart.payment_service.security.JwtAuthenticationWebFilter;
+import com.restart.payment_service.filter.JwtAuthenticationWebFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

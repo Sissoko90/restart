@@ -54,6 +54,7 @@ class StockInterneImplTest {
     private ProduitRepository produits;
     private ProduitVarianteRepository variantes;
     private MouvementStockRepository mouvements;
+    private com.restart.market_service.repository.BoutiqueRepository boutiques;
     private ResolveurDePortee portees;
     private StockInterneImpl service;
 
@@ -69,8 +70,15 @@ class StockInterneImplTest {
         // pour que la souscription independante ne lance pas de NPE en test.
         when(mouvements.save(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(a -> Mono.just(a.getArgument(0)));
+        boutiques = mock(com.restart.market_service.repository.BoutiqueRepository.class);
+        // La position de la boutique est posee apres la reservation, par un
+        // chargement groupe. Par defaut aucune boutique n'est rendue : les
+        // coordonnees restent nulles, ce qui n'affecte pas ces tests (ils ne
+        // portent pas sur la geoloc). Les tests qui la verifient la redefinissent.
+        when(boutiques.findAllById(org.mockito.ArgumentMatchers.<Iterable<UUID>>any()))
+                .thenReturn(reactor.core.publisher.Flux.empty());
         portees = mock(ResolveurDePortee.class);
-        service = new StockInterneImpl(produits, variantes, mouvements, portees);
+        service = new StockInterneImpl(produits, variantes, mouvements, boutiques, portees);
 
         produit = new Produit();
         produit.setId(UUID.randomUUID());

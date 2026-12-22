@@ -12,9 +12,13 @@ public record FraisLivraisonResponse(
         String zoneId,
         String zoneNom,
         BigDecimal fraisLivraison,
-        String devise) {
+        String devise,
+        /** Mode de tarification appliqué (FORFAIT | PAR_KM | PALIERS). */
+        String mode,
+        /** Distance boutique→client retenue (km), nulle si aucune origine fournie. */
+        BigDecimal distanceKm) {
 
     public static FraisLivraisonResponse nonDesservi() {
-        return new FraisLivraisonResponse(false, null, null, null, null);
+        return new FraisLivraisonResponse(false, null, null, null, null, null, null);
     }
 }
