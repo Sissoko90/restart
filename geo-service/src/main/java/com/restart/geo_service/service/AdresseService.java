@@ -32,46 +32,109 @@ public class AdresseService {
     private final ObjectMapper mapper;
 
     public Mono<AdresseResponse> creer(String authUserId, AdresseRequest req) {
-        String code = req.paysCode() == null ? "" : req.paysCode().trim().toUpperCase();
-        Map<String, String> valeurs = req.niveaux() == null ? Map.of() : req.niveaux();
+        String code = normaliser(req.paysCode());
+        Map<String, String> valeurs = valeursDe(req);
+        boolean defaut = Boolean.TRUE.equals(req.parDefaut());
 
-        return pays.findById(code)
-                .switchIfEmpty(Mono.error(new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "Pays inconnu")))
-                .flatMap(p -> {
-                    if (!Boolean.TRUE.equals(p.getActif())) {
-                        return Mono.error(new ResponseStatusException(
-                                HttpStatus.BAD_REQUEST, "Ce pays n'est pas ouvert"));
-                    }
-                    return niveaux.findByPaysCodeOrderByPosition(code).collectList();
-                })
-                .flatMap(niveauxPays -> {
-                    String manquant = premierObligatoireManquant(niveauxPays, valeurs);
-                    if (manquant != null) {
-                        return Mono.error(new ResponseStatusException(
-                                HttpStatus.BAD_REQUEST, "Niveau obligatoire manquant : " + manquant));
-                    }
-                    Adresse a = new Adresse();
-                    a.setAuthUserId(authUserId);
-                    a.setPaysCode(code);
-                    a.setNiveaux(ecrireJson(valeurs));
-                    a.setLigne(req.ligne());
-                    a.setRepere(req.repere());
-                    a.setLatitude(req.latitude());
-                    a.setLongitude(req.longitude());
-                    a.setDestinataire(req.destinataire());
-                    a.setTelephone(req.telephone());
-                    a.setParDefaut(Boolean.TRUE.equals(req.parDefaut()));
-                    a.prepareForSave();
-                    return adresses.save(a);
-                })
-                .map(this::versReponse);
+        return validerPaysEtNiveaux(code, valeurs).then(Mono.defer(() -> {
+            Adresse a = new Adresse();
+            appliquer(a, authUserId, code, valeurs, req);
+            a.prepareForSave();
+            // Invariant « un seul défaut » : on retire d'abord le drapeau des
+            // autres adresses, sinon un carnet finirait avec plusieurs défauts.
+            Mono<Long> pre = defaut ? adresses.retirerLesDefauts(authUserId) : Mono.just(0L);
+            return pre.then(adresses.save(a));
+        })).map(this::versReponse);
     }
 
     public Mono<List<AdresseResponse>> lister(String authUserId) {
         return adresses.findByAuthUserIdOrderByCreatedAtDesc(authUserId)
                 .map(this::versReponse)
                 .collectList();
+    }
+
+    /** Remplace une adresse existante de l'appelant (404 si elle n'est pas à lui). */
+    public Mono<AdresseResponse> modifier(String authUserId, String id, AdresseRequest req) {
+        String code = normaliser(req.paysCode());
+        Map<String, String> valeurs = valeursDe(req);
+        boolean defaut = Boolean.TRUE.equals(req.parDefaut());
+
+        return adresses.findByIdAndAuthUserId(id, authUserId)
+                .switchIfEmpty(Mono.error(new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Adresse introuvable")))
+                .flatMap(a -> validerPaysEtNiveaux(code, valeurs).then(Mono.defer(() -> {
+                    appliquer(a, authUserId, code, valeurs, req);
+                    a.prepareForSave();
+                    Mono<Long> pre = defaut ? adresses.retirerLesDefauts(authUserId) : Mono.just(0L);
+                    return pre.then(adresses.save(a));
+                })))
+                .map(this::versReponse);
+    }
+
+    /** Fait de cette adresse l'unique adresse par défaut de l'appelant. */
+    public Mono<AdresseResponse> definirParDefaut(String authUserId, String id) {
+        return adresses.findByIdAndAuthUserId(id, authUserId)
+                .switchIfEmpty(Mono.error(new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Adresse introuvable")))
+                .flatMap(a -> adresses.retirerLesDefauts(authUserId).then(Mono.defer(() -> {
+                    a.setParDefaut(true);
+                    a.prepareForSave();
+                    return adresses.save(a);
+                })))
+                .map(this::versReponse);
+    }
+
+    /** Supprime une adresse de l'appelant (404 si elle n'est pas à lui). */
+    public Mono<Void> supprimer(String authUserId, String id) {
+        return adresses.supprimerPourProprietaire(id, authUserId)
+                .flatMap(n -> n == 0
+                        ? Mono.error(new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "Adresse introuvable"))
+                        : Mono.empty());
+    }
+
+    /**
+     * Validation DATA-DRIVEN partagée par création et modification : le pays doit
+     * être ouvert et chaque niveau obligatoire renseigné, d'après la config du pays.
+     */
+    private Mono<Void> validerPaysEtNiveaux(String code, Map<String, String> valeurs) {
+        return pays.findById(code)
+                .switchIfEmpty(Mono.error(new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Pays inconnu")))
+                .flatMap(p -> Boolean.TRUE.equals(p.getActif())
+                        ? niveaux.findByPaysCodeOrderByPosition(code).collectList()
+                        : Mono.error(new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST, "Ce pays n'est pas ouvert")))
+                .flatMap(liste -> {
+                    String manquant = premierObligatoireManquant(liste, valeurs);
+                    if (manquant != null) {
+                        return Mono.<Void>error(new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST, "Niveau obligatoire manquant : " + manquant));
+                    }
+                    return Mono.empty();
+                });
+    }
+
+    private void appliquer(Adresse a, String authUserId, String code,
+                           Map<String, String> valeurs, AdresseRequest req) {
+        a.setAuthUserId(authUserId);
+        a.setPaysCode(code);
+        a.setNiveaux(ecrireJson(valeurs));
+        a.setLigne(req.ligne());
+        a.setRepere(req.repere());
+        a.setLatitude(req.latitude());
+        a.setLongitude(req.longitude());
+        a.setDestinataire(req.destinataire());
+        a.setTelephone(req.telephone());
+        a.setParDefaut(Boolean.TRUE.equals(req.parDefaut()));
+    }
+
+    private String normaliser(String code) {
+        return code == null ? "" : code.trim().toUpperCase();
+    }
+
+    private Map<String, String> valeursDe(AdresseRequest req) {
+        return req.niveaux() == null ? Map.of() : req.niveaux();
     }
 
     /** @return le libellé du premier niveau obligatoire non renseigné, ou null si tout est là. */

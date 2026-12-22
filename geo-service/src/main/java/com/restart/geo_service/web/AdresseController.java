@@ -10,8 +10,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -45,5 +48,28 @@ public class AdresseController {
     @Operation(summary = "Ajouter une adresse (validée selon le pays)")
     public Mono<AdresseResponse> ajouter(@Valid @RequestBody AdresseRequest requete) {
         return AppelantGeo.identifiant().flatMap(id -> adresseService.creer(id, requete));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Modifier une de mes adresses")
+    public Mono<AdresseResponse> modifier(@PathVariable String id,
+                                          @Valid @RequestBody AdresseRequest requete) {
+        return AppelantGeo.identifiant().flatMap(auth -> adresseService.modifier(auth, id, requete));
+    }
+
+    @PostMapping("/{id}/defaut")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Faire de cette adresse mon adresse par défaut")
+    public Mono<AdresseResponse> definirParDefaut(@PathVariable String id) {
+        return AppelantGeo.identifiant().flatMap(auth -> adresseService.definirParDefaut(auth, id));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Supprimer une de mes adresses")
+    public Mono<Void> supprimer(@PathVariable String id) {
+        return AppelantGeo.identifiant().flatMap(auth -> adresseService.supprimer(auth, id));
     }
 }
