@@ -109,4 +109,19 @@ public enum StatutLivraison {
     public boolean colisEnMain() {
         return this == COLLECTEE || this == EN_LIVRAISON;
     }
+
+    /**
+     * Une position en temps réel (P3) a-t-elle un sens dans cet état ? De
+     * l'affectation à la remise : un livreur est en route, sa position vit.
+     *
+     * <p>Avant {@link #AFFECTEE} aucun livreur n'est en charge ; après
+     * {@link #EN_LIVRAISON} la course est finie (livrée, échouée, annulée,
+     * retournée) et la dernière position n'a plus d'objet. Deux usages de cette
+     * frontière : {@code LivraisonService} refuse un relevé hors de ces états,
+     * et {@code MachineDeLivraison} purge la position dès qu'une transition la
+     * franchit vers l'extérieur.
+     */
+    public boolean suiviPertinent() {
+        return this == AFFECTEE || this == COLLECTEE || this == EN_LIVRAISON;
+    }
 }

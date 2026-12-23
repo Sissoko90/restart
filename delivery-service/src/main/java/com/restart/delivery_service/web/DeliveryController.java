@@ -1,18 +1,23 @@
 package com.restart.delivery_service.web;
 
+import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.request.RemiseRequest;
 import com.restart.delivery_service.dto.response.AffectationResponse;
+import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
+import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.service.LivraisonService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -102,5 +107,37 @@ public class DeliveryController {
     public Mono<LivraisonResponse> echouer(@PathVariable UUID id,
                                            @RequestParam(required = false) @Size(max = 300) String motif) {
         return AppelantDelivery.identifiant().flatMap(sub -> livraisons.echouer(id, sub, motif));
+    }
+
+    // --- Suivi temps réel (P3) ---
+
+    /**
+     * Le livreur transmet sa position courante pendant la course. 204 : la
+     * position est prise en compte (ou ignorée en silence par l'anti-flood).
+     * 409 si la mission n'est pas en cours (rien à suivre).
+     */
+    @PostMapping("/{id}/position")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> position(@PathVariable UUID id, @Valid @RequestBody PositionRequest req) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.enregistrerPosition(id, sub, req));
+    }
+
+    /**
+     * La dernière position connue de MA mission (acheteur) ou de MA course
+     * (livreur). Rendu vide tant qu'aucun relevé n'est arrivé.
+     */
+    @GetMapping("/{id}/position")
+    public Mono<PositionResponse> positionCourante(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.positionCourante(id, sub));
+    }
+
+    /**
+     * L'estimation d'arrivée de MA mission (acheteur) ou de MA course (livreur),
+     * calculée depuis la dernière position connue. Rendu vide tant qu'un ETA ne
+     * peut pas être établi (pas de position, hors course, geo injoignable).
+     */
+    @GetMapping("/{id}/eta")
+    public Mono<EtaResponse> eta(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.etaCourante(id, sub));
     }
 }

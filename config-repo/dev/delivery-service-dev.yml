@@ -47,6 +47,21 @@ spring:
     consumer:
       group-id: delivery-service-group-dev
 
+  # ==========================================
+  # REDIS — position courante du livreur (suivi temps réel P3)
+  # ==========================================
+  # Base DÉDIÉE (database 5 ; 0=gateway, 3=interface/security déjà pris). Les
+  # clés sont de surcroît préfixées `delivery:suivi:*`. La position est
+  # ÉPHÉMÈRE (TTL), jamais en base : un point GPS n'est pas une écriture
+  # durable, et le stocker en R2DBC par point serait coûteux et inutile.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${DELIVERY_REDIS_DB:5}
+      timeout: 2s
+
   # OAuth2 Resource Server — autorité JWT = interface-service (JWKS)
   security:
     oauth2:
@@ -120,6 +135,12 @@ delivery:
     apres-livraison-minutes: ${DELIVERY_CLOTURE_DELAI:60}
     balayage-ms: ${DELIVERY_CLOTURE_BALAYAGE_MS:3600000}
     plafond: ${DELIVERY_CLOTURE_PLAFOND:200}
+  # Suivi temps réel (P3) : durée de vie de la position en Redis, et intervalle
+  # minimal entre deux enregistrements (anti-flood ; en deçà, l'écriture est
+  # ignorée en silence — la position suivante arrive de toute façon vite).
+  suivi:
+    ttl-minutes: ${DELIVERY_SUIVI_TTL:15}
+    intervalle-min-secondes: ${DELIVERY_SUIVI_INTERVALLE:2}
 
 # ==========================================
 # Résilience des appels sortants (disjoncteur posé au point d'appel)

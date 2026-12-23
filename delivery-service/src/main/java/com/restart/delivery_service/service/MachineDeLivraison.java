@@ -43,6 +43,16 @@ import java.util.UUID;
  *
  * Le rôle exercé est vérifié ici, pas seulement au contrôleur : un livreur ne
  * clôt pas, la boutique ne remet pas. La règle vit à côté de la machine.
+ *
+ * <h2>La position temps réel meurt avec la course</h2>
+ *
+ * Une position (Redis, P3) n'existe que tant que le suivi est pertinent (de
+ * l'affectation à la remise). Toute transition passe par ici : c'est donc le
+ * seul endroit qui sait qu'une mission vient de QUITTER le suivi (livrée,
+ * échouée, annulée, réaffectée). On y purge alors la position — pas dans quatre
+ * services qui finiraient par diverger. La purge est au BEST-EFFORT (le TTL la
+ * ramasse de toute façon) : elle ne doit jamais faire échouer la transition
+ * elle-même, qui, elle, est l'écriture qui compte.
  */
 @Component
 public class MachineDeLivraison {
@@ -51,11 +61,14 @@ public class MachineDeLivraison {
 
     private final LivraisonRepository livraisons;
     private final TransitionLivraisonRepository historique;
+    private final SuiviService suivi;
 
     public MachineDeLivraison(LivraisonRepository livraisons,
-                              TransitionLivraisonRepository historique) {
+                              TransitionLivraisonRepository historique,
+                              SuiviService suivi) {
         this.livraisons = livraisons;
         this.historique = historique;
+        this.suivi = suivi;
     }
 
     /**
@@ -103,7 +116,29 @@ public class MachineDeLivraison {
                     }
                     return inscrireAuRegistre(livraison.getId(), depuis, vers, parQui, role, motif)
                             .then(livraisons.findById(livraison.getId()))
-                            .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
+                            .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                            .flatMap(rechargee -> purgerSiSuiviTermine(depuis, vers, rechargee.getId())
+                                    .thenReturn(rechargee));
+                });
+    }
+
+    /**
+     * Purge la position temps réel quand la transition fait SORTIR la mission du
+     * suivi (p.ex. {@code EN_LIVRAISON→LIVREE}, {@code AFFECTEE→ANNULEE}). Rien à
+     * faire tant qu'on reste dans le suivi, ni pour les états qui n'y sont jamais
+     * entrés. Best-effort : une erreur Redis est journalisée et avalée — le TTL
+     * de la position garantit le ramassage, et une transition réussie ne doit pas
+     * être perdue pour un nettoyage accessoire.
+     */
+    private Mono<Void> purgerSiSuiviTermine(StatutLivraison depuis, StatutLivraison vers, UUID id) {
+        if (!(depuis.suiviPertinent() && !vers.suiviPertinent())) {
+            return Mono.empty();
+        }
+        return suivi.purger(id)
+                .onErrorResume(e -> {
+                    log.warn("Purge de la position échouée pour {} ({}→{}) : {}",
+                            id, depuis, vers, e.getMessage());
+                    return Mono.empty();
                 });
     }
 

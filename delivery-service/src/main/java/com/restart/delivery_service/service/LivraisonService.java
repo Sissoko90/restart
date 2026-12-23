@@ -1,7 +1,11 @@
 package com.restart.delivery_service.service;
 
+import com.restart.delivery_service.client.ClientGeo;
+import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.response.AffectationResponse;
+import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
+import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
@@ -18,6 +22,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,11 +56,14 @@ public class LivraisonService {
     private final DispatchService dispatch;
     private final PreuveService preuves;
     private final ReglementService reglement;
+    private final SuiviService suivi;
+    private final ClientGeo geo;
 
     public LivraisonService(LivraisonRepository livraisons, AffectationRepository affectations,
                             ReglementLigneRepository reglements, LivreurRepository livreurs,
                             MachineDeLivraison machine, DispatchService dispatch,
-                            PreuveService preuves, ReglementService reglement) {
+                            PreuveService preuves, ReglementService reglement, SuiviService suivi,
+                            ClientGeo geo) {
         this.livraisons = livraisons;
         this.affectations = affectations;
         this.reglements = reglements;
@@ -64,6 +72,8 @@ public class LivraisonService {
         this.dispatch = dispatch;
         this.preuves = preuves;
         this.reglement = reglement;
+        this.suivi = suivi;
+        this.geo = geo;
     }
 
     // ================================================================
@@ -136,6 +146,58 @@ public class LivraisonService {
     public Mono<LivraisonResponse> remettre(UUID id, String sub, String code) {
         return preuves.verifierEtRemettre(id, code, sub, RoleDeTransition.LIVREUR)
                 .map(LivraisonService::versLivraison);
+    }
+
+    // --- Suivi temps réel (P3) ---
+
+    /**
+     * Le livreur affecté transmet sa position courante. Refusé en 404 hors
+     * périmètre (règle IDOR), et en 409 si la mission n'est pas EN COURSE : une
+     * position n'a de sens qu'entre l'affectation et la remise. Le stockage lui-
+     * même (Redis, éphémère) est délégué à {@code SuiviService}.
+     */
+    public Mono<Void> enregistrerPosition(UUID id, String sub, PositionRequest req) {
+        return chargerPourLivreur(id, sub)
+                .flatMap(mission -> mission.getStatut().suiviPertinent()
+                        ? suivi.ecrire(mission.getId(), req)
+                        : Mono.error(DeliveryException.conflit(
+                                "Position hors course : statut " + mission.getStatut())));
+    }
+
+    /**
+     * La dernière position connue de la mission : l'acheteur destinataire OU le
+     * livreur affecté (404 sinon). Vide tant qu'aucune position n'a été relevée.
+     */
+    public Mono<PositionResponse> positionCourante(UUID id, String sub) {
+        return chargerPourAcheteurOuLivreur(id, sub)
+                .flatMap(mission -> suivi.derniere(mission.getId()));
+    }
+
+    /**
+     * L'estimation d'arrivée : de la dernière position du livreur vers la
+     * destination, par le routage de geo. 404 hors périmètre (IDOR). Rendu vide
+     * — pas d'erreur — hors des états de suivi, sans position relevée, sans
+     * coordonnée de destination, ou si geo est injoignable : un ETA best-effort
+     * est une aide à l'affichage, pas une promesse.
+     */
+    public Mono<EtaResponse> etaCourante(UUID id, String sub) {
+        return chargerPourAcheteurOuLivreur(id, sub)
+                .filter(mission -> mission.getStatut().suiviPertinent()
+                        && mission.getDestLatitude() != null
+                        && mission.getDestLongitude() != null)
+                .flatMap(mission -> suivi.derniere(mission.getId())
+                        .flatMap(pos -> geo.trajet(pos.latitude(), pos.longitude(),
+                                        mission.getDestLatitude(), mission.getDestLongitude())
+                                .map(est -> versEta(est, pos.majLe()))));
+    }
+
+    private static EtaResponse versEta(ClientGeo.EstimationTrajet est, Instant positionLe) {
+        // Arrivée estimée = maintenant + la durée de route. On arrondit à la
+        // seconde : la minute décimale de geo n'a pas vocation à devenir un
+        // instant à la milliseconde près côté acheteur.
+        Instant arrivee = Instant.now().plusSeconds(Math.round(est.dureeMinutes() * 60));
+        return new EtaResponse(est.distanceKm(), est.dureeMinutes(), arrivee,
+                est.source(), positionLe);
     }
 
     // ================================================================

@@ -44,6 +44,7 @@ class MachineDeLivraisonTest {
 
     private LivraisonRepository livraisons;
     private TransitionLivraisonRepository historique;
+    private SuiviService suivi;
     private MachineDeLivraison machine;
 
     private Livraison livraison;
@@ -52,7 +53,8 @@ class MachineDeLivraisonTest {
     void preparer() {
         livraisons = mock(LivraisonRepository.class);
         historique = mock(TransitionLivraisonRepository.class);
-        machine = new MachineDeLivraison(livraisons, historique);
+        suivi = mock(SuiviService.class);
+        machine = new MachineDeLivraison(livraisons, historique, suivi);
 
         livraison = new Livraison();
         livraison.setId(UUID.randomUUID());
@@ -61,6 +63,8 @@ class MachineDeLivraisonTest {
         // Le registre accepte et rend ce qu'on lui donne, comme un save() réel.
         when(historique.save(any(TransitionLivraison.class)))
                 .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
+        // La purge de position réussit sans effet observable, par défaut.
+        when(suivi.purger(any(UUID.class))).thenReturn(Mono.empty());
     }
 
     /** Le verrou de la base : 1 si l'état attendu correspond, 0 sinon. */
@@ -219,6 +223,51 @@ class MachineDeLivraisonTest {
             assertThat(inscrit.getDeStatut()).isNull();
             assertThat(inscrit.getVersStatut()).isEqualTo(StatutLivraison.CREEE);
             assertThat(inscrit.getRole()).isEqualTo(RoleDeTransition.SYSTEME);
+        }
+    }
+
+    @Nested
+    @DisplayName("La position temps réel suit la course")
+    class Suivi {
+
+        /**
+         * {@code EN_LIVRAISON→LIVREE} fait sortir la mission du suivi : la position
+         * courante n'a plus d'objet et doit être purgée de Redis dans la foulée.
+         */
+        @Test
+        @DisplayName("quitter le suivi (LIVREE) purge la position")
+        void sortieDuSuiviPurge() {
+            livraison.setStatut(StatutLivraison.EN_LIVRAISON);
+            laBaseEstA(StatutLivraison.EN_LIVRAISON);
+            Livraison apres = new Livraison();
+            apres.setId(livraison.getId());
+            apres.setStatut(StatutLivraison.LIVREE);
+            when(livraisons.findById(eq(livraison.getId()))).thenReturn(Mono.just(apres));
+
+            machine.faireAvancer(livraison, StatutLivraison.LIVREE, "un-livreur",
+                    RoleDeTransition.LIVREUR, null).block();
+
+            verify(suivi).purger(livraison.getId());
+        }
+
+        /**
+         * {@code AFFECTEE→COLLECTEE} reste DANS le suivi (le livreur est toujours en
+         * route) : surtout ne pas purger une position encore utile.
+         */
+        @Test
+        @DisplayName("rester dans le suivi (COLLECTEE) ne purge rien")
+        void maintienDansLeSuiviNePurgePas() {
+            livraison.setStatut(StatutLivraison.AFFECTEE);
+            laBaseEstA(StatutLivraison.AFFECTEE);
+            Livraison apres = new Livraison();
+            apres.setId(livraison.getId());
+            apres.setStatut(StatutLivraison.COLLECTEE);
+            when(livraisons.findById(eq(livraison.getId()))).thenReturn(Mono.just(apres));
+
+            machine.faireAvancer(livraison, StatutLivraison.COLLECTEE, "un-livreur",
+                    RoleDeTransition.LIVREUR, null).block();
+
+            verify(suivi, never()).purger(any(UUID.class));
         }
     }
 }
