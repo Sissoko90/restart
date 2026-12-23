@@ -3,9 +3,11 @@ package com.restart.order_service.client;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.restart.commons.resilience.IDisjoncteurSortant;
 import com.restart.order_service.exception.OrderException;
+import com.restart.order_service.exception.RefusExplique;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -64,6 +66,11 @@ public class ClientGeo {
     private static final Logger log = LoggerFactory.getLogger(ClientGeo.class);
 
     static final String DISJONCTEUR = "geo-service-livraison";
+    // Disjoncteur DISTINCT de celui du prix : la recherche d'adresse est
+    // declenchable par l'acheteur avec un identifiant quelconque (404 a
+    // volonte). Partager le disjoncteur laisserait ces 404 ouvrir le circuit du
+    // CALCUL DE PRIX et refuser toutes les commandes (deni de service).
+    static final String DISJONCTEUR_ADRESSE = "geo-service-adresse";
     static final String CHEMIN = "/internal/geo/livraison";
     static final String CHEMIN_ADRESSE = "/internal/geo/adresses/{id}";
     static final String EN_TETE_SECRET = "X-Internal-Secret";
@@ -99,6 +106,7 @@ public class ClientGeo {
         this.tailleMax = tailleMax;
 
         disjoncteur.declarer(DISJONCTEUR);
+        disjoncteur.declarer(DISJONCTEUR_ADRESSE);
 
         if (this.urlDuService.isBlank()) {
             log.error("geo-service.url n'est pas configure : AUCUN frais de livraison "
@@ -166,10 +174,14 @@ public class ClientGeo {
      * L'adresse du carnet de l'acheteur, comme SOURCE DE VÉRITÉ du point tarifé
      * (sécurité : on ne tarife pas sur des coordonnées librement posées dans le
      * corps du passage en caisse). Repli SOUPLE : si geo est indisponible ou si
-     * l'adresse est introuvable (404), on rend un {@code Mono.empty()} et
-     * l'appelant retombe sur les coordonnées du corps — la disponibilité n'est
-     * jamais pire qu'aujourd'hui, et l'anti-fraude ne « manque » que pendant une
-     * panne (où le prix est déjà servi du cache).
+     * l'adresse est <b>introuvable / non possédée</b> (4xx), c'est une mauvaise
+     * DEMANDE : on la traduit en refus que l'appelant PROPAGE (jamais de repli
+     * silencieux sur un point librement posé, sinon le contrôle anti-fraude se
+     * contourne en nommant une adresse bidon). Seule une PANNE (réseau, 5xx,
+     * délai, disjoncteur ouvert) rend un {@code Mono.empty()} : l'appelant
+     * retombe alors sur les coordonnées du corps — la disponibilité n'est jamais
+     * pire qu'aujourd'hui, et une panne de geo dégrade de toute façon aussi le
+     * prix (servi du cache ou refusé).
      */
     public Mono<AdresseAutorite> adresse(String id, String authUserId) {
         if (urlDuService.isBlank() || id == null || id.isBlank()
@@ -185,11 +197,22 @@ public class ClientGeo {
         Mono<AdresseAutorite> appel = webClient.get()
                 .uri(uri)
                 .header(EN_TETE_SECRET, secretInterne)
-                .retrieve()
+                // Un 4xx (404 : adresse inexistante ou hors carnet de l'acheteur)
+                // est traduit AVANT le disjoncteur : c'est un refus de demande,
+                // pas une panne, donc il ne doit PAS compter comme un échec.
+                .onStatus(HttpStatusCode::is4xxClientError,
+                        reponse -> Mono.error(RefusExplique.demandeInvalide(
+                                "Adresse de livraison introuvable ou hors de votre carnet")))
                 .bodyToMono(AdresseAutorite.class);
 
-        return disjoncteur.proteger(DISJONCTEUR, appel.timeout(delaiMaximal))
+        return disjoncteur.proteger(DISJONCTEUR_ADRESSE, appel.timeout(delaiMaximal))
                 .onErrorResume(erreur -> {
+                    // Refus de demande (4xx) : on NE retombe PAS sur le corps, on
+                    // propage — l'appelant refuse la commande.
+                    if (erreur instanceof OrderException) {
+                        return Mono.error(erreur);
+                    }
+                    // Panne : repli souple sur le point du corps.
                     log.warn("Adresse d'autorité indisponible ({}) : repli sur le point du corps",
                             erreur.getClass().getSimpleName());
                     return Mono.empty();

@@ -543,8 +543,17 @@ public class CommandeServiceImpl implements ICommandeService {
                                     ? a.paysCode() : paysCorps;
                             return Mono.just(new PointLivraison(pays, a.latitude(), a.longitude()));
                         }
-                        return pointDepuisCorps(livraison, paysCorps);
+                        // L'adresse du carnet existe mais n'a pas de point GPS :
+                        // on REFUSE plutot que de retomber sur un point librement
+                        // pose dans le corps. Sinon le controle du point tarife se
+                        // contourne en nommant une adresse sans point.
+                        return Mono.<PointLivraison>error(RefusExplique.demandeInvalide(
+                                "L'adresse de livraison choisie n'a pas de point sur la "
+                                        + "carte. Ouvrez-la et posez son point avant de commander."));
                     })
+                    // Vide = PANNE geo uniquement (un 4xx est propage comme refus
+                    // par ClientGeo) : repli souple sur le corps, jamais plus
+                    // permissif qu'une adresse saisie a la volee.
                     .switchIfEmpty(Mono.defer(() -> pointDepuisCorps(livraison, paysCorps)));
         }
         return pointDepuisCorps(livraison, paysCorps);
