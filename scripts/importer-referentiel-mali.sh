@@ -46,12 +46,27 @@ importer_niveau() {
 
   echo "==> $adm ($libelle, position $position) : résolution de la source geoBoundaries…"
   local meta url
-  meta="$(curl -fsS -A "$UA" --max-time 30 \
+  meta="$(curl -fsS -A "$UA" --proto '=https' --max-time 30 \
     "https://www.geoboundaries.org/api/current/gbOpen/${ISO3}/${adm}/")"
-  url="$(printf '%s' "$meta" | python3 -c "import sys,json;print(json.load(sys.stdin)['simplifiedGeometryGeoJSON'])")"
+
+  # L'URL de téléchargement est RENVOYÉE par l'API : on la valide (https + hôte
+  # attendu) avant de la passer à curl, pour écarter un schéma file://, une
+  # injection d'option, ou un hôte inattendu (SSRF).
+  url="$(printf '%s' "$meta" | python3 -c '
+import sys, json
+from urllib.parse import urlparse
+ALLOW = {"www.geoboundaries.org", "geoboundaries.org",
+         "github.com", "raw.githubusercontent.com", "media.githubusercontent.com"}
+u = json.load(sys.stdin)["simplifiedGeometryGeoJSON"]
+p = urlparse(u)
+if p.scheme != "https" or p.hostname not in ALLOW:
+    sys.exit("URL geoBoundaries inattendue (refusée) : " + u)
+print(u)
+')"
 
   echo "    téléchargement : $url"
-  curl -fsS -A "$UA" --max-time 180 "$url" -o "$TMP/${adm}.geojson"
+  curl -fsS -A "$UA" --proto '=https' --proto-redir '=https' --max-time 180 \
+    --url "$url" -o "$TMP/${adm}.geojson"
 
   # Construit le corps ImportReferentielRequest en enrobant le FeatureCollection.
   python3 - "$TMP/${adm}.geojson" "$PAYS" "$position" > "$TMP/${adm}.body.json" <<'PY'
@@ -69,8 +84,11 @@ PY
 
   echo "    POST ${GEO_URL}/geo/admin/referentiel/import"
   local reponse
+  # Le jeton passe par --config (substitution de processus), JAMAIS en argv :
+  # printf est un builtin bash, donc le secret n'apparaît dans la ligne de
+  # commande d'aucun processus (ps, /proc).
   reponse="$(curl -fsS -X POST \
-    -H "Authorization: Bearer ${TOKEN}" \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN") \
     -H "Content-Type: application/json" \
     --data-binary @"$TMP/${adm}.body.json" \
     --max-time 180 \

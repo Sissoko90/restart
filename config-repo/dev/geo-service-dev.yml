@@ -17,15 +17,6 @@ spring:
         health-check-path: /actuator/health
 
   # ==========================================
-  # CODEC — l'import du référentiel administratif (POST /geo/admin/referentiel/
-  # import) reçoit un FeatureCollection geoBoundaries volumineux (communes du
-  # Mali ≈ 1,5 Mo). Sans ce relèvement, WebFlux refuse tout corps > 256 Ko
-  # (défaut) par DataBufferLimitException. Ne concerne que ce chemin admin.
-  # ==========================================
-  codec:
-    max-in-memory-size: 20MB
-
-  # ==========================================
   # BASE — PostgreSQL/PostGIS via R2DBC (réactif, non-bloquant)
   # ==========================================
   r2dbc:
