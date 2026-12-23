@@ -197,6 +197,7 @@ public class ClientGeo {
         Mono<AdresseAutorite> appel = webClient.get()
                 .uri(uri)
                 .header(EN_TETE_SECRET, secretInterne)
+                .retrieve()
                 // Un 4xx (404 : adresse inexistante ou hors carnet de l'acheteur)
                 // est traduit AVANT le disjoncteur : c'est un refus de demande,
                 // pas une panne, donc il ne doit PAS compter comme un échec.
@@ -207,12 +208,16 @@ public class ClientGeo {
 
         return disjoncteur.proteger(DISJONCTEUR_ADRESSE, appel.timeout(delaiMaximal))
                 .onErrorResume(erreur -> {
-                    // Refus de demande (4xx) : on NE retombe PAS sur le corps, on
-                    // propage — l'appelant refuse la commande.
-                    if (erreur instanceof OrderException) {
-                        return Mono.error(erreur);
+                    // SEUL un refus de demande (4xx) se propage : on NE retombe
+                    // PAS sur le corps, l'appelant refuse la commande. Tout le
+                    // reste — panne réseau, 5xx, délai, et le 503 du DISJONCTEUR
+                    // OUVERT (OrderException.dependanceIndisponible, 5xx) — suit
+                    // le repli souple sur le point du corps, qui est sa raison
+                    // d'être.
+                    if (erreur instanceof OrderException refus
+                            && refus.getStatusCode().is4xxClientError()) {
+                        return Mono.error(refus);
                     }
-                    // Panne : repli souple sur le point du corps.
                     log.warn("Adresse d'autorité indisponible ({}) : repli sur le point du corps",
                             erreur.getClass().getSimpleName());
                     return Mono.empty();
