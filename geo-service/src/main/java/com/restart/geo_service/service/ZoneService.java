@@ -8,6 +8,7 @@ import com.restart.geo_service.dto.response.ZoneResponse;
 import com.restart.geo_service.enums.ModeTarif;
 import com.restart.geo_service.exception.RefusExplique;
 import com.restart.geo_service.repository.PaysRepository;
+import com.restart.geo_service.repository.UniteAdminRepository;
 import com.restart.geo_service.repository.ZoneGeoRepository;
 import com.restart.geo_service.repository.ZoneGeoRepository.ZoneTarif;
 import lombok.RequiredArgsConstructor;
@@ -41,39 +42,93 @@ import java.util.UUID;
 public class ZoneService {
 
     private final ZoneGeoRepository zones;
+    private final UniteAdminRepository unitesRepo;
     private final PaysRepository pays;
     private final ObjectMapper mapper;
 
+    private static final String DEF_POLYGONE = "POLYGONE";
+    private static final String DEF_UNITES = "UNITES";
+
     public Mono<ZoneResponse> creer(ZoneRequest req) {
         String code = req.paysCode().trim().toUpperCase();
-        String geojson = geometrieEnTexte(req.geojson());
         String mode = ModeTarif.depuis(req.mode()).name();
+        String typeDef = typeDefinition(req.typeDefinition());
         return pays.findById(code)
                 .switchIfEmpty(Mono.error(RefusExplique.demandeInvalide("Pays inconnu")))
                 .flatMap(p -> Boolean.TRUE.equals(p.getActif())
                         ? Mono.just(p)
                         : Mono.error(RefusExplique.demandeInvalide("Ce pays n'est pas ouvert")))
-                // 1) valider la géométrie (JSON lisible ET polygone topologiquement
-                //    valide) ; 2) insérer. ST_GeomFromGeoJSON lève sur un JSON
-                //    illisible → 400 ; estPolygoneValide rejette les anneaux dégénérés.
-                .flatMap(p -> zones.estPolygoneValide(geojson)
+                // La géométrie dépend du mode : dessinée (POLYGONE) ou union des
+                // unités choisies (UNITES). Dans les deux cas on aboutit à un
+                // MultiPolygon résolu ensuite par le MÊME géofencing.
+                .then(Mono.defer(() -> geojsonPour(req, code, typeDef)))
+                // Valider (JSON lisible ET polygone topologiquement valide).
+                // ST_GeomFromGeoJSON lève sur un JSON illisible → 400 ;
+                // estPolygoneValide rejette les anneaux dégénérés.
+                .flatMap(geojson -> zones.estPolygoneValide(geojson)
                         .onErrorMap(DataAccessException.class,
                                 e -> RefusExplique.demandeInvalide("Géométrie GeoJSON illisible"))
                         .flatMap(valide -> Boolean.TRUE.equals(valide)
-                                ? Mono.empty()
+                                ? Mono.just(geojson)
                                 : Mono.error(RefusExplique.demandeInvalide(
                                         "Géométrie invalide : un polygone valide est attendu"))))
-                .then(Mono.defer(() -> {
+                .flatMap(geojson -> {
                     String id = UUID.randomUUID().toString();
                     return zones.inserer(id, code, req.nom(), geojson, req.fraisLivraison(),
-                                    req.devise(), mode, req.prixKm(), req.fraisMin(), req.fraisMax())
+                                    req.devise(), mode, req.prixKm(), req.fraisMin(), req.fraisMax(), typeDef)
                             // Géométrie déjà validée : une violation ici est une
                             // contrainte d'entrée (p.ex. nom trop long) → 400.
                             .onErrorMap(DataIntegrityViolationException.class,
                                     e -> RefusExplique.demandeInvalide("Zone invalide"))
                             .then(insererPaliers(id, req))
+                            .then(insererUnites(id, req, typeDef))
                             .then(chargerReponse(id));
-                }));
+                });
+    }
+
+    /** POLYGONE par défaut ; UNITES si demandé explicitement. */
+    private static String typeDefinition(String demande) {
+        return DEF_UNITES.equalsIgnoreCase(demande == null ? "" : demande.trim())
+                ? DEF_UNITES : DEF_POLYGONE;
+    }
+
+    /**
+     * Le GeoJSON de la zone selon son mode : en UNITES, l'union des contours des
+     * unités choisies (validées : non vides, toutes du pays) ; en POLYGONE, la
+     * géométrie fournie. Un mode UNITES sans union exploitable est refusé (400).
+     */
+    private Mono<String> geojsonPour(ZoneRequest req, String code, String typeDef) {
+        if (DEF_UNITES.equals(typeDef)) {
+            List<String> ids = req.uniteIds() == null ? List.of()
+                    : req.uniteIds().stream().filter(s -> s != null && !s.isBlank()).distinct().toList();
+            if (ids.isEmpty()) {
+                return Mono.error(RefusExplique.demandeInvalide("Sélectionnez au moins une unité"));
+            }
+            return unitesRepo.compterDansPays(ids, code)
+                    .flatMap(n -> n.intValue() == ids.size()
+                            ? unitesRepo.unionDe(ids)
+                            : Mono.error(RefusExplique.demandeInvalide(
+                                    "Une unité sélectionnée est inconnue ou d'un autre pays")))
+                    .flatMap(geojson -> geojson.isBlank()
+                            ? Mono.error(RefusExplique.demandeInvalide("Union des unités vide"))
+                            : Mono.just(geojson));
+        }
+        if (req.geojson() == null) {
+            return Mono.error(RefusExplique.demandeInvalide("La géométrie GeoJSON est requise"));
+        }
+        return Mono.just(geometrieEnTexte(req.geojson()));
+    }
+
+    /** Mémorise les unités d'une zone UNITES (pour la ré-afficher/ré-éditer). */
+    private Mono<Void> insererUnites(String zoneId, ZoneRequest req, String typeDef) {
+        if (!DEF_UNITES.equals(typeDef) || req.uniteIds() == null) {
+            return Mono.empty();
+        }
+        List<String> ids = req.uniteIds().stream()
+                .filter(s -> s != null && !s.isBlank()).distinct().toList();
+        return Flux.fromIterable(ids)
+                .concatMap(uniteId -> zones.insererZoneUnite(zoneId, uniteId))
+                .then();
     }
 
     public Mono<List<ZoneResponse>> lister(String paysCode) {
@@ -163,21 +218,30 @@ public class ZoneService {
         return zones.parId(id).flatMap(this::versReponseAvecPaliers);
     }
 
-    /** Une zone + sa grille de paliers (vide hors mode PALIERS, pour éviter une requête). */
+    /**
+     * Une zone + sa grille de paliers (vide hors mode PALIERS) + ses unités (vide
+     * hors mode UNITES). On ne requête chaque détail que s'il est pertinent.
+     */
     private Mono<ZoneResponse> versReponseAvecPaliers(ZoneGeoRepository.ZoneBrute b) {
-        if (ModeTarif.depuis(b.mode()) != ModeTarif.PALIERS) {
-            return Mono.just(versReponse(b, List.of()));
-        }
-        return zones.paliersDe(b.id())
-                .map(p -> new PalierResponse(p.distMinKm(), p.distMaxKm(), p.frais()))
-                .collectList()
-                .map(paliers -> versReponse(b, paliers));
+        Mono<List<PalierResponse>> paliersM = (ModeTarif.depuis(b.mode()) != ModeTarif.PALIERS)
+                ? Mono.just(List.of())
+                : zones.paliersDe(b.id())
+                        .map(p -> new PalierResponse(p.distMinKm(), p.distMaxKm(), p.frais()))
+                        .collectList();
+        Mono<List<ZoneResponse.UniteZone>> unitesM = !DEF_UNITES.equals(b.typeDefinition())
+                ? Mono.just(List.of())
+                : zones.unitesDe(b.id())
+                        .map(u -> new ZoneResponse.UniteZone(u.id(), u.nom()))
+                        .collectList();
+        return Mono.zip(paliersM, unitesM).map(t -> versReponse(b, t.getT1(), t.getT2()));
     }
 
-    private ZoneResponse versReponse(ZoneGeoRepository.ZoneBrute b, List<PalierResponse> paliers) {
+    private ZoneResponse versReponse(ZoneGeoRepository.ZoneBrute b, List<PalierResponse> paliers,
+                                     List<ZoneResponse.UniteZone> unites) {
         return new ZoneResponse(b.id(), b.paysCode(), b.nom(),
                 lireJson(b.geojson()), b.frais(), b.devise(), b.actif(),
-                b.mode(), b.prixKm(), b.fraisMin(), b.fraisMax(), paliers);
+                b.mode(), b.prixKm(), b.fraisMin(), b.fraisMax(), paliers,
+                b.typeDefinition(), unites);
     }
 
     /** Accepte une géométrie GeoJSON ou un Feature (dont on extrait la géométrie). */

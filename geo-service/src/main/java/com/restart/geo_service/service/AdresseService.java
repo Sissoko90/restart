@@ -1,6 +1,7 @@
 package com.restart.geo_service.service;
 
 import com.restart.geo_service.dto.request.AdresseRequest;
+import com.restart.geo_service.dto.response.AdresseAutoriteResponse;
 import com.restart.geo_service.dto.response.AdresseResponse;
 import com.restart.geo_service.entities.Adresse;
 import com.restart.geo_service.entities.PaysNiveau;
@@ -50,6 +51,18 @@ public class AdresseService {
         return adresses.findByAuthUserIdOrderByCreatedAtDesc(authUserId)
                 .map(this::versReponse)
                 .collectList();
+    }
+
+    /**
+     * L'adresse de l'appelant comme SOURCE DE VÉRITÉ du calcul de livraison
+     * (appel interne d'order-service). 404 si elle n'est pas à lui — on ne tarife
+     * jamais sur l'adresse d'autrui. Ne renvoie que pays + point GPS + niveaux.
+     */
+    public Mono<AdresseAutoriteResponse> pourAutorite(String authUserId, String id) {
+        return adresses.findByIdAndAuthUserId(id, authUserId)
+                .switchIfEmpty(Mono.error(RefusExplique.introuvable("Adresse introuvable")))
+                .map(a -> new AdresseAutoriteResponse(a.getPaysCode(), a.getLatitude(),
+                        a.getLongitude(), lireJson(a.getNiveaux())));
     }
 
     /** Remplace une adresse existante de l'appelant (404 si elle n'est pas à lui). */

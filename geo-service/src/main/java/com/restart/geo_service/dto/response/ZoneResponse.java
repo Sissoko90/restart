@@ -23,5 +23,13 @@ public record ZoneResponse(
         BigDecimal prixKm,
         BigDecimal fraisMin,
         BigDecimal fraisMax,
-        List<PalierResponse> paliers) {
+        List<PalierResponse> paliers,
+        /** POLYGONE (dessin) | UNITES (union d'unités administratives). */
+        String typeDefinition,
+        /** Les unités composant la zone (mode UNITES) ; vide sinon. */
+        List<UniteZone> unites) {
+
+    /** Une unité (id + nom) rattachée à une zone « par unités ». */
+    public record UniteZone(String id, String nom) {
+    }
 }

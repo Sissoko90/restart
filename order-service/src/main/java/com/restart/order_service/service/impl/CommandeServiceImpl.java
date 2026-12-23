@@ -472,9 +472,85 @@ public class CommandeServiceImpl implements ICommandeService {
      * reservation : pas de second appel. Nulle quand la boutique ne s'est pas
      * geolocalisee -> geo retombe sur le forfait de la zone.
      */
+    /** Le point effectivement tarifé : pays + coordonnées de destination. */
+    private record PointLivraison(String pays, double lat, double lng) {
+    }
+
     private Mono<Long> fraisDeLivraison(List<ClientMarketStock.LigneReservee> reservees,
                                         PassageEnCaisseRequest livraison,
                                         PorteeDeLAcheteur portee) {
+        return pointDeLivraison(livraison, portee).flatMap(pt -> {
+            // Pays de la BOUTIQUE (origine), porte par chaque ligne reservee.
+            String paysBoutique = reservees.get(0).pays();
+
+            // LIVRAISON TRANSFRONTALIERE : detectee, refusee proprement pour
+            // l'instant. Point d'extension de la future feature.
+            if (paysBoutique != null && pt.pays() != null
+                    && !paysBoutique.equalsIgnoreCase(pt.pays())) {
+                return livraisonTransfrontaliere(paysBoutique, pt.pays());
+            }
+
+            Double origineLat = reservees.get(0).boutiqueLat();
+            Double origineLng = reservees.get(0).boutiqueLng();
+            String deviseCommande = reservees.get(0).devise();
+
+            return geo.frais(pt.pays(), pt.lat(), pt.lng(), origineLat, origineLng)
+                    .flatMap(frais -> {
+                        if (!frais.desservi()) {
+                            // Hors zone : ni commande, ni paiement.
+                            return Mono.error(RefusExplique.demandeInvalide(
+                                    "Cette adresse n'est pas dans une zone de livraison "
+                                            + "couverte pour le moment"));
+                        }
+                        // DEVISE : le frais s'ajoute au montant de la commande ;
+                        // additionner deux devises donnerait un total faux. On
+                        // refuse une divergence AVEREE (frais dans une autre devise
+                        // que la commande). Un frais sans devise est traite comme
+                        // la devise de la commande (pays mono-devise : XOF).
+                        String deviseFrais = frais.devise();
+                        if (deviseFrais != null && !deviseFrais.isBlank()
+                                && deviseCommande != null && !deviseCommande.isBlank()
+                                && !deviseFrais.equalsIgnoreCase(deviseCommande)) {
+                            return Mono.error(RefusExplique.demandeInvalide(
+                                    "La devise du frais de livraison (" + deviseFrais + ") ne "
+                                            + "correspond pas a celle de la commande ("
+                                            + deviseCommande + ")"));
+                        }
+                        return Mono.just(frais.montant());
+                    });
+        });
+    }
+
+    /**
+     * Le point de livraison a tarifer. Quand un {@code adresseId} du carnet est
+     * fourni, on prend le point d'AUTORITE de cette adresse (chargee chez geo,
+     * verifiee comme appartenant a l'acheteur) : le client ne peut pas poser un
+     * point avantageux different de l'adresse livree. Repli souple sur les
+     * coordonnees du corps si l'adresse est absente, sans point GPS, ou si geo
+     * est indisponible — jamais plus permissif qu'avant.
+     */
+    private Mono<PointLivraison> pointDeLivraison(PassageEnCaisseRequest livraison,
+                                                  PorteeDeLAcheteur portee) {
+        String paysCorps = livraison.pays() == null || livraison.pays().isBlank()
+                ? portee.pays()
+                : livraison.pays();
+
+        if (livraison.adresseId() != null && !livraison.adresseId().isBlank()) {
+            return geo.adresse(livraison.adresseId(), portee.authUserId())
+                    .flatMap(a -> {
+                        if (a.latitude() != null && a.longitude() != null) {
+                            String pays = a.paysCode() != null && !a.paysCode().isBlank()
+                                    ? a.paysCode() : paysCorps;
+                            return Mono.just(new PointLivraison(pays, a.latitude(), a.longitude()));
+                        }
+                        return pointDepuisCorps(livraison, paysCorps);
+                    })
+                    .switchIfEmpty(Mono.defer(() -> pointDepuisCorps(livraison, paysCorps)));
+        }
+        return pointDepuisCorps(livraison, paysCorps);
+    }
+
+    private Mono<PointLivraison> pointDepuisCorps(PassageEnCaisseRequest livraison, String pays) {
         Double destLat = livraison.destinataireLat();
         Double destLng = livraison.destinataireLng();
         if (destLat == null || destLng == null) {
@@ -482,36 +558,7 @@ public class CommandeServiceImpl implements ICommandeService {
                     "Un point de livraison (position sur la carte) est obligatoire pour "
                             + "calculer la livraison"));
         }
-
-        // Pays de DESTINATION : celui de l'adresse, a defaut celui de l'acheteur
-        // (cas le plus frequent). Meme repli que pour livraisonPays.
-        String paysDestination = livraison.pays() == null || livraison.pays().isBlank()
-                ? portee.pays()
-                : livraison.pays();
-
-        // Pays de la BOUTIQUE (origine), porte par chaque ligne reservee.
-        String paysBoutique = reservees.get(0).pays();
-
-        // LIVRAISON TRANSFRONTALIERE : detectee, refusee proprement pour
-        // l'instant. Point d'extension de la future feature.
-        if (paysBoutique != null && paysDestination != null
-                && !paysBoutique.equalsIgnoreCase(paysDestination)) {
-            return livraisonTransfrontaliere(paysBoutique, paysDestination);
-        }
-
-        Double origineLat = reservees.get(0).boutiqueLat();
-        Double origineLng = reservees.get(0).boutiqueLng();
-
-        return geo.frais(paysDestination, destLat, destLng, origineLat, origineLng)
-                .flatMap(frais -> {
-                    if (!frais.desservi()) {
-                        // Hors zone : ni commande, ni paiement.
-                        return Mono.error(RefusExplique.demandeInvalide(
-                                "Cette adresse n'est pas dans une zone de livraison "
-                                        + "couverte pour le moment"));
-                    }
-                    return Mono.just(frais.montant());
-                });
+        return Mono.just(new PointLivraison(pays, destLat, destLng));
     }
 
     /**

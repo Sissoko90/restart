@@ -33,7 +33,12 @@ public class ZoneGeoRepository {
     /** Une zone telle que lue (géométrie en GeoJSON texte, parsée par le service). */
     public record ZoneBrute(String id, String paysCode, String nom, String geojson,
                             BigDecimal frais, String devise, boolean actif,
-                            String mode, BigDecimal prixKm, BigDecimal fraisMin, BigDecimal fraisMax) {
+                            String mode, BigDecimal prixKm, BigDecimal fraisMin, BigDecimal fraisMax,
+                            String typeDefinition) {
+    }
+
+    /** Une unité liée à une zone « par unités » (pour ré-afficher la sélection). */
+    public record UniteLien(String id, String nom) {
     }
 
     /** Un palier de distance (mode PALIERS). */
@@ -52,21 +57,23 @@ public class ZoneGeoRepository {
 
     public Mono<Long> inserer(String id, String paysCode, String nom, String geojson,
                               BigDecimal frais, String devise, String mode,
-                              BigDecimal prixKm, BigDecimal fraisMin, BigDecimal fraisMax) {
+                              BigDecimal prixKm, BigDecimal fraisMin, BigDecimal fraisMax,
+                              String typeDefinition) {
         GenericExecuteSpec spec = db.sql("""
                         INSERT INTO zone (id, pays_code, nom, geom, frais_livraison, devise, actif,
-                                          mode, prix_km, frais_min, frais_max, created_at)
+                                          mode, prix_km, frais_min, frais_max, type_definition, created_at)
                         VALUES (:id, :pays, :nom,
                                 ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)),
                                 :frais, :devise, TRUE,
-                                :mode, :prixKm, :fraisMin, :fraisMax, CURRENT_TIMESTAMP)
+                                :mode, :prixKm, :fraisMin, :fraisMax, :typeDef, CURRENT_TIMESTAMP)
                         """)
                 .bind("id", id)
                 .bind("pays", paysCode)
                 .bind("nom", nom)
                 .bind("geojson", geojson)
                 .bind("frais", frais)
-                .bind("mode", mode);
+                .bind("mode", mode)
+                .bind("typeDef", typeDefinition);
         spec = (devise == null) ? spec.bindNull("devise", String.class) : spec.bind("devise", devise);
         spec = (prixKm == null) ? spec.bindNull("prixKm", BigDecimal.class) : spec.bind("prixKm", prixKm);
         spec = (fraisMin == null) ? spec.bindNull("fraisMin", BigDecimal.class) : spec.bind("fraisMin", fraisMin);
@@ -108,7 +115,8 @@ public class ZoneGeoRepository {
     public Mono<ZoneBrute> parId(String id) {
         return db.sql("""
                         SELECT id, pays_code, nom, ST_AsGeoJSON(geom) AS geojson,
-                               frais_livraison, devise, actif, mode, prix_km, frais_min, frais_max
+                               frais_livraison, devise, actif, mode, prix_km, frais_min, frais_max,
+                               type_definition
                         FROM zone WHERE id = :id
                         """)
                 .bind("id", id)
@@ -119,13 +127,35 @@ public class ZoneGeoRepository {
     public Flux<ZoneBrute> lister(String paysCode) {
         GenericExecuteSpec spec = db.sql("""
                         SELECT id, pays_code, nom, ST_AsGeoJSON(geom) AS geojson,
-                               frais_livraison, devise, actif, mode, prix_km, frais_min, frais_max
+                               frais_livraison, devise, actif, mode, prix_km, frais_min, frais_max,
+                               type_definition
                         FROM zone
                         WHERE (:pays IS NULL OR pays_code = :pays)
                         ORDER BY nom
                         """);
         spec = (paysCode == null) ? spec.bindNull("pays", String.class) : spec.bind("pays", paysCode);
         return spec.map(ZoneGeoRepository::versBrute).all();
+    }
+
+    /** Mémorise qu'une zone « par unités » inclut telle unité (pour la ré-édition). */
+    public Mono<Long> insererZoneUnite(String zoneId, String uniteId) {
+        return db.sql("INSERT INTO zone_unite (zone_id, unite_id) VALUES (:zone, :unite)")
+                .bind("zone", zoneId)
+                .bind("unite", uniteId)
+                .fetch().rowsUpdated();
+    }
+
+    /** Les unités (id + nom) composant une zone « par unités » ; vide sinon. */
+    public Flux<UniteLien> unitesDe(String zoneId) {
+        return db.sql("""
+                        SELECT u.id, u.nom
+                        FROM zone_unite zu JOIN unite_admin u ON u.id = zu.unite_id
+                        WHERE zu.zone_id = :zone
+                        ORDER BY u.nom
+                        """)
+                .bind("zone", zoneId)
+                .map((row, meta) -> new UniteLien(row.get("id", String.class), row.get("nom", String.class)))
+                .all();
     }
 
     public Mono<Long> supprimer(String id) {
@@ -229,6 +259,7 @@ public class ZoneGeoRepository {
                 row.get("mode", String.class),
                 row.get("prix_km", BigDecimal.class),
                 row.get("frais_min", BigDecimal.class),
-                row.get("frais_max", BigDecimal.class));
+                row.get("frais_max", BigDecimal.class),
+                row.get("type_definition", String.class));
     }
 }

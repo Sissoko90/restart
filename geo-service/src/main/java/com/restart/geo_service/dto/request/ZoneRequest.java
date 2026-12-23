@@ -29,7 +29,12 @@ import java.util.List;
 public record ZoneRequest(
         @NotBlank(message = "Le pays est requis") String paysCode,
         @NotBlank(message = "Le nom de la zone est requis") String nom,
-        @NotNull(message = "La géométrie GeoJSON est requise") JsonNode geojson,
+        /**
+         * Géométrie GeoJSON — REQUISE en mode POLYGONE (dessin), ignorée en mode
+         * UNITES où le serveur calcule l'union des {@code uniteIds}. La validation
+         * conditionnelle est faite par le service, d'où l'absence de {@code @NotNull}.
+         */
+        JsonNode geojson,
         @NotNull(message = "Le frais de livraison est requis")
         @PositiveOrZero(message = "Le frais de livraison ne peut pas être négatif") BigDecimal fraisLivraison,
         String devise,
@@ -38,5 +43,9 @@ public record ZoneRequest(
         @PositiveOrZero(message = "Le prix au kilomètre ne peut pas être négatif") BigDecimal prixKm,
         @PositiveOrZero(message = "Le frais minimum ne peut pas être négatif") BigDecimal fraisMin,
         @PositiveOrZero(message = "Le frais maximum ne peut pas être négatif") BigDecimal fraisMax,
-        @Valid List<PalierRequest> paliers) {
+        @Valid List<PalierRequest> paliers,
+        /** POLYGONE (défaut, dessin) | UNITES (union des {@code uniteIds}). */
+        String typeDefinition,
+        /** Les unités sélectionnées (mode UNITES) ; la zone devient leur union. */
+        List<String> uniteIds) {
 }

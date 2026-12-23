@@ -72,7 +72,7 @@ class CommandeServiceImplTest {
             "Bamako", null, "ML", "En face de la mairie",
             // Le point de livraison est desormais obligatoire : sans lui, on ne
             // peut pas savoir si l'adresse est couverte (Bamako ici).
-            12.6392, -8.0029);
+            12.6392, -8.0029, null);
 
     private static final PorteeDeLAcheteur SANS_PAYS =
             new PorteeDeLAcheteur(ACHETEUR, null, null, false);
@@ -382,7 +382,7 @@ class CommandeServiceImplTest {
 
             var sansPays = new PassageEnCaisseRequest(
                     "Aminata Traore", "76543210", "ACI 2000", "Bamako", null, null, null,
-                    12.6392, -8.0029);
+                    12.6392, -8.0029, null);
             service.passerCommande(PORTEE, sansPays).block();
 
             assertThat(ecrite.get().getLivraisonPays())
@@ -419,7 +419,7 @@ class CommandeServiceImplTest {
 
             var versLeSenegal = new PassageEnCaisseRequest(
                     "Fatou Diop", "+221 77 123 45 67", "Sacre-Coeur 3",
-                    "Dakar", "12000", "SN", null, 14.6937, -17.4441);
+                    "Dakar", "12000", "SN", null, 14.6937, -17.4441, null);
 
             StepVerifier.create(service.passerCommande(PORTEE, versLeSenegal))
                     .verifyError(com.restart.order_service.exception.RefusExplique.class);
@@ -451,7 +451,7 @@ class CommandeServiceImplTest {
 
             var avecDesVides = new PassageEnCaisseRequest(
                     "  Aminata Traore  ", " 76543210 ", "  ACI 2000  ", " Bamako ",
-                    "   ", "ML", "  ", 12.6392, -8.0029);
+                    "   ", "ML", "  ", 12.6392, -8.0029, null);
             service.passerCommande(PORTEE, avecDesVides).block();
 
             Commande c = ecrite.get();

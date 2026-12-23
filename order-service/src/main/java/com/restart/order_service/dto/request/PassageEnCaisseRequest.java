@@ -112,5 +112,18 @@ public record PassageEnCaisseRequest(
 
         @DecimalMin(value = "-180", message = "Longitude invalide")
         @DecimalMax(value = "180", message = "Longitude invalide")
-        Double destinataireLng) {
+        Double destinataireLng,
+
+        /*
+         * Identifiant d'une adresse DU CARNET geo de l'acheteur, quand la
+         * livraison en vient (cas courant). Facultatif.
+         *
+         * S'il est present, order-service charge cette adresse chez geo-service
+         * (interne, verifiee comme appartenant a l'acheteur) et tarifie sur SON
+         * point GPS d'autorite, au lieu des coordonnees du corps. Ferme la faille
+         * ou un client minore le frais en posant un point proche de la boutique
+         * tout en se faisant livrer ailleurs. Absent (adresse ponctuelle) : on
+         * retombe sur destinataireLat/Lng, comme avant.
+         */
+        @Size(max = 36) String adresseId) {
 }

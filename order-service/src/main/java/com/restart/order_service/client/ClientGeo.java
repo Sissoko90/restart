@@ -65,6 +65,7 @@ public class ClientGeo {
 
     static final String DISJONCTEUR = "geo-service-livraison";
     static final String CHEMIN = "/internal/geo/livraison";
+    static final String CHEMIN_ADRESSE = "/internal/geo/adresses/{id}";
     static final String EN_TETE_SECRET = "X-Internal-Secret";
 
     private final WebClient webClient;
@@ -161,6 +162,40 @@ public class ClientGeo {
                 });
     }
 
+    /**
+     * L'adresse du carnet de l'acheteur, comme SOURCE DE VÉRITÉ du point tarifé
+     * (sécurité : on ne tarife pas sur des coordonnées librement posées dans le
+     * corps du passage en caisse). Repli SOUPLE : si geo est indisponible ou si
+     * l'adresse est introuvable (404), on rend un {@code Mono.empty()} et
+     * l'appelant retombe sur les coordonnées du corps — la disponibilité n'est
+     * jamais pire qu'aujourd'hui, et l'anti-fraude ne « manque » que pendant une
+     * panne (où le prix est déjà servi du cache).
+     */
+    public Mono<AdresseAutorite> adresse(String id, String authUserId) {
+        if (urlDuService.isBlank() || id == null || id.isBlank()
+                || authUserId == null || authUserId.isBlank()) {
+            return Mono.empty();
+        }
+        String uri = UriComponentsBuilder.fromUriString(urlDuService + CHEMIN_ADRESSE)
+                .queryParam("authUserId", authUserId)
+                .encode()
+                .buildAndExpand(id)
+                .toUriString();
+
+        Mono<AdresseAutorite> appel = webClient.get()
+                .uri(uri)
+                .header(EN_TETE_SECRET, secretInterne)
+                .retrieve()
+                .bodyToMono(AdresseAutorite.class);
+
+        return disjoncteur.proteger(DISJONCTEUR, appel.timeout(delaiMaximal))
+                .onErrorResume(erreur -> {
+                    log.warn("Adresse d'autorité indisponible ({}) : repli sur le point du corps",
+                            erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                });
+    }
+
     // ------------------------------------------------------------------
     // Cache de repli, borne et date
     // ------------------------------------------------------------------
@@ -225,6 +260,16 @@ public class ClientGeo {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record ReponseGeo(boolean desservi, BigDecimal fraisLivraison, String devise,
                               String mode, BigDecimal distanceKm) {
+    }
+
+    /**
+     * L'adresse d'autorité renvoyée par geo (point GPS + pays + niveaux admin).
+     * {@code latitude}/{@code longitude} peuvent être nuls si l'acheteur n'a pas
+     * posé de point sur cette adresse — l'appelant décide alors du repli.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AdresseAutorite(String paysCode, Double latitude, Double longitude,
+                                  Map<String, String> niveaux) {
     }
 
     /**
