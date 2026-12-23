@@ -169,7 +169,12 @@ public class LivraisonService {
      * livreur affecté (404 sinon). Vide tant qu'aucune position n'a été relevée.
      */
     public Mono<PositionResponse> positionCourante(UUID id, String sub) {
+        // Même frontière qu'à l'écriture et qu'à l'ETA : une position n'est servie
+        // que tant que le suivi est pertinent. Si une purge best-effort a échoué,
+        // une position périmée peut survivre jusqu'au TTL — ce filtre garantit
+        // qu'elle n'est jamais rendue hors course (défense en profondeur).
         return chargerPourAcheteurOuLivreur(id, sub)
+                .filter(mission -> mission.getStatut().suiviPertinent())
                 .flatMap(mission -> suivi.derniere(mission.getId()));
     }
 

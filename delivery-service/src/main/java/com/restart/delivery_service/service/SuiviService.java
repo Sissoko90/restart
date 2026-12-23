@@ -92,7 +92,7 @@ public class SuiviService {
     /** La dernière position connue, ou vide si aucune (livreur pas encore en mouvement). */
     public Mono<PositionResponse> derniere(UUID deliveryId) {
         return redis.opsForValue().get(cle(deliveryId))
-                .flatMap(this::deserialiser);
+                .flatMap(valeur -> deserialiser(deliveryId, valeur));
     }
 
     /** Oublie la position (mission close, annulée, ou effacement). Idempotent. */
@@ -118,13 +118,17 @@ public class SuiviService {
         return Mono.fromCallable(() -> json.writeValueAsString(position));
     }
 
-    private Mono<PositionResponse> deserialiser(String valeur) {
+    private Mono<PositionResponse> deserialiser(UUID deliveryId, String valeur) {
         return Mono.fromCallable(() -> json.readValue(valeur, PositionResponse.class))
                 .onErrorResume(e -> {
                     // Une valeur illisible (format changé, données corrompues) ne
                     // doit pas faire échouer le suivi : on l'ignore comme une
                     // position absente. Elle sera remplacée au prochain relevé.
-                    log.warn("Position illisible pour {} : {}", valeur, e.getMessage());
+                    // On ne journalise NI la valeur (coordonnées GPS = donnée
+                    // personnelle) NI le message Jackson (qui recopie le contenu) :
+                    // seuls l'id de mission et la classe d'erreur suffisent à tracer.
+                    log.warn("Position illisible pour la mission {} : {}",
+                            deliveryId, e.getClass().getSimpleName());
                     return Mono.empty();
                 });
     }
