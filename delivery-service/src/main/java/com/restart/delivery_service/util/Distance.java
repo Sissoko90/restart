@@ -36,6 +36,11 @@ public final class Distance {
         double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                         * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        // a appartient mathématiquement à [0, 1], mais l'erreur flottante peut le
+        // pousser très légèrement au-delà pour deux points quasi-antipodaux —
+        // alors sqrt(1 - a) devient NaN et contamine la distance. On le ramène
+        // dans ses bornes : un garde-fou numérique, invisible dans le cas courant.
+        a = Math.min(1d, Math.max(0d, a));
         return RAYON_TERRE_M * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 }

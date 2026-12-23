@@ -1,5 +1,6 @@
 package com.restart.delivery_service.service;
 
+import com.restart.delivery_service.util.Distance;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,35 @@ class DispatchServiceTest {
         void rayonNul() {
             assertEquals(0d, DispatchService.bonusProximite(100d, 0d, POIDS), EPS);
             assertEquals(0d, DispatchService.bonusProximite(100d, -1d, POIDS), EPS);
+        }
+
+        @Test
+        @DisplayName("distance non finie (NaN, ±∞) : aucun bonus, jamais un score géant")
+        void distanceNonFinie() {
+            assertEquals(0d, DispatchService.bonusProximite(Double.NaN, RAYON, POIDS), EPS);
+            assertEquals(0d, DispatchService.bonusProximite(Double.POSITIVE_INFINITY, RAYON, POIDS), EPS);
+            assertEquals(0d, DispatchService.bonusProximite(Double.NEGATIVE_INFINITY, RAYON, POIDS), EPS);
+        }
+    }
+
+    @Nested
+    @DisplayName("La distance haversine reste finie")
+    class Haversine {
+
+        @Test
+        @DisplayName("deux points antipodaux : une distance finie (pas de NaN par erreur flottante)")
+        void antipodes() {
+            double d = Distance.haversineMetres(0d, 0d, 0d, 180d);
+            assertTrue(Double.isFinite(d), "la distance antipodale doit être finie");
+            assertTrue(d > 0d, "et strictement positive");
+        }
+
+        @Test
+        @DisplayName("point identique : distance nulle et finie")
+        void memePoint() {
+            double d = Distance.haversineMetres(12.6392, -7.9754, 12.6392, -7.9754);
+            assertTrue(Double.isFinite(d));
+            assertEquals(0d, d, 1e-6);
         }
     }
 

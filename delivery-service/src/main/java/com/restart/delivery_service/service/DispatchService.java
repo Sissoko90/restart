@@ -359,7 +359,11 @@ public class DispatchService {
      * (comme la zone) et n'abaisse personne. Statique et pur : testable seul.
      */
     static double bonusProximite(Double distanceMetres, double rayonMetres, double poids) {
-        if (distanceMetres == null || rayonMetres <= 0) {
+        // Non finie (NaN, ±∞) = proximité inconnue, PAS un score géant : un NaN
+        // remonterait en tête du tri (Double.compare classe NaN au sommet) et
+        // ferait échouer BigDecimal.valueOf(NaN) à l'enregistrement de l'offre.
+        // Une seule position aberrante ne doit jamais fausser ni casser le dispatch.
+        if (distanceMetres == null || !Double.isFinite(distanceMetres) || rayonMetres <= 0) {
             return 0d;
         }
         double proche = Math.max(0d, 1d - distanceMetres / rayonMetres);

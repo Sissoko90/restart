@@ -85,8 +85,12 @@ public class PositionLivreurService {
         return Flux.fromIterable(livreurIds)
                 .flatMap(id -> redis.opsForValue().get(cle(id))
                         .mapNotNull(this::coordonnees)
-                        .map(c -> Map.entry(id,
-                                Distance.haversineMetres(collecteLat, collecteLng, c[0], c[1]))))
+                        .map(c -> Distance.haversineMetres(collecteLat, collecteLng, c[0], c[1]))
+                        // Une distance non finie (coordonnée aberrante) est écartée
+                        // ici : elle ne doit pas entrer dans le classement et le
+                        // fausser. Le livreur est alors « proximité inconnue ».
+                        .filter(Double::isFinite)
+                        .map(distance -> Map.entry(id, distance)))
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue);
     }
 
