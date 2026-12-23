@@ -22,10 +22,20 @@ public interface CommandeOutboxRepository extends ReactiveCrudRepository<Command
             """)
     Flux<CommandeOutbox> aEnvoyer(int plafond);
 
+    /**
+     * Marque la ligne publiée ET VIDE son payload. Le payload porte les PII de
+     * destination (destinataire, téléphone, adresse) : ce n'est qu'une enveloppe
+     * de transport, pas une pièce à conserver. Une fois {@code envoye=TRUE} le
+     * relais ne la relit jamais ({@code aEnvoyer} filtre {@code envoye=FALSE}) ;
+     * garder le payload laisserait ces PII en base indéfiniment, hors de portée
+     * de l'effacement. On les efface donc dès l'accusé du courtier — elles
+     * n'existent que le temps du vol.
+     */
     @Modifying
     @Query("""
             UPDATE commande_outbox
-               SET envoye = TRUE, envoye_le = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+               SET envoye = TRUE, envoye_le = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
+                   payload = ''
              WHERE id = :id
             """)
     Mono<Integer> marquerEnvoye(UUID id);

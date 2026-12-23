@@ -55,10 +55,23 @@ public class ErasureRequestListener {
 
         KafkaReceiver.create(options)
                 .receive()
-                .flatMap(this::handle)
-                .retryWhen(Retry.fixedDelay(3, Duration.ofSeconds(5)))
+                // concatMap, PAS flatMap : les demandes sont traitées une à une,
+                // dans l'ordre. C'est ce qui garantit qu'on n'acquitte jamais un
+                // offset AU-DELÀ d'une demande en échec — avec flatMap, un
+                // traitement concurrent réussi aurait acquitté un offset supérieur
+                // et la demande en échec aurait été perdue (acquittée par-dessus).
+                .concatMap(this::handle)
                 .onErrorResume(e -> {
-                    log.error("Consommateur d'effacement arrêté : {}", e.getMessage());
+                    // Échec PERSISTANT (après les réessais par enregistrement) : on
+                    // s'arrête au lieu de poursuivre en silence. L'offset de la
+                    // demande en échec n'a pas été acquitté — elle sera rejouée au
+                    // redémarrage. Perdre une demande d'effacement (fail-open) est
+                    // pire qu'interrompre la consommation (fail-closed) : le premier
+                    // est une violation RGPD muette, le second est visible et se
+                    // répare. Faute de file d'attente de rebut (DLT), c'est le bon
+                    // compromis pour une opération de conformité, à faible volume.
+                    log.error("Consommateur d'effacement arrêté sur échec persistant — "
+                            + "rejeu au redémarrage (offset non acquitté) : {}", e.getMessage());
                     return Mono.empty();
                 })
                 .subscribe();
@@ -77,11 +90,12 @@ public class ErasureRequestListener {
                             .flatMap(erased -> accuser(event, erased))
                             .doOnSuccess(v -> record.receiverOffset().acknowledge());
                 })
-                .onErrorResume(e -> {
-                    log.error("Effacement non traité, l'événement sera rejoué : {}",
-                            e.getMessage());
-                    return Mono.empty();
-                });
+                // Réessai BORNÉ par enregistrement avant d'abandonner. PAS de
+                // onErrorResume ici : un échec après les réessais DOIT remonter
+                // (vers le onErrorResume du flux, qui arrête la consommation sans
+                // acquitter), jamais être absorbé en rendant Mono.empty() — ce qui
+                // laisserait croire l'effacement fait et acquitterait l'offset.
+                .retryWhen(Retry.backoff(3, Duration.ofSeconds(5)));
     }
 
     private Mono<Void> accuser(UserErasureRequestedEvent event, int erased) {

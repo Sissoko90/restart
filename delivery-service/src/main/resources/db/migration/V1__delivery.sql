@@ -199,7 +199,13 @@ CREATE TABLE preuve (
     created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX preuve_par_delivery ON preuve (delivery_id, type);
+-- UNIQUE, et non un simple index : PreuveService fait un « trouver ou creer »
+-- (findByDeliveryIdAndType puis save) qui suppose AU PLUS une preuve par
+-- (livraison, type). La machine a etats n'ouvre ce chemin qu'une fois (la
+-- transition EN_LIVRAISON est atomique), donc la course n'arrive pas en
+-- pratique ; l'unicite est le filet qui garantit qu'elle ne pourrait jamais
+-- creer un second OTP concurrent dont le compteur de tentatives repartirait a 0.
+CREATE UNIQUE INDEX preuve_par_delivery ON preuve (delivery_id, type);
 
 -- ---------------------------------------------------------------------------
 -- Registre d'historique des etats (append-only)

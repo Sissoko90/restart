@@ -82,7 +82,8 @@ public class ErasureRequestListener {
 
     private Mono<Void> accuser(UserErasureRequestedEvent event, int erased) {
         ErasureCompletedEvent ack = ErasureCompletedEvent.of(
-                event.requestId(), serviceName, erased, "paniers");
+                event.requestId(), serviceName, erased,
+                "paniers supprimés + PII de livraison des commandes anonymisées");
 
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(ack))
                 .map(json -> new ProducerRecord<String, String>(

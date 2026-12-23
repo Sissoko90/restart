@@ -206,7 +206,7 @@ public class DispatchService {
     public Mono<Livraison> accepter(UUID affectationId, String authUserId, RoleDeTransition role) {
         return affectations.findById(affectationId)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMap(offre -> verifierAccepteur(offre, authUserId, role)
+                .flatMap(offre -> verifierAccepteur(offre, authUserId, role, true)
                         .then(affectations.accepter(offre.getId()))
                         .flatMap(lignes -> {
                             if (lignes == 0) {
@@ -246,7 +246,7 @@ public class DispatchService {
                                      RoleDeTransition role, String motif) {
         return affectations.findById(affectationId)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMap(offre -> verifierAccepteur(offre, authUserId, role)
+                .flatMap(offre -> verifierAccepteur(offre, authUserId, role, false)
                         .then(affectations.refuser(offre.getId(), motif))
                         .flatMap(lignes -> lignes == 0
                                 ? Mono.error(DeliveryException.conflit("Offre déjà close"))
@@ -322,17 +322,32 @@ public class DispatchService {
      * pas 403 : on ne révèle pas l'existence d'une offre hors périmètre).
      * L'admin peut répondre pour le compte d'un partenaire (portail partenaire
      * différé en P4).
+     *
+     * <p>{@code exigerActif} : l'ACCEPTATION revérifie que le livreur est toujours
+     * actif. Il l'était quand l'offre a été créée, mais il a pu être désactivé
+     * (banni, suspendu) entre-temps ; sans ce contrôle, une offre en vol
+     * permettrait d'affecter une mission à un livreur désormais inactif. Le REFUS
+     * ne l'exige pas : un livreur désactivé doit pouvoir décliner ses offres en
+     * cours.
      */
-    private Mono<Void> verifierAccepteur(Affectation offre, String authUserId, RoleDeTransition role) {
+    private Mono<Void> verifierAccepteur(Affectation offre, String authUserId,
+                                         RoleDeTransition role, boolean exigerActif) {
         if (role == RoleDeTransition.ADMIN) {
             return Mono.empty();
         }
         if (role == RoleDeTransition.LIVREUR && offre.getLivreurId() != null) {
             return livreurs.findById(offre.getLivreurId())
                     .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                    .flatMap(l -> authUserId != null && authUserId.equals(l.getAuthUserId())
-                            ? Mono.empty()
-                            : Mono.error(DeliveryException.introuvable()));
+                    .flatMap(l -> {
+                        if (authUserId == null || !authUserId.equals(l.getAuthUserId())) {
+                            return Mono.error(DeliveryException.introuvable());
+                        }
+                        if (exigerActif && Boolean.FALSE.equals(l.getActif())) {
+                            return Mono.error(DeliveryException.conflit(
+                                    "Livreur inactif : acceptation refusée"));
+                        }
+                        return Mono.<Void>empty();
+                    });
         }
         return Mono.error(DeliveryException.acteurNonAutorise(
                 role.name(), "réponse à une offre d'affectation"));

@@ -92,6 +92,37 @@ public interface CommandeRepository extends ReactiveCrudRepository<Commande, UUI
     Mono<Long> compterParStatut(StatutCommande statut);
 
     /**
+     * Anonymise les PII de LIVRAISON des commandes d'un sujet, sans toucher aux
+     * données comptables (montant, commission, dates, statut). La commande, pièce
+     * à conserver, demeure ; mais le destinataire, son téléphone, l'adresse et le
+     * point GPS ne doivent pas survivre à l'effacement de l'identité.
+     *
+     * <p>Les colonnes {@code livraison_destinataire/telephone/adresse} sont NOT
+     * NULL avec une contrainte {@code length(trim) > 0} : on ne peut donc pas les
+     * vider, on y pose une sentinelle non nominative ({@code [efface]}). Les
+     * colonnes nullables (instructions, commune, quartier, latitude, longitude)
+     * passent à NULL. {@code ville} et {@code pays} restent : grossiers, non
+     * nominatifs, et utiles aux statistiques géographiques/comptables.
+     *
+     * @return le nombre de commandes anonymisées (pour le registre de preuve)
+     */
+    @Modifying
+    @Query("""
+            UPDATE commande
+               SET livraison_destinataire = '[efface]',
+                   livraison_telephone    = '[efface]',
+                   livraison_adresse      = '[efface]',
+                   livraison_instructions = NULL,
+                   livraison_commune      = NULL,
+                   livraison_quartier     = NULL,
+                   livraison_latitude     = NULL,
+                   livraison_longitude    = NULL,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE auth_user_id = :subjectId
+            """)
+    Mono<Integer> anonymiserLivraisonPour(String subjectId);
+
+    /**
      * Combien de commandes REMISEES d'un meme passage en caisse sont encore
      * actives (non annulees). Sert a ne restituer l'usage d'un code promo qu'au
      * moment ou la DERNIERE commande remisee du passage est annulee : la

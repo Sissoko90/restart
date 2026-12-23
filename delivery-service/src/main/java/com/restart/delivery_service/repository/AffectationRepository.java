@@ -24,13 +24,20 @@ public interface AffectationRepository extends ReactiveCrudRepository<Affectatio
      * Deux livreurs ne peuvent pas accepter la même mission — la seconde touche
      * 0 ligne. L'index unique partiel en base est le filet.
      *
-     * @return 1 si acceptée, 0 si l'offre n'était plus OFFERTE (course perdue).
+     * <p>L'ÉCHÉANCE est imposée ICI, dans la condition atomique, et pas seulement
+     * par le balayeur périodique : entre l'instant où une offre expire et le
+     * passage du balayeur qui la clôt, elle resterait {@code OFFERTE} et donc
+     * acceptable. {@code expire_le > CURRENT_TIMESTAMP} ferme cette fenêtre quel
+     * que soit le rythme du balayeur ; une offre échue touche 0 ligne (conflit).
+     *
+     * @return 1 si acceptée, 0 si l'offre n'était plus OFFERTE ou était échue.
      */
     @Modifying
     @Query("""
             UPDATE affectation
                SET statut = 'ACCEPTEE', repondu_le = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
              WHERE id = :id AND statut = 'OFFERTE'
+               AND (expire_le IS NULL OR expire_le > CURRENT_TIMESTAMP)
             """)
     Mono<Integer> accepter(UUID id);
 
