@@ -100,9 +100,10 @@ public interface CommandeRepository extends ReactiveCrudRepository<Commande, UUI
      * <p>Les colonnes {@code livraison_destinataire/telephone/adresse} sont NOT
      * NULL avec une contrainte {@code length(trim) > 0} : on ne peut donc pas les
      * vider, on y pose une sentinelle non nominative ({@code [efface]}). Les
-     * colonnes nullables (instructions, commune, quartier, latitude, longitude)
-     * passent à NULL. {@code ville} et {@code pays} restent : grossiers, non
-     * nominatifs, et utiles aux statistiques géographiques/comptables.
+     * colonnes nullables (instructions, code_postal, commune, quartier, latitude,
+     * longitude) passent à NULL. {@code ville} et {@code pays} restent :
+     * grossiers, non nominatifs, et utiles aux statistiques
+     * géographiques/comptables.
      *
      * @return le nombre de commandes anonymisées (pour le registre de preuve)
      */
@@ -113,6 +114,7 @@ public interface CommandeRepository extends ReactiveCrudRepository<Commande, UUI
                    livraison_telephone    = '[efface]',
                    livraison_adresse      = '[efface]',
                    livraison_instructions = NULL,
+                   livraison_code_postal  = NULL,
                    livraison_commune      = NULL,
                    livraison_quartier     = NULL,
                    livraison_latitude     = NULL,
