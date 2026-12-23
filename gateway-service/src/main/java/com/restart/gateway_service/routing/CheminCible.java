@@ -182,6 +182,14 @@ public final class CheminCible {
         SERVICES_PAR_PREFIXE.put("/api/v1/quotas", "quotas-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/settings", "setting-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/payments", "payment-service");
+        // geo-service : routé en dur dans GatewayRoutesConfig (/api/v1/geo/**).
+        // Il DOIT figurer ici pour que le mode maintenance puisse le couper :
+        // sans cette entrée, serviceCible() rendait null pour /api/v1/geo, et une
+        // maintenance annoncée de geo-service laissait passer ses requêtes. Le
+        // routage et la signature, eux, marchaient déjà (pour() ne réécrit pas
+        // /geo) — c'était donc un trou du seul mode maintenance, que
+        // RoutageCoherentTest a révélé.
+        SERVICES_PAR_PREFIXE.put("/api/v1/geo", "geo-service");
         // security-service : il n'etait route par AUCUN des deux mecanismes.
         //
         // Le module etait complet, teste et configure, et ses sept endpoints —
