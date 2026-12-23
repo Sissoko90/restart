@@ -2,6 +2,7 @@ package com.restart.geo_service.service;
 
 import com.restart.commons.resilience.IDisjoncteurSortant;
 import com.restart.geo_service.util.Haversine;
+import com.restart.geo_service.util.PolylineDecoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +56,9 @@ public class ValhallaAdapter implements RoutingProvider {
 
     /** Nom d'instance du disjoncteur : une par dépendance (voir IDisjoncteurSortant). */
     static final String DISJONCTEUR = "geo-routage-valhalla";
+
+    /** Valhalla encode ses tracés avec six décimales (1e6), non 1e5 comme Google. */
+    private static final double PRECISION_VALHALLA = 1_000_000d;
 
     private final WebClient webClient;
     private final IDisjoncteurSortant disjoncteur;
@@ -114,6 +118,80 @@ public class ValhallaAdapter implements RoutingProvider {
                             erreur.getClass().getSimpleName(), sources.size(), cibles.size());
                     return Mono.just(repli);
                 });
+    }
+
+    @Override
+    public Mono<Itineraire> itineraire(Point origine, Point destination) {
+        // Repli en ligne droite : deux points, distance haversine. Sert de réponse
+        // quand Valhalla est absent, en panne, ou ne rend pas de tracé exploitable.
+        Itineraire repli = itineraireRepli(origine, destination);
+        if (urlValhalla.isBlank()) {
+            return Mono.just(repli);
+        }
+
+        Map<String, Object> corps = Map.of(
+                "locations", List.of(point(origine), point(destination)),
+                "costing", "auto",
+                "units", "kilometers");
+
+        Mono<Itineraire> appel = webClient.post()
+                .uri(urlValhalla + "/route")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(corps)
+                .retrieve()
+                .bodyToMono(JsonNode.class)
+                .map(racine -> depuisValhallaRoute(racine, repli));
+
+        return disjoncteur.proteger(DISJONCTEUR, appel.timeout(delai))
+                .onErrorResume(erreur -> {
+                    log.warn("Valhalla indisponible ({}) : repli ligne droite sur l'itinéraire",
+                            erreur.getClass().getSimpleName());
+                    return Mono.just(repli);
+                });
+    }
+
+    private Itineraire itineraireRepli(Point origine, Point destination) {
+        double km = Haversine.distanceKm(origine.lat(), origine.lng(),
+                destination.lat(), destination.lng());
+        double minutes = (km / vitesseMoyenneKmh) * 60.0;
+        return new Itineraire(arrondi(km), arrondi(minutes), SOURCE_HAVERSINE,
+                List.of(origine, destination));
+    }
+
+    /**
+     * Lit la réponse {@code /route} de Valhalla : la distance et le temps dans
+     * {@code trip.summary}, le tracé dans {@code trip.legs[].shape} (polyligne
+     * encodée, concaténée sur toutes les étapes). Toute forme incomplète — pas de
+     * résumé, pas d'étapes, ou un tracé de moins de deux points — fait retomber
+     * sur le repli : on ne dessine pas une route à partir d'une réponse douteuse.
+     */
+    private Itineraire depuisValhallaRoute(JsonNode racine, Itineraire repli) {
+        JsonNode trip = racine == null ? null : racine.get("trip");
+        JsonNode summary = trip == null ? null : trip.get("summary");
+        JsonNode legs = trip == null ? null : trip.get("legs");
+        if (summary == null || legs == null || !legs.isArray() || legs.isEmpty()) {
+            return repli;
+        }
+        JsonNode longueur = summary.get("length");
+        JsonNode temps = summary.get("time");
+        if (longueur == null || longueur.isNull() || temps == null || temps.isNull()) {
+            return repli;
+        }
+        List<Point> geometrie = new ArrayList<>();
+        for (JsonNode leg : legs) {
+            JsonNode shape = leg == null ? null : leg.get("shape");
+            if (shape == null || shape.isNull()) {
+                continue;
+            }
+            for (double[] p : PolylineDecoder.decode(shape.asString(), PRECISION_VALHALLA)) {
+                geometrie.add(new Point(p[0], p[1]));
+            }
+        }
+        if (geometrie.size() < 2) {
+            return repli;
+        }
+        return new Itineraire(arrondi(longueur.asDouble()), arrondi(temps.asDouble() / 60.0),
+                SOURCE_VALHALLA, geometrie);
     }
 
     private static Map<String, Object> point(Point p) {

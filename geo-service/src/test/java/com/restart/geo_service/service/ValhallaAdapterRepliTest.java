@@ -81,4 +81,23 @@ class ValhallaAdapterRepliTest {
         double loin = grille.get(0).get(1).distanceKm();
         assertThat(loin).isGreaterThan(proche);
     }
+
+    @Test
+    @DisplayName("l'itinéraire sans moteur : ligne droite à deux points, étiquetée HAVERSINE")
+    void itineraireRepli() {
+        ValhallaAdapter adaptateur = adaptateurSansMoteur();
+
+        RoutingProvider.Itineraire it = adaptateur.itineraire(
+                new RoutingProvider.Point(12.6392, -8.0029),
+                new RoutingProvider.Point(12.6500, -8.0100)).block();
+
+        assertThat(it).isNotNull();
+        assertThat(it.source()).isEqualTo(RoutingProvider.SOURCE_HAVERSINE);
+        // Repli = le segment origine → destination, exactement deux points.
+        assertThat(it.geometrie()).hasSize(2);
+        assertThat(it.geometrie().get(0).lat()).isEqualTo(12.6392);
+        assertThat(it.geometrie().get(1).lat()).isEqualTo(12.6500);
+        assertThat(it.distanceKm()).isGreaterThan(0.0);
+        assertThat(it.dureeMinutes()).isGreaterThanOrEqualTo(0.0);
+    }
 }

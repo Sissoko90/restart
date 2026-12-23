@@ -32,8 +32,10 @@ public class ClientGeo {
 
     static final String DISJONCTEUR = "geo-service-livraison";
     static final String DISJONCTEUR_MATRICE = "geo-service-matrice";
+    static final String DISJONCTEUR_ITINERAIRE = "geo-service-itineraire";
     static final String CHEMIN = "/internal/geo/livraison";
     static final String CHEMIN_MATRICE = "/internal/geo/matrice";
+    static final String CHEMIN_ITINERAIRE = "/internal/geo/itineraire";
     static final String EN_TETE_SECRET = "X-Internal-Secret";
 
     private final WebClient webClient;
@@ -57,6 +59,7 @@ public class ClientGeo {
 
         disjoncteur.declarer(DISJONCTEUR);
         disjoncteur.declarer(DISJONCTEUR_MATRICE);
+        disjoncteur.declarer(DISJONCTEUR_ITINERAIRE);
     }
 
     /**
@@ -130,8 +133,67 @@ public class ClientGeo {
                 });
     }
 
+    /**
+     * L'itinéraire routier d'un point d'origine (position du livreur) vers la
+     * destination : distance, durée, source ET le TRACÉ à dessiner. C'est ce que
+     * la carte de suivi affiche comme « route à suivre ». Best-effort : vide si geo
+     * est injoignable, mal configuré, ou si une coordonnée manque.
+     *
+     * <p>{@code GET /internal/geo/itineraire}, en-tête interne, disjoncteur dédié.
+     * geo rend toujours un tracé d'au moins deux points (la route, ou le segment
+     * droit en repli) — on ne le reconstruit pas ici.
+     */
+    public Mono<EstimationItineraire> itineraire(Double origineLat, Double origineLng,
+                                                 Double destLat, Double destLng) {
+        if (urlDuService.isBlank()
+                || origineLat == null || origineLng == null || destLat == null || destLng == null) {
+            return Mono.empty();
+        }
+
+        String uri = UriComponentsBuilder.fromUriString(urlDuService + CHEMIN_ITINERAIRE)
+                .queryParam("origLat", origineLat)
+                .queryParam("origLng", origineLng)
+                .queryParam("destLat", destLat)
+                .queryParam("destLng", destLng)
+                .toUriString();
+
+        Mono<EstimationItineraire> appel = webClient.get()
+                .uri(uri)
+                .header(EN_TETE_SECRET, secretInterne)
+                .retrieve()
+                .bodyToMono(ItineraireReponse.class)
+                .mapNotNull(ItineraireReponse::versEstimation);
+
+        return disjoncteur.proteger(DISJONCTEUR_ITINERAIRE, appel.timeout(delaiMaximal))
+                .onErrorResume(erreur -> {
+                    log.warn("geo-service indisponible ({}) : itinéraire non tracé",
+                            erreur.getClass().getSimpleName());
+                    return Mono.empty();
+                });
+    }
+
     /** Une estimation de trajet routier : ce dont l'ETA a besoin. */
     public record EstimationTrajet(double distanceKm, double dureeMinutes, String source) {
+    }
+
+    /** Un itinéraire tracé : distance, durée, source, et la géométrie du chemin. */
+    public record EstimationItineraire(double distanceKm, double dureeMinutes, String source,
+                                       java.util.List<PointGeo> geometrie) {
+    }
+
+    /** Un point du tracé (WGS84). */
+    public record PointGeo(double lat, double lng) {
+    }
+
+    /** Ce que geo rend sur {@code /internal/geo/itineraire}. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ItineraireReponse(double distanceKm, double dureeMinutes, String source,
+                                     java.util.List<PointGeo> geometrie) {
+
+        EstimationItineraire versEstimation() {
+            java.util.List<PointGeo> trace = geometrie == null ? java.util.List.of() : geometrie;
+            return new EstimationItineraire(distanceKm, dureeMinutes, source, trace);
+        }
     }
 
     /** Ce que geo rend sur {@code /internal/geo/livraison} (on n'en lit que la distance). */

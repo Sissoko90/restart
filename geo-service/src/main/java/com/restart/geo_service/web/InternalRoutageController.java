@@ -1,12 +1,15 @@
 package com.restart.geo_service.web;
 
 import com.restart.geo_service.dto.request.MatriceRequest;
+import com.restart.geo_service.dto.response.ItineraireResponse;
 import com.restart.geo_service.dto.response.MatriceResponse;
 import com.restart.geo_service.service.RoutageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -39,5 +42,18 @@ public class InternalRoutageController {
     @PostMapping("/matrice")
     public Mono<MatriceResponse> matrice(@RequestBody MatriceRequest requete) {
         return routageService.matrice(requete);
+    }
+
+    /**
+     * Itinéraire AVEC tracé, pour delivery (carte de suivi : la route du livreur
+     * vers la destination). Même calcul que {@code /geo/itineraire} public, mais
+     * sans JWT d'acheteur — autorisé par le secret interne en amont.
+     */
+    @GetMapping("/itineraire")
+    public Mono<ItineraireResponse> itineraire(@RequestParam double origLat,
+                                               @RequestParam double origLng,
+                                               @RequestParam double destLat,
+                                               @RequestParam double destLng) {
+        return routageService.itineraire(origLat, origLng, destLat, destLng);
     }
 }

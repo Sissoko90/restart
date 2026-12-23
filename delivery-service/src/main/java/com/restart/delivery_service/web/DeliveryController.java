@@ -4,6 +4,7 @@ import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.request.RemiseRequest;
 import com.restart.delivery_service.dto.response.AffectationResponse;
 import com.restart.delivery_service.dto.response.EtaResponse;
+import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
@@ -163,5 +164,16 @@ public class DeliveryController {
     @GetMapping("/{id}/suivi")
     public Mono<SuiviResponse> suivi(@PathVariable UUID id) {
         return AppelantDelivery.identifiant().flatMap(sub -> livraisons.suivi(id, sub));
+    }
+
+    /**
+     * L'itinéraire routier à tracer sur la carte : de la position courante du
+     * livreur vers la destination. Rendu vide hors course, sans position, sans
+     * destination, ou si geo est injoignable. Appel séparé du suivi : le routage
+     * étant coûteux, l'écran le rafraîchit plus lentement que la position.
+     */
+    @GetMapping("/{id}/itineraire")
+    public Mono<ItineraireResponse> itineraire(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.itineraireCourant(id, sub));
     }
 }

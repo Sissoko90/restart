@@ -34,19 +34,20 @@ public class RoutageService {
         this.maxPoints = maxPoints;
     }
 
-    /** Distance/temps d'un point d'origine vers un point de destination. */
+    /** Distance, temps ET tracé routier d'un point d'origine vers une destination. */
     public Mono<ItineraireResponse> itineraire(double origLat, double origLng,
                                                double destLat, double destLng) {
         return Mono.defer(() -> {
             validerCoord(origLat, origLng);
             validerCoord(destLat, destLng);
-            return routingProvider.matrice(
-                            List.of(new RoutingProvider.Point(origLat, origLng)),
-                            List.of(new RoutingProvider.Point(destLat, destLng)))
-                    .map(grille -> {
-                        RoutingProvider.Trajet t = grille.get(0).get(0);
-                        return new ItineraireResponse(t.distanceKm(), t.dureeMinutes(), t.source());
-                    });
+            return routingProvider.itineraire(
+                            new RoutingProvider.Point(origLat, origLng),
+                            new RoutingProvider.Point(destLat, destLng))
+                    .map(it -> new ItineraireResponse(
+                            it.distanceKm(), it.dureeMinutes(), it.source(),
+                            it.geometrie().stream()
+                                    .map(p -> new ItineraireResponse.Point(p.lat(), p.lng()))
+                                    .toList()));
         });
     }
 

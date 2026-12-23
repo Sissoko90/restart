@@ -7,6 +7,7 @@ import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
+import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
@@ -238,6 +239,37 @@ public class LivraisonService {
                                     .defaultIfEmpty(new SuiviResponse(statut, true, pos, null, destination, trace)))
                             .defaultIfEmpty(new SuiviResponse(statut, true, null, null, destination, trace)));
         });
+    }
+
+    /**
+     * L'itinéraire routier de la position courante du livreur vers la destination,
+     * pour tracer la route sur la carte. 404 hors périmètre (IDOR). Vide — pas
+     * d'erreur — hors des états de suivi, sans position relevée, sans coordonnée de
+     * destination, ou si geo est injoignable : le tracé est une aide à l'affichage.
+     *
+     * <p>Endpoint DISTINCT de l'agrégat {@code /suivi} : il appelle le routage de
+     * geo (coûteux), donc l'écran le rafraîchit à une cadence plus lente que la
+     * position — on ne recalcule pas la route à chaque relevé.
+     */
+    public Mono<ItineraireResponse> itineraireCourant(UUID id, String sub) {
+        return chargerPourAcheteurOuLivreur(id, sub)
+                .filter(mission -> mission.getStatut().suiviPertinent())
+                .flatMap(mission -> {
+                    if (mission.getDestLatitude() == null || mission.getDestLongitude() == null) {
+                        return Mono.empty();
+                    }
+                    return suivi.derniere(mission.getId())
+                            .flatMap(pos -> geo.itineraire(pos.latitude(), pos.longitude(),
+                                            mission.getDestLatitude(), mission.getDestLongitude())
+                                    .map(LivraisonService::versItineraire));
+                });
+    }
+
+    private static ItineraireResponse versItineraire(ClientGeo.EstimationItineraire est) {
+        List<ItineraireResponse.Point> points = est.geometrie().stream()
+                .map(p -> new ItineraireResponse.Point(p.lat(), p.lng()))
+                .toList();
+        return new ItineraireResponse(est.distanceKm(), est.dureeMinutes(), est.source(), points);
     }
 
     /** Le point d'arrivée figé sur la mission, ou null si aucune coordonnée. */
