@@ -49,6 +49,7 @@ public class SuiviService {
 
     private static final String PREFIXE = "delivery:suivi:";
     private static final String PREFIXE_THROTTLE = "delivery:suivi:maj:";
+    private static final String PREFIXE_PROCHE = "delivery:suivi:proche:";
 
     private final ReactiveStringRedisTemplate redis;
     private final Duration ttl;
@@ -98,6 +99,17 @@ public class SuiviService {
     /** Oublie la position (mission close, annulée, ou effacement). Idempotent. */
     public Mono<Void> purger(UUID deliveryId) {
         return redis.delete(cle(deliveryId)).then();
+    }
+
+    /**
+     * Pose, en SET NX, le drapeau « proximité déjà annoncée » pour cette mission.
+     * {@code true} = c'était la PREMIÈRE fois (au déclencheur de notifier) ;
+     * {@code false} = l'annonce a déjà été faite (ne pas la répéter à chaque
+     * relevé). Le drapeau expire au bout de {@code ttl} : un seul « livreur
+     * proche » par mission tant qu'il tient.
+     */
+    public Mono<Boolean> marquerProche(UUID deliveryId, Duration ttl) {
+        return redis.opsForValue().setIfAbsent(PREFIXE_PROCHE + deliveryId, "1", ttl);
     }
 
     // ------------------------------------------------------------------

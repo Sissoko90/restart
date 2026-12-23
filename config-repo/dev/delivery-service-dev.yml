@@ -141,6 +141,12 @@ delivery:
   suivi:
     ttl-minutes: ${DELIVERY_SUIVI_TTL:15}
     intervalle-min-secondes: ${DELIVERY_SUIVI_INTERVALLE:2}
+    # « Livreur proche » : sous ce rayon (vol d'oiseau, calculé localement pour ne
+    # pas appeler geo à chaque relevé), l'acheteur est prévenu UNE fois. Le drapeau
+    # anti-rejeu vit en Redis le temps indiqué — assez long pour couvrir la fin de
+    # course, assez court pour ne pas survivre à la mission.
+    proche-metres: ${DELIVERY_SUIVI_PROCHE_METRES:800}
+    proche-ttl-minutes: ${DELIVERY_SUIVI_PROCHE_TTL:60}
 
 # ==========================================
 # Résilience des appels sortants (disjoncteur posé au point d'appel)

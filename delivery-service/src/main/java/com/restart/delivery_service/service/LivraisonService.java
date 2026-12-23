@@ -59,12 +59,13 @@ public class LivraisonService {
     private final ReglementService reglement;
     private final SuiviService suivi;
     private final ClientGeo geo;
+    private final DetecteurDeProximite proximite;
 
     public LivraisonService(LivraisonRepository livraisons, AffectationRepository affectations,
                             ReglementLigneRepository reglements, LivreurRepository livreurs,
                             MachineDeLivraison machine, DispatchService dispatch,
                             PreuveService preuves, ReglementService reglement, SuiviService suivi,
-                            ClientGeo geo) {
+                            ClientGeo geo, DetecteurDeProximite proximite) {
         this.livraisons = livraisons;
         this.affectations = affectations;
         this.reglements = reglements;
@@ -75,6 +76,7 @@ public class LivraisonService {
         this.reglement = reglement;
         this.suivi = suivi;
         this.geo = geo;
+        this.proximite = proximite;
     }
 
     // ================================================================
@@ -161,6 +163,7 @@ public class LivraisonService {
         return chargerPourLivreur(id, sub)
                 .flatMap(mission -> mission.getStatut().suiviPertinent()
                         ? suivi.ecrire(mission.getId(), req)
+                                .then(proximite.evaluer(mission, req.latitude(), req.longitude()))
                         : Mono.error(DeliveryException.conflit(
                                 "Position hors course : statut " + mission.getStatut())));
     }

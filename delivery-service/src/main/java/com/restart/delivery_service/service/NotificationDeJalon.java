@@ -57,7 +57,25 @@ public class NotificationDeJalon {
      * gabarit pour cet etat, ou sans acheteur a joindre, ne fait rien.
      */
     public Mono<Void> surTransition(StatutLivraison vers, Livraison mission) {
-        String modele = modelePour(vers);
+        return publier(modelePour(vers), mission);
+    }
+
+    /**
+     * Annonce que le livreur APPROCHE de la destination. Declenche par la
+     * detection de proximite (hors machine a etats : ce n'est pas une transition
+     * d'etat mais un evenement derive de la position).
+     */
+    public Mono<Void> annoncerProximite(Livraison mission) {
+        return publier("livraison.proche", mission);
+    }
+
+    /**
+     * Publie une notification de livraison vers l'acheteur : IN_APP + PUSH (FCM),
+     * urgence NORMALE, best-effort. Sans gabarit, ou sans acheteur a joindre, ne
+     * fait rien. Point commun des jalons et de l'annonce de proximite : memes
+     * canaux, memes variables, un seul endroit qui compose la demande.
+     */
+    private Mono<Void> publier(String modele, Livraison mission) {
         if (modele == null || mission.getAuthUserId() == null) {
             return Mono.empty();
         }
