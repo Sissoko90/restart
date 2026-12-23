@@ -205,15 +205,23 @@ public class LivraisonService {
     public Mono<SuiviResponse> suivi(UUID id, String sub) {
         return chargerPourAcheteurOuLivreur(id, sub).flatMap(mission -> {
             StatutLivraison statut = mission.getStatut();
+            SuiviResponse.Destination destination = destinationDe(mission);
             if (!statut.suiviPertinent()) {
-                return Mono.just(new SuiviResponse(statut, false, null, null));
+                return Mono.just(new SuiviResponse(statut, false, null, null, destination));
             }
             return suivi.derniere(mission.getId())
                     .flatMap(pos -> etaDepuis(mission, pos)
-                            .map(eta -> new SuiviResponse(statut, true, pos, eta))
-                            .defaultIfEmpty(new SuiviResponse(statut, true, pos, null)))
-                    .defaultIfEmpty(new SuiviResponse(statut, true, null, null));
+                            .map(eta -> new SuiviResponse(statut, true, pos, eta, destination))
+                            .defaultIfEmpty(new SuiviResponse(statut, true, pos, null, destination)))
+                    .defaultIfEmpty(new SuiviResponse(statut, true, null, null, destination));
         });
+    }
+
+    /** Le point d'arrivée figé sur la mission, ou null si aucune coordonnée. */
+    private static SuiviResponse.Destination destinationDe(Livraison mission) {
+        return mission.getDestLatitude() != null && mission.getDestLongitude() != null
+                ? new SuiviResponse.Destination(mission.getDestLatitude(), mission.getDestLongitude())
+                : null;
     }
 
     /**

@@ -21,10 +21,24 @@ import com.restart.delivery_service.enums.StatutLivraison;
  * remise). Hors de cette fenêtre, {@code position} et {@code eta} sont nuls — et
  * dans la fenêtre ils peuvent l'être aussi, tant qu'aucun relevé n'est arrivé ou
  * si geo est injoignable : l'écran affiche alors le statut seul.
+ *
+ * <h2>La destination accompagne le suivi</h2>
+ *
+ * {@code destination} porte le point d'arrivée (instantané figé sur la mission),
+ * pour que la carte situe le colis ET son but, et trace le trajet. Nul quand la
+ * mission n'a pas de coordonnées d'arrivée (le vendeur n'a jamais posé de point) :
+ * la carte montre alors le livreur seul. Ce n'est PAS une donnée vive comme la
+ * position — elle ne bouge pas — mais on la joint ici pour que l'écran de suivi
+ * ait tout en un appel.
  */
 public record SuiviResponse(
         StatutLivraison statut,
         boolean suiviActif,
         PositionResponse position,
-        EtaResponse eta) {
+        EtaResponse eta,
+        Destination destination) {
+
+    /** Le point d'arrivée de la livraison (snapshot). */
+    public record Destination(double latitude, double longitude) {
+    }
 }
