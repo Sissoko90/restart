@@ -2,6 +2,8 @@ package com.restart.delivery_service.dto.response;
 
 import com.restart.delivery_service.enums.StatutLivraison;
 
+import java.util.List;
+
 /**
  * L'état du suivi d'une mission en UN appel, pour l'écran de l'acheteur.
  *
@@ -30,13 +32,23 @@ import com.restart.delivery_service.enums.StatutLivraison;
  * la carte montre alors le livreur seul. Ce n'est PAS une donnée vive comme la
  * position — elle ne bouge pas — mais on la joint ici pour que l'écran de suivi
  * ait tout en un appel.
+ *
+ * <h2>La piste de pain trace le chemin parcouru</h2>
+ *
+ * {@code trace} est la suite des positions récentes du livreur, du plus ancien
+ * au plus récent, pour que la carte dessine le trajet DÉJÀ fait et pas seulement
+ * le point courant. Liste TOUJOURS présente (jamais nulle) mais vide hors de la
+ * fenêtre de suivi ou tant qu'aucun point n'a été relevé : un tableau vide se
+ * dessine comme « pas encore de chemin », sans cas particulier côté écran. On la
+ * joint à l'agrégat pour que la carte se redessine entièrement en un seul appel.
  */
 public record SuiviResponse(
         StatutLivraison statut,
         boolean suiviActif,
         PositionResponse position,
         EtaResponse eta,
-        Destination destination) {
+        Destination destination,
+        List<PointTrace> trace) {
 
     /** Le point d'arrivée de la livraison (snapshot). */
     public record Destination(double latitude, double longitude) {

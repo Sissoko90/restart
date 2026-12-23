@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.restart.delivery_service.dto.request.PositionRequest;
+import com.restart.delivery_service.dto.response.PointTrace;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -50,10 +52,14 @@ public class SuiviService {
     private static final String PREFIXE = "delivery:suivi:";
     private static final String PREFIXE_THROTTLE = "delivery:suivi:maj:";
     private static final String PREFIXE_PROCHE = "delivery:suivi:proche:";
+    private static final String PREFIXE_TRACE = "delivery:trace:";
+    private static final String PREFIXE_TRACE_THROTTLE = "delivery:trace:maj:";
 
     private final ReactiveStringRedisTemplate redis;
     private final Duration ttl;
     private final Duration intervalleMin;
+    private final int traceMax;
+    private final Duration traceIntervalle;
 
     // ObjectMapper DÉDIÉ à la (dé)sérialisation Redis : Jackson 2 + module temps,
     // instants en ISO (pas en timestamp), tolérant aux champs inconnus pour qu'un
@@ -65,10 +71,14 @@ public class SuiviService {
 
     public SuiviService(ReactiveStringRedisTemplate redis,
                         @Value("${delivery.suivi.ttl-minutes:15}") long ttlMinutes,
-                        @Value("${delivery.suivi.intervalle-min-secondes:2}") long intervalleSecondes) {
+                        @Value("${delivery.suivi.intervalle-min-secondes:2}") long intervalleSecondes,
+                        @Value("${delivery.suivi.trace-max:60}") int traceMax,
+                        @Value("${delivery.suivi.trace-intervalle-secondes:30}") long traceIntervalleSecondes) {
         this.redis = redis;
         this.ttl = Duration.ofMinutes(ttlMinutes);
         this.intervalleMin = Duration.ofSeconds(Math.max(0, intervalleSecondes));
+        this.traceMax = Math.max(1, traceMax);
+        this.traceIntervalle = Duration.ofSeconds(Math.max(0, traceIntervalleSecondes));
     }
 
     /**
@@ -79,15 +89,18 @@ public class SuiviService {
      * normal qui relève un peu trop souvent.
      */
     public Mono<Void> ecrire(UUID deliveryId, PositionRequest req) {
+        // Position courante et point de piste partagent le MÊME horodatage : ce
+        // sont deux vues du même relevé, pas deux instants.
+        Instant maintenant = Instant.now();
         PositionResponse position = new PositionResponse(
                 req.latitude(), req.longitude(), req.capDegres(),
-                req.vitesseKmh(), req.precisionMetres(), Instant.now());
+                req.vitesseKmh(), req.precisionMetres(), maintenant);
+        PointTrace point = new PointTrace(req.latitude(), req.longitude(), maintenant);
 
-        return autoriseMaintenant(deliveryId)
-                .flatMap(ok -> Boolean.TRUE.equals(ok)
-                        ? serialiser(position).flatMap(valeur ->
-                                redis.opsForValue().set(cle(deliveryId), valeur, ttl).then())
-                        : Mono.empty());
+        // Les deux écritures ont des cadences propres (la position est fine, la
+        // piste plus espacée) : on les mène de front, chacune gardée par son
+        // propre anti-flood.
+        return Mono.when(ecrireCourante(deliveryId, position), ajouterTrace(deliveryId, point));
     }
 
     /** La dernière position connue, ou vide si aucune (livreur pas encore en mouvement). */
@@ -96,9 +109,24 @@ public class SuiviService {
                 .flatMap(valeur -> deserialiser(deliveryId, valeur));
     }
 
-    /** Oublie la position (mission close, annulée, ou effacement). Idempotent. */
+    /**
+     * La piste de pain : les positions récentes, du plus ancien au plus récent,
+     * pour tracer le chemin parcouru. Liste vide tant qu'aucun point n'a été
+     * relevé. Un point illisible est sauté, pas une erreur : la piste est une
+     * aide à l'affichage, jamais une pièce dont dépend le suivi.
+     */
+    public Mono<List<PointTrace>> trace(UUID deliveryId) {
+        return redis.opsForList().range(traceCle(deliveryId), 0, -1)
+                .flatMap(valeur -> deserialiserTrace(deliveryId, valeur))
+                .collectList();
+    }
+
+    /**
+     * Oublie la position ET la piste (mission close, annulée, ou effacement).
+     * Idempotent : supprimer une clé absente ne coûte rien.
+     */
     public Mono<Void> purger(UUID deliveryId) {
-        return redis.delete(cle(deliveryId)).then();
+        return redis.delete(cle(deliveryId), traceCle(deliveryId)).then();
     }
 
     /**
@@ -114,6 +142,32 @@ public class SuiviService {
 
     // ------------------------------------------------------------------
 
+    /** Écrit la position courante (TTL) si l'anti-flood fin l'autorise. */
+    private Mono<Void> ecrireCourante(UUID deliveryId, PositionResponse position) {
+        return autoriseMaintenant(deliveryId)
+                .flatMap(ok -> Boolean.TRUE.equals(ok)
+                        ? serialiser(position).flatMap(valeur ->
+                                redis.opsForValue().set(cle(deliveryId), valeur, ttl).then())
+                        : Mono.empty());
+    }
+
+    /**
+     * Ajoute un point à la piste si l'anti-flood PROPRE à la piste l'autorise
+     * (cadence plus espacée que la position courante), puis borne la file aux
+     * {@code trace-max} derniers points et rafraîchit le TTL. La file disparaît
+     * donc comme la position : passé le TTL sans relevé, plus de piste.
+     */
+    private Mono<Void> ajouterTrace(UUID deliveryId, PointTrace point) {
+        return autoriseTrace(deliveryId)
+                .flatMap(ok -> Boolean.TRUE.equals(ok)
+                        ? serialiserTrace(point).flatMap(valeur ->
+                                redis.opsForList().rightPush(traceCle(deliveryId), valeur)
+                                        .then(redis.opsForList().trim(traceCle(deliveryId), -traceMax, -1))
+                                        .then(redis.expire(traceCle(deliveryId), ttl))
+                                        .then())
+                        : Mono.empty());
+    }
+
     /**
      * Pose un jeton d'anti-flood en SET NX avec expiration = intervalle minimal.
      * {@code true} = c'était libre, on écrit ; {@code false} = un relevé est déjà
@@ -126,8 +180,31 @@ public class SuiviService {
         return redis.opsForValue().setIfAbsent(throttle(deliveryId), "1", intervalleMin);
     }
 
+    /** Anti-flood dédié à la piste : un point au plus par {@code trace-intervalle}. */
+    private Mono<Boolean> autoriseTrace(UUID deliveryId) {
+        if (traceIntervalle.isZero()) {
+            return Mono.just(true);
+        }
+        return redis.opsForValue().setIfAbsent(traceThrottle(deliveryId), "1", traceIntervalle);
+    }
+
     private Mono<String> serialiser(PositionResponse position) {
         return Mono.fromCallable(() -> json.writeValueAsString(position));
+    }
+
+    private Mono<String> serialiserTrace(PointTrace point) {
+        return Mono.fromCallable(() -> json.writeValueAsString(point));
+    }
+
+    private Mono<PointTrace> deserialiserTrace(UUID deliveryId, String valeur) {
+        return Mono.fromCallable(() -> json.readValue(valeur, PointTrace.class))
+                .onErrorResume(e -> {
+                    // Même règle qu'à la position : un point illisible est sauté,
+                    // pas journalisé en clair (coordonnées = donnée personnelle).
+                    log.warn("Point de piste illisible pour la mission {} : {}",
+                            deliveryId, e.getClass().getSimpleName());
+                    return Mono.empty();
+                });
     }
 
     private Mono<PositionResponse> deserialiser(UUID deliveryId, String valeur) {
@@ -151,5 +228,13 @@ public class SuiviService {
 
     private String throttle(UUID deliveryId) {
         return PREFIXE_THROTTLE + deliveryId;
+    }
+
+    private String traceCle(UUID deliveryId) {
+        return PREFIXE_TRACE + deliveryId;
+    }
+
+    private String traceThrottle(UUID deliveryId) {
+        return PREFIXE_TRACE_THROTTLE + deliveryId;
     }
 }

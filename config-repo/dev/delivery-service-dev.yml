@@ -141,6 +141,12 @@ delivery:
   suivi:
     ttl-minutes: ${DELIVERY_SUIVI_TTL:15}
     intervalle-min-secondes: ${DELIVERY_SUIVI_INTERVALLE:2}
+    # Piste de pain (breadcrumb) : le chemin parcouru, tracé sur la carte. Cadence
+    # PROPRE (plus espacée que la position courante) et file bornée — trace-max
+    # points espacés de trace-intervalle couvrent la dernière demi-heure environ,
+    # sans accumuler des milliers de points. La file partage le TTL de la position.
+    trace-max: ${DELIVERY_SUIVI_TRACE_MAX:60}
+    trace-intervalle-secondes: ${DELIVERY_SUIVI_TRACE_INTERVALLE:30}
     # « Livreur proche » : sous ce rayon (vol d'oiseau, calculé localement pour ne
     # pas appeler geo à chaque relevé), l'acheteur est prévenu UNE fois. Le drapeau
     # anti-rejeu vit en Redis le temps indiqué — assez long pour couvrir la fin de

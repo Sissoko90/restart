@@ -207,13 +207,18 @@ public class LivraisonService {
             StatutLivraison statut = mission.getStatut();
             SuiviResponse.Destination destination = destinationDe(mission);
             if (!statut.suiviPertinent()) {
-                return Mono.just(new SuiviResponse(statut, false, null, null, destination));
+                // Hors fenêtre : ni position, ni ETA, ni piste (purgée à la sortie
+                // de course) — mais le statut et la destination restent utiles.
+                return Mono.just(new SuiviResponse(statut, false, null, null, destination, List.of()));
             }
-            return suivi.derniere(mission.getId())
-                    .flatMap(pos -> etaDepuis(mission, pos)
-                            .map(eta -> new SuiviResponse(statut, true, pos, eta, destination))
-                            .defaultIfEmpty(new SuiviResponse(statut, true, pos, null, destination)))
-                    .defaultIfEmpty(new SuiviResponse(statut, true, null, null, destination));
+            // La piste est lue d'abord (liste toujours émise, vide si rien), puis la
+            // position UNE fois, qui sert aussi à l'ETA. Tout part en un seul appel.
+            return suivi.trace(mission.getId()).flatMap(trace ->
+                    suivi.derniere(mission.getId())
+                            .flatMap(pos -> etaDepuis(mission, pos)
+                                    .map(eta -> new SuiviResponse(statut, true, pos, eta, destination, trace))
+                                    .defaultIfEmpty(new SuiviResponse(statut, true, pos, null, destination, trace)))
+                            .defaultIfEmpty(new SuiviResponse(statut, true, null, null, destination, trace)));
         });
     }
 
