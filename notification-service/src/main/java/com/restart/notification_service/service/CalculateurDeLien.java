@@ -32,6 +32,7 @@ public final class CalculateurDeLien {
     private static final String COMPTE_MA_BOUTIQUE = "/compte/ma-boutique";
     private static final String VENDEUR = "/vendeur";
     private static final String ADMINISTRATION = "/administration";
+    private static final String SUIVI = "/suivi";
 
     private CalculateurDeLien() {
     }
@@ -72,6 +73,14 @@ public final class CalculateurDeLien {
         // Quotas et alertes d'exploitation : destines a l'administration.
         if (modele.startsWith("quota.") || modele.startsWith("exploitation.")) {
             return ADMINISTRATION;
+        }
+        // Jalons de livraison : vers l'ecran de suivi de LA commande. Le suivi
+        // est indexe par commande (route frontend /suivi/:orderId), aussi un clic
+        // n'a de destination precise que si la variable commandeId accompagne la
+        // notification ; sans elle, le suivi general reste une destination utile.
+        if (modele.startsWith("livraison.")) {
+            String commandeId = variables == null ? null : variables.get("commandeId");
+            return commandeId == null || commandeId.isBlank() ? SUIVI : SUIVI + "/" + commandeId;
         }
         return switch (modele) {
             case "compte.bienvenue" -> COMPTE;

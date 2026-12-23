@@ -45,6 +45,7 @@ class MachineDeLivraisonTest {
     private LivraisonRepository livraisons;
     private TransitionLivraisonRepository historique;
     private SuiviService suivi;
+    private NotificationDeJalon jalons;
     private MachineDeLivraison machine;
 
     private Livraison livraison;
@@ -54,7 +55,8 @@ class MachineDeLivraisonTest {
         livraisons = mock(LivraisonRepository.class);
         historique = mock(TransitionLivraisonRepository.class);
         suivi = mock(SuiviService.class);
-        machine = new MachineDeLivraison(livraisons, historique, suivi);
+        jalons = mock(NotificationDeJalon.class);
+        machine = new MachineDeLivraison(livraisons, historique, suivi, jalons);
 
         livraison = new Livraison();
         livraison.setId(UUID.randomUUID());
@@ -65,6 +67,9 @@ class MachineDeLivraisonTest {
                 .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
         // La purge de position réussit sans effet observable, par défaut.
         when(suivi.purger(any(UUID.class))).thenReturn(Mono.empty());
+        // Le jalon de notification, best-effort, ne rend rien d'observable.
+        when(jalons.surTransition(any(StatutLivraison.class), any(Livraison.class)))
+                .thenReturn(Mono.empty());
     }
 
     /** Le verrou de la base : 1 si l'état attendu correspond, 0 sinon. */
@@ -268,6 +273,55 @@ class MachineDeLivraisonTest {
                     RoleDeTransition.LIVREUR, null).block();
 
             verify(suivi, never()).purger(any(UUID.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Les jalons notifient l'acheteur")
+    class Jalons {
+
+        /**
+         * Un jalon (ici COLLECTEE) annonce la progression à l'acheteur, avec la
+         * mission RECHARGÉE (son nouvel état) — pas celle lue en entrée.
+         */
+        @Test
+        @DisplayName("une transition de jalon publie une notification")
+        void transitionDeJalonNotifie() {
+            livraison.setStatut(StatutLivraison.AFFECTEE);
+            laBaseEstA(StatutLivraison.AFFECTEE);
+            Livraison apres = new Livraison();
+            apres.setId(livraison.getId());
+            apres.setStatut(StatutLivraison.COLLECTEE);
+            when(livraisons.findById(eq(livraison.getId()))).thenReturn(Mono.just(apres));
+
+            machine.faireAvancer(livraison, StatutLivraison.COLLECTEE, "un-livreur",
+                    RoleDeTransition.LIVREUR, null).block();
+
+            verify(jalons).surTransition(StatutLivraison.COLLECTEE, apres);
+        }
+
+        /**
+         * Même un jalon qui échoue à l'émission ne fait pas échouer la transition :
+         * elle est l'écriture qui compte, la notification est best-effort.
+         */
+        @Test
+        @DisplayName("un jalon en échec ne fait pas échouer la transition")
+        void jalonEnEchecNeCassePasLaTransition() {
+            livraison.setStatut(StatutLivraison.AFFECTEE);
+            laBaseEstA(StatutLivraison.AFFECTEE);
+            Livraison apres = new Livraison();
+            apres.setId(livraison.getId());
+            apres.setStatut(StatutLivraison.COLLECTEE);
+            when(livraisons.findById(eq(livraison.getId()))).thenReturn(Mono.just(apres));
+            when(jalons.surTransition(any(StatutLivraison.class), any(Livraison.class)))
+                    .thenReturn(Mono.error(new RuntimeException("bus indisponible")));
+
+            // La transition aboutit malgré l'échec du jalon.
+            StepVerifier.create(machine.faireAvancer(livraison, StatutLivraison.COLLECTEE,
+                            "un-livreur", RoleDeTransition.LIVREUR, null))
+                    .assertNext(rendue -> assertThat(rendue.getStatut())
+                            .isEqualTo(StatutLivraison.COLLECTEE))
+                    .verifyComplete();
         }
     }
 }

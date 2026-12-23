@@ -62,13 +62,16 @@ public class MachineDeLivraison {
     private final LivraisonRepository livraisons;
     private final TransitionLivraisonRepository historique;
     private final SuiviService suivi;
+    private final NotificationDeJalon jalons;
 
     public MachineDeLivraison(LivraisonRepository livraisons,
                               TransitionLivraisonRepository historique,
-                              SuiviService suivi) {
+                              SuiviService suivi,
+                              NotificationDeJalon jalons) {
         this.livraisons = livraisons;
         this.historique = historique;
         this.suivi = suivi;
+        this.jalons = jalons;
     }
 
     /**
@@ -117,8 +120,31 @@ public class MachineDeLivraison {
                     return inscrireAuRegistre(livraison.getId(), depuis, vers, parQui, role, motif)
                             .then(livraisons.findById(livraison.getId()))
                             .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                            .flatMap(rechargee -> purgerSiSuiviTermine(depuis, vers, rechargee.getId())
+                            .flatMap(rechargee -> effetsApresTransition(depuis, vers, rechargee)
                                     .thenReturn(rechargee));
+                });
+    }
+
+    /**
+     * Les effets de bord d'une transition REUSSIE, tous best-effort : ils ne
+     * doivent jamais faire echouer la transition, qui, elle, est deja ecrite. La
+     * purge d'abord (la position n'a plus d'objet), puis le jalon (l'acheteur est
+     * prevenu). Ces effets ne sont pas transactionnels — Redis et Kafka ne
+     * participent pas au verrou R2DBC — et c'est voulu : une notification differee
+     * ou une position survivant a son TTL sont des incidents mineurs, pas des
+     * raisons de perdre une transition d'etat.
+     */
+    private Mono<Void> effetsApresTransition(StatutLivraison depuis, StatutLivraison vers,
+                                             Livraison rechargee) {
+        return purgerSiSuiviTermine(depuis, vers, rechargee.getId())
+                .then(jalons.surTransition(vers, rechargee))
+                // Garde de dernier recours : la transition est deja ecrite, aucun
+                // effet de bord ne doit la faire echouer apres coup, meme si un
+                // collaborateur manquait a sa discipline best-effort.
+                .onErrorResume(e -> {
+                    log.warn("Effet post-transition {}->{} echoue pour {} : {}",
+                            depuis, vers, rechargee.getId(), e.getClass().getSimpleName());
+                    return Mono.empty();
                 });
     }
 
