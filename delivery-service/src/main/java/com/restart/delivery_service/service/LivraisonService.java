@@ -60,12 +60,14 @@ public class LivraisonService {
     private final SuiviService suivi;
     private final ClientGeo geo;
     private final DetecteurDeProximite proximite;
+    private final PositionLivreurService positionsLivreur;
 
     public LivraisonService(LivraisonRepository livraisons, AffectationRepository affectations,
                             ReglementLigneRepository reglements, LivreurRepository livreurs,
                             MachineDeLivraison machine, DispatchService dispatch,
                             PreuveService preuves, ReglementService reglement, SuiviService suivi,
-                            ClientGeo geo, DetecteurDeProximite proximite) {
+                            ClientGeo geo, DetecteurDeProximite proximite,
+                            PositionLivreurService positionsLivreur) {
         this.livraisons = livraisons;
         this.affectations = affectations;
         this.reglements = reglements;
@@ -77,6 +79,7 @@ public class LivraisonService {
         this.suivi = suivi;
         this.geo = geo;
         this.proximite = proximite;
+        this.positionsLivreur = positionsLivreur;
     }
 
     // ================================================================
@@ -166,6 +169,21 @@ public class LivraisonService {
                                 .then(proximite.evaluer(mission, req.latitude(), req.longitude()))
                         : Mono.error(DeliveryException.conflit(
                                 "Position hors course : statut " + mission.getStatut())));
+    }
+
+    /**
+     * Le livreur signale SA position courante (indépendamment d'une mission), pour
+     * le classement du dispatch par proximité. L'identité vient du jeton : on
+     * résout le profil livreur par {@code authUserId}. 404 si l'appelant n'est pas
+     * un livreur connu — l'endpoint n'a de sens que pour la flotte. On n'exige ni
+     * mission en cours (un livreur disponible a une position utile au dispatch) ni
+     * statut actif (un livreur inactif n'est de toute façon pas candidat).
+     */
+    public Mono<Void> enregistrerPositionLivreur(String sub, PositionRequest req) {
+        return livreurs.findByAuthUserId(sub)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(livreur -> positionsLivreur.signaler(
+                        livreur.getId(), req.latitude(), req.longitude()));
     }
 
     /**

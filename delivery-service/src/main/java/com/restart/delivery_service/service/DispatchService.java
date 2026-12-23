@@ -45,15 +45,18 @@ import java.util.stream.Collectors;
  * même temps : le premier gagne, le second reçoit un conflit. C'est le modèle
  * « diffusion puis premier arrivé », sûr parce que la course est tranchée en base.
  *
- * <h2>Le score auto, et ce qu'il n'utilise pas encore</h2>
+ * <h2>Le score auto : zone, capacité, proximité</h2>
  *
- * Le classement s'appuie sur ce que delivery SAIT aujourd'hui : rattachement de
- * zone et capacité disponible, pondérés par une règle VERSIONNÉE. Il n'utilise
- * PAS le temps routier réel (matrice geo) : celui-ci exige la POSITION des
- * livreurs, qui relève du suivi temps réel (P3, différé). Tant que les positions
- * n'existent pas, un classement « à vol d'oiseau » serait une fausse précision.
- * La couture est prête (poids + version en configuration) : le jour où les
- * positions arrivent, le temps routier devient un terme de plus dans ce score.
+ * Le classement s'appuie sur ce que delivery SAIT : rattachement de zone,
+ * capacité disponible, et — depuis que l'appli livreur transmet sa position
+ * ({@link PositionLivreurService}) — la PROXIMITÉ du livreur au point de
+ * collecte. La proximité est à vol d'oiseau (haversine local), pas en temps
+ * routier réel : le temps routier (matrice geo) reste différé — il traverse
+ * geo-service et pondérerait plus justement, mais la distance directe suffit à
+ * préférer un livreur proche d'un livreur à l'autre bout de la ville. Un livreur
+ * sans position fraîche n'a pas de bonus de proximité, mais reste candidat : la
+ * proximité est un INDICE de plus, pas une barrière. Tout est pondéré par une
+ * règle VERSIONNÉE (poids + version en configuration).
  *
  * <h2>Zone = indice, pas barrière (flotte interne)</h2>
  *
@@ -75,21 +78,26 @@ public class DispatchService {
     private final PartenaireRepository partenaires;
     private final ColisRepository colis;
     private final MachineDeLivraison machine;
+    private final PositionLivreurService positions;
 
     private final long offreTtlSecondes;
     private final int broadcastMax;
     private final double poidsZone;
     private final double poidsCharge;
+    private final double poidsProximite;
+    private final double proximiteRayonMetres;
     private final String versionRegle;
 
     public DispatchService(LivraisonRepository livraisons, AffectationRepository affectations,
                            LivreurRepository livreurs, VehiculeRepository vehicules,
                            PartenaireRepository partenaires, ColisRepository colis,
-                           MachineDeLivraison machine,
+                           MachineDeLivraison machine, PositionLivreurService positions,
                            @Value("${delivery.dispatch.offre-ttl-secondes:900}") long offreTtlSecondes,
                            @Value("${delivery.dispatch.broadcast-max:5}") int broadcastMax,
                            @Value("${delivery.dispatch.poids-zone:100}") double poidsZone,
                            @Value("${delivery.dispatch.poids-charge:50}") double poidsCharge,
+                           @Value("${delivery.dispatch.poids-proximite:120}") double poidsProximite,
+                           @Value("${delivery.dispatch.proximite-rayon-metres:5000}") double proximiteRayonMetres,
                            @Value("${delivery.dispatch.version:v1}") String versionRegle) {
         this.livraisons = livraisons;
         this.affectations = affectations;
@@ -98,10 +106,13 @@ public class DispatchService {
         this.partenaires = partenaires;
         this.colis = colis;
         this.machine = machine;
+        this.positions = positions;
         this.offreTtlSecondes = offreTtlSecondes;
         this.broadcastMax = broadcastMax;
         this.poidsZone = poidsZone;
         this.poidsCharge = poidsCharge;
+        this.poidsProximite = poidsProximite;
+        this.proximiteRayonMetres = proximiteRayonMetres;
         this.versionRegle = versionRegle;
     }
 
@@ -160,19 +171,35 @@ public class DispatchService {
                                         .flatMap(c -> estCompatible(c, poids)
                                                 .flatMap(ok -> ok ? Mono.just(c) : Mono.empty()))
                                         .collectList()
-                                        .flatMap(candidats -> creerOffresClassees(
-                                                mission, candidats, parQui)))));
+                                        .flatMap(candidats -> distancesDepuisCollecte(mission, candidats)
+                                                .flatMap(distances -> creerOffresClassees(
+                                                        mission, candidats, distances, parQui))))));
     }
 
-    private Mono<List<Affectation>> creerOffresClassees(Livraison mission,
-                                                        List<Livreur> candidats, String parQui) {
+    /**
+     * Les distances des candidats au point de collecte, ou une carte vide quand
+     * la mission n'a pas de coordonnées de collecte (boutique sans pin) : sans
+     * elles, la proximité ne joue pour personne, le reste du score départage.
+     */
+    private Mono<java.util.Map<UUID, Double>> distancesDepuisCollecte(Livraison mission,
+                                                                      List<Livreur> candidats) {
+        if (mission.getCollecteLatitude() == null || mission.getCollecteLongitude() == null) {
+            return Mono.just(java.util.Map.of());
+        }
+        return positions.distancesDepuis(mission.getCollecteLatitude(), mission.getCollecteLongitude(),
+                candidats.stream().map(Livreur::getId).toList());
+    }
+
+    private Mono<List<Affectation>> creerOffresClassees(Livraison mission, List<Livreur> candidats,
+                                                        java.util.Map<UUID, Double> distances, String parQui) {
         if (candidats.isEmpty()) {
             log.info("Dispatch auto : aucun candidat pour la mission {} — reste dispatchable",
                     mission.getReferenceUnique());
             return Mono.just(List.of());
         }
         List<Livreur> classes = candidats.stream()
-                .sorted(Comparator.comparingDouble((Livreur l) -> score(mission, l)).reversed()
+                .sorted(Comparator.comparingDouble((Livreur l) -> score(mission, l, distances.get(l.getId())))
+                        .reversed()
                         // Départage déterministe : à score égal, un ordre stable
                         // évite qu'un même vivier produise des diffusions
                         // différentes d'un passage à l'autre.
@@ -184,7 +211,8 @@ public class DispatchService {
         for (int i = 0; i < classes.size(); i++) {
             Livreur l = classes.get(i);
             offres.add(enregistrerOffre(mission.getId(), TypePrestation.INTERNAL_FLEET,
-                    l.getId(), null, BigDecimal.valueOf(score(mission, l)), i + 1, parQui));
+                    l.getId(), null, BigDecimal.valueOf(score(mission, l, distances.get(l.getId()))),
+                    i + 1, parQui));
         }
         return Flux.concat(offres).collectList();
     }
@@ -299,8 +327,12 @@ public class DispatchService {
                 .defaultIfEmpty(true);
     }
 
-    /** Le score versionné : zone (bonus) + capacité disponible. Plus haut = mieux. */
-    private double score(Livraison mission, Livreur livreur) {
+    /**
+     * Le score versionné : zone (bonus) + capacité disponible + proximité. Plus
+     * haut = mieux. {@code distanceMetres} est la distance du livreur au point de
+     * collecte (null s'il n'a pas de position fraîche — proximité inconnue).
+     */
+    private double score(Livraison mission, Livreur livreur, Double distanceMetres) {
         double s = 0d;
         if (mission.getZoneId() != null && mission.getZoneId().equals(livreur.getZoneBaseId())) {
             s += poidsZone;
@@ -314,7 +346,24 @@ public class DispatchService {
             // Capacité non plafonnée / inconnue : terme neutre, ni favorisé ni pénalisé.
             s += poidsCharge * 0.5d;
         }
+        s += bonusProximite(distanceMetres, proximiteRayonMetres, poidsProximite);
         return s;
+    }
+
+    /**
+     * Le bonus de proximité : PLEIN au point de collecte, décroît linéairement
+     * jusqu'à zéro au rayon, nul au-delà. Nul aussi quand la distance est inconnue
+     * (livreur sans position fraîche) : un candidat sans position n'est ni
+     * favorisé ni exclu, il est simplement départagé par le reste du score. Un
+     * bonus toujours positif ou nul, jamais une pénalité — la proximité relève
+     * (comme la zone) et n'abaisse personne. Statique et pur : testable seul.
+     */
+    static double bonusProximite(Double distanceMetres, double rayonMetres, double poids) {
+        if (distanceMetres == null || rayonMetres <= 0) {
+            return 0d;
+        }
+        double proche = Math.max(0d, 1d - distanceMetres / rayonMetres);
+        return poids * proche;
     }
 
     /**

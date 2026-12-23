@@ -113,6 +113,19 @@ public class DeliveryController {
     // --- Suivi temps réel (P3) ---
 
     /**
+     * Le livreur signale SA position courante, hors de toute mission, pour nourrir
+     * le classement du dispatch par proximité. 204 : prise en compte. 404 si
+     * l'appelant n'est pas un livreur connu. Distinct de {@code /{id}/position},
+     * qui est la position liée à UNE course (vue par l'acheteur) ; celle-ci est
+     * celle du livreur lui-même, qu'il soit en course ou disponible.
+     */
+    @PostMapping("/livreurs/moi/position")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> positionLivreur(@Valid @RequestBody PositionRequest req) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.enregistrerPositionLivreur(sub, req));
+    }
+
+    /**
      * Le livreur transmet sa position courante pendant la course. 204 : la
      * position est prise en compte (ou ignorée en silence par l'anti-flood).
      * 409 si la mission n'est pas en cours (rien à suivre).
