@@ -21,6 +21,20 @@ public interface LivraisonRepository extends ReactiveCrudRepository<Livraison, U
 
     Flux<Livraison> findByAuthUserIdOrderByCreatedAtDesc(String authUserId);
 
+    /**
+     * Les missions ACTIVES d'un livreur (affectée, collectée, en livraison), pour
+     * SON portail : les courses en cours sur lesquelles il peut encore agir. Les
+     * états terminaux (livrée, close, échouée…) en sont exclus — l'historique est
+     * une autre vue. Les plus récentes d'abord.
+     */
+    @Query("""
+            SELECT * FROM delivery
+             WHERE livreur_id = :livreurId
+               AND statut IN ('AFFECTEE', 'COLLECTEE', 'EN_LIVRAISON')
+             ORDER BY created_at DESC
+            """)
+    Flux<Livraison> missionsActivesDuLivreur(UUID livreurId);
+
     Flux<Livraison> findByBoutiqueIdOrderByCreatedAtDesc(UUID boutiqueId);
 
     Flux<Livraison> findAllByOrderByCreatedAtDesc(Pageable pageable);

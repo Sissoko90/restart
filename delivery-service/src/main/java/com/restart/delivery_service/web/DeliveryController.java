@@ -6,6 +6,8 @@ import com.restart.delivery_service.dto.response.AffectationResponse;
 import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
+import com.restart.delivery_service.dto.response.LivreurResponse;
+import com.restart.delivery_service.dto.response.OffreLivreurResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.service.LivraisonService;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -59,6 +62,26 @@ public class DeliveryController {
     @GetMapping("/commande/{commandeId}")
     public Mono<LivraisonResponse> parCommande(@PathVariable UUID commandeId) {
         return AppelantDelivery.identifiant().flatMap(sub -> livraisons.parCommande(commandeId, sub));
+    }
+
+    // --- Livreur : son portail (découvrir offres et missions) ---
+
+    /** Mon profil de livreur. 404 si l'appelant n'est pas un livreur enregistré. */
+    @GetMapping("/livreurs/moi")
+    public Mono<LivreurResponse> monProfilLivreur() {
+        return AppelantDelivery.identifiant().flatMap(livraisons::monProfilLivreur);
+    }
+
+    /** Mes offres d'affectation encore ouvertes, chacune avec sa mission. */
+    @GetMapping("/livreurs/moi/offres")
+    public Flux<OffreLivreurResponse> mesOffres() {
+        return AppelantDelivery.identifiant().flatMapMany(livraisons::mesOffres);
+    }
+
+    /** Mes missions en cours (affectée, collectée, en livraison). */
+    @GetMapping("/livreurs/moi/missions")
+    public Flux<LivraisonResponse> mesMissions() {
+        return AppelantDelivery.identifiant().flatMapMany(livraisons::mesMissions);
     }
 
     // --- Livreur : réponse aux offres ---

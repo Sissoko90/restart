@@ -8,6 +8,8 @@ import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
 import com.restart.delivery_service.dto.response.ItineraireResponse;
+import com.restart.delivery_service.dto.response.LivreurResponse;
+import com.restart.delivery_service.dto.response.OffreLivreurResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
@@ -170,6 +172,48 @@ public class LivraisonService {
                                 .then(proximite.evaluer(mission, req.latitude(), req.longitude()))
                         : Mono.error(DeliveryException.conflit(
                                 "Position hors course : statut " + mission.getStatut())));
+    }
+
+    // ================================================================
+    // Portail livreur : découvrir ses offres et ses missions
+    // ================================================================
+
+    /**
+     * Le profil du livreur connecté. 404 si l'appelant n'est pas un livreur
+     * enregistré — c'est ce que le portail interroge pour savoir s'il a lieu d'être.
+     */
+    public Mono<LivreurResponse> monProfilLivreur(String sub) {
+        return livreurs.findByAuthUserId(sub)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .map(l -> new LivreurResponse(l.getId(), l.getNom(),
+                        !Boolean.FALSE.equals(l.getActif()),
+                        l.getTypePrestation() == null ? null : l.getTypePrestation().name()));
+    }
+
+    /**
+     * Les offres encore ouvertes du livreur connecté, chacune avec sa mission.
+     * 404 si l'appelant n'est pas un livreur ; liste vide (200) s'il n'a aucune
+     * offre en cours. {@code concatMap} garde l'ordre (les plus récentes d'abord).
+     */
+    public Flux<OffreLivreurResponse> mesOffres(String sub) {
+        return livreurs.findByAuthUserId(sub)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMapMany(l -> affectations.offresEnCoursDuLivreur(l.getId())
+                        .concatMap(offre -> livraisons.findById(offre.getDeliveryId())
+                                .map(mission -> new OffreLivreurResponse(
+                                        versAffectation(offre), versLivraison(mission)))));
+    }
+
+    /**
+     * Les missions ACTIVES du livreur connecté (affectée, collectée, en livraison).
+     * 404 si l'appelant n'est pas un livreur ; liste vide s'il n'a pas de course en
+     * cours. Les états terminaux en sont exclus — c'est la vue « ce que je fais là ».
+     */
+    public Flux<LivraisonResponse> mesMissions(String sub) {
+        return livreurs.findByAuthUserId(sub)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMapMany(l -> livraisons.missionsActivesDuLivreur(l.getId()))
+                .map(LivraisonService::versLivraison);
     }
 
     /**

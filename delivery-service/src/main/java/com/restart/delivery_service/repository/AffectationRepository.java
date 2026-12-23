@@ -20,6 +20,20 @@ public interface AffectationRepository extends ReactiveCrudRepository<Affectatio
     Flux<Affectation> findByDeliveryIdAndStatut(UUID deliveryId, StatutAffectation statut);
 
     /**
+     * Les offres encore ouvertes d'un livreur, pour SON portail. {@code OFFERTE}
+     * et NON échues ({@code expire_le}) : une offre expirée mais pas encore balayée
+     * ne doit pas s'afficher comme acceptable (même échéance que le verrou
+     * d'acceptation). Les plus récentes d'abord.
+     */
+    @Query("""
+            SELECT * FROM affectation
+             WHERE livreur_id = :livreurId AND statut = 'OFFERTE'
+               AND (expire_le IS NULL OR expire_le > CURRENT_TIMESTAMP)
+             ORDER BY offert_le DESC
+            """)
+    Flux<Affectation> offresEnCoursDuLivreur(UUID livreurId);
+
+    /**
      * Acceptation protégée par verrou optimiste : {@code WHERE statut='OFFERTE'}.
      * Deux livreurs ne peuvent pas accepter la même mission — la seconde touche
      * 0 ligne. L'index unique partiel en base est le filet.
