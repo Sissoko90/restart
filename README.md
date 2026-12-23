@@ -182,7 +182,7 @@ défaut que ce dépôt a réellement connu.
 
 ### Prérequis
 
-JDK 17 · Maven 3.9+ · Docker
+JDK 21 · Maven 3.9+ · Docker
 
 ### 1. Infrastructure
 

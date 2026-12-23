@@ -1,0 +1,162 @@
+# ==========================================
+# DELIVERY SERVICE - Configuration DEV
+# ==========================================
+# Le moteur de livraison de la marketplace : une commande payée (order.paid)
+# produit une livraison. Base PostgreSQL dédiée sur le conteneur postgres
+# PRINCIPAL (comme order/market) — PAS de PostGIS : delivery stocke des
+# instantanés + numériques, geo reste propriétaire de la géométrie.
+# ==========================================
+
+server:
+  port: 8095
+
+spring:
+  application:
+    name: delivery-service
+  cloud:
+    consul:
+      discovery:
+        health-check-path: /actuator/health
+
+  # ==========================================
+  # BASE — PostgreSQL via R2DBC (réactif, non-bloquant)
+  # ==========================================
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_DELIVERY:delivery_service_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      validation-query: SELECT 1
+
+  # ==========================================
+  # SCHÉMA — Flyway (JDBC, au démarrage seulement, jamais sur le chemin requête)
+  # ==========================================
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_DELIVERY:delivery_service_db}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+  # Kafka : consomme order.paid et user.erasure.requested ; publie via outbox.
+  kafka:
+    consumer:
+      group-id: delivery-service-group-dev
+
+  # OAuth2 Resource Server — autorité JWT = interface-service (JWKS)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URL:http://localhost:8088/dev/.well-known/jwks.json}
+
+# ==========================================
+# JWT — validation (émetteur + audience propres à delivery-service)
+# Le minteur (interface-service) pose delivery-service dans l'aud ; ici on exige
+# NOTRE nom précis, pas la liste partagée héritée de application-dev.yml.
+# ==========================================
+jwt:
+  issuer: interface-service
+  audience: delivery-service
+
+# ==========================================
+# Sécurité de passerelle (signature HMAC, provenance passerelle)
+# ==========================================
+gateway:
+  secret:
+    key: ${GATEWAY_SECRET_KEY}
+
+# `security.internal-secret` vient de application-dev.yml : il est partagé par
+# tous les services, et le déclarer ici en ferait un second détenteur.
+
+# ==========================================
+# Les services dont celui-ci dépend (appels sortants /internal + disjoncteur)
+# ==========================================
+geo-service:
+  url: ${GEO_SERVICE_URL:http://localhost:8084}
+  timeout-seconds: 3
+
+market-service:
+  url: ${MARKET_SERVICE_URL:http://localhost:8092}
+  timeout-seconds: 3
+
+notification-service:
+  url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+  timeout-seconds: 5
+
+# ==========================================
+# Paramètres métier delivery
+# ==========================================
+delivery:
+  # Rémunération du prestataire : part du tarif client, bornée par un plancher.
+  # Règle VERSIONNÉE (figée sur la mission) — un changement ne réécrit pas une
+  # livraison déjà devisée.
+  remuneration:
+    part-pourcent: ${DELIVERY_REMU_PART:80}
+    forfait-minimum: ${DELIVERY_REMU_FORFAIT_MIN:0}
+    version: ${DELIVERY_REMU_VERSION:v1}
+  # Dispatch : offres expirables + score auto VERSIONNÉ (zone + capacité ; le
+  # temps routier réel attend les positions livreur — suivi temps réel, P3).
+  dispatch:
+    offre-ttl-secondes: ${DELIVERY_OFFRE_TTL:900}
+    plafond-candidats: ${DELIVERY_DISPATCH_PLAFOND:20}
+    broadcast-max: ${DELIVERY_DISPATCH_BROADCAST:5}
+    poids-zone: ${DELIVERY_DISPATCH_POIDS_ZONE:100}
+    poids-charge: ${DELIVERY_DISPATCH_POIDS_CHARGE:50}
+    version: ${DELIVERY_DISPATCH_VERSION:v1}
+    balayage-ms: ${DELIVERY_DISPATCH_BALAYAGE_MS:60000}
+  # Preuve OTP : longueur et durée de vie du code de remise.
+  otp:
+    longueur: ${DELIVERY_OTP_LONGUEUR:6}
+    ttl-minutes: ${DELIVERY_OTP_TTL:120}
+    tentatives-max: ${DELIVERY_OTP_TENTATIVES:5}
+  # Clôture : délai après livraison avant de figer le règlement (A_REGLER).
+  # Laisse une fenêtre pour un retour / litige avant d'arrêter la dette.
+  cloture:
+    apres-livraison-minutes: ${DELIVERY_CLOTURE_DELAI:60}
+    balayage-ms: ${DELIVERY_CLOTURE_BALAYAGE_MS:3600000}
+    plafond: ${DELIVERY_CLOTURE_PLAFOND:200}
+
+# ==========================================
+# Résilience des appels sortants (disjoncteur posé au point d'appel)
+# ==========================================
+resilience:
+  sortant:
+    taux-echec-pourcent: 50
+    fenetre-appels: 10
+    appels-minimum: 5
+    attente-ouvert-secondes: 30
+
+logging:
+  level:
+    com.restart.delivery_service: DEBUG
+
+management:
+  server:
+    port: 18095
+  endpoints:
+    web:
+      exposure:
+        include: health,info,refresh,prometheus
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: diskSpace,r2dbc
+        liveness:
+          include: ping
+  health:
+    r2dbc:
+      enabled: true
+
+cors:
+  allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:8081,http://localhost:4200,http://localhost:5173
+  allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
+  allowed-headers: Authorization,Content-Type,Accept,X-Requested-With,X-XSRF-TOKEN,X-Secret-Key
+  exposed-headers: Authorization,X-Total-Count
+  allow-credentials: true
+  max-age: 3600

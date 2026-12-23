@@ -35,7 +35,7 @@ Construire, **par étapes livrables**, trois capacités : (a) **géospatiale** t
 Chaque phase doit être **mise en production utile** avant la suivante. On refuse le « big bang ».
 
 ### 1.2 Principes du dépôt (à respecter tels quels)
-- **Spring Boot 4.0.10, Java 17, WebFlux réactif, Project Reactor.** R2DBC + Flyway.
+- **Spring Boot 4.0.10, Java 21, WebFlux réactif, Project Reactor.** R2DBC + Flyway.
 - **Microservices, database-per-service**, moteur de stockage choisi par domaine.
 - **Kafka (reactor-kafka)** comme **unique** bus événementiel. **Interdit** d'introduire un 2ᵉ bus.
 - **config-service** (profil `native`, sert `config-repo/dev/*.yml` depuis le disque) + **Consul**

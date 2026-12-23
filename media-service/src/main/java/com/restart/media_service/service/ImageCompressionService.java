@@ -52,7 +52,7 @@ public interface ImageCompressionService {
      * au mieux le rendu : le PNG et le GIF sont ré-encodés en PNG sans perte
      * (bords nets d'un logo, transparence), le reste en JPEG de haute qualité.
      *
-     * <p>Si le format n'est pas décodable par la JVM (un webp sous JDK 17,
+     * <p>Si le format n'est pas décodable par la JVM (un webp sous le JDK,
      * faute de lecteur), les octets sont rendus <b>inchangés</b> : lever ici
      * transformerait un refus déjà pris en aval (l'analyse de netteté refuse une
      * image publique illisible) en une erreur de stockage, et casserait un webp

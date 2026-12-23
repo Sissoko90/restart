@@ -1,6 +1,7 @@
 package com.restart.quotas_service.security;
 
 import com.restart.commons.security.CheminDeDecision;
+import com.restart.commons.security.CheminInterne;
 import com.restart.commons.security.CheminsPublics;
 import com.restart.commons.security.GatewayClientIp;
 import com.restart.commons.security.HMACSignatureUtil;
@@ -138,6 +139,18 @@ public class GatewayAccessWebFilter implements WebFilter, Ordered {
         if (!("localhost".equals(adresse) || PrivateNetworks.contient(adresse))) {
             log.warn("Acces direct bloque depuis {} sur {}", adresse, path);
             return forbidden(exchange, "Requete hors Gateway");
+        }
+
+        // Appel inter-services : les chemins /internal/** sont exemptes de
+        // signature HMAC, APRES le controle d'adresse privee. La passerelle ne
+        // les route pas : ils ne portent donc pas de signature de passerelle,
+        // mais le secret partage X-Internal-Secret, verifie par
+        // AutorisationInterne dans SecurityConfig (/internal/** -> acces interne).
+        // Sans cette exemption, un appel interne vers InternalQuotaExportController
+        // recevrait un 403 « signature absente » qui ressemblerait a un probleme
+        // de secret partage. Voir CheminInterne.
+        if (CheminInterne.correspond(path)) {
+            return chain.filter(exchange);
         }
 
         String timestamp = request.getHeaders().getFirst("X-Gateway-Timestamp");

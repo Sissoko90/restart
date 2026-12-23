@@ -1,0 +1,301 @@
+package com.restart.delivery_service.service;
+
+import com.restart.delivery_service.dto.response.AffectationResponse;
+import com.restart.delivery_service.dto.response.LivraisonResponse;
+import com.restart.delivery_service.dto.response.ReglementLigneResponse;
+import com.restart.delivery_service.entities.Affectation;
+import com.restart.delivery_service.entities.Livraison;
+import com.restart.delivery_service.entities.ReglementLigne;
+import com.restart.delivery_service.enums.RoleDeTransition;
+import com.restart.delivery_service.enums.StatutLivraison;
+import com.restart.delivery_service.exception.DeliveryException;
+import com.restart.delivery_service.repository.AffectationRepository;
+import com.restart.delivery_service.repository.LivraisonRepository;
+import com.restart.delivery_service.repository.LivreurRepository;
+import com.restart.delivery_service.repository.ReglementLigneRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * La couche applicative des livraisons : lectures sous portée, transitions du
+ * livreur, et délégations vers les moteurs (dispatch, preuve, règlement).
+ *
+ * <h2>La portée est vérifiée ICI, avant toute action</h2>
+ *
+ * Un acheteur ne voit que SA mission ; un livreur n'agit que sur SA course. Hors
+ * périmètre, on renvoie 404 (règle IDOR : ne pas révéler l'existence d'une
+ * mission qu'on ne porte pas), jamais 403. Les contrôleurs n'embarquent aucune
+ * règle de portée : ils passent l'identité du jeton, le service tranche.
+ *
+ * <h2>Les moteurs restent séparés</h2>
+ *
+ * Ce service n'implémente ni le dispatch, ni l'OTP, ni le règlement : il les
+ * ORCHESTRE. Chaque moteur garde sa logique et ses garde-fous ; ici on relie
+ * l'appel HTTP à l'identité et on projette le résultat en réponse.
+ */
+@Service
+public class LivraisonService {
+
+    private final LivraisonRepository livraisons;
+    private final AffectationRepository affectations;
+    private final ReglementLigneRepository reglements;
+    private final LivreurRepository livreurs;
+    private final MachineDeLivraison machine;
+    private final DispatchService dispatch;
+    private final PreuveService preuves;
+    private final ReglementService reglement;
+
+    public LivraisonService(LivraisonRepository livraisons, AffectationRepository affectations,
+                            ReglementLigneRepository reglements, LivreurRepository livreurs,
+                            MachineDeLivraison machine, DispatchService dispatch,
+                            PreuveService preuves, ReglementService reglement) {
+        this.livraisons = livraisons;
+        this.affectations = affectations;
+        this.reglements = reglements;
+        this.livreurs = livreurs;
+        this.machine = machine;
+        this.dispatch = dispatch;
+        this.preuves = preuves;
+        this.reglement = reglement;
+    }
+
+    // ================================================================
+    // Acheteur / livreur (public)
+    // ================================================================
+
+    /** Voir une mission : l'acheteur destinataire OU le livreur affecté. 404 sinon. */
+    public Mono<LivraisonResponse> voir(UUID id, String sub) {
+        return chargerPourAcheteurOuLivreur(id, sub).map(LivraisonService::versLivraison);
+    }
+
+    /** Suivre la livraison de MA commande. 404 si ce n'est pas la mienne. */
+    public Mono<LivraisonResponse> parCommande(UUID commandeId, String sub) {
+        return livraisons.findByCommandeId(commandeId)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> estAcheteur(mission, sub)
+                        ? Mono.just(mission)
+                        : Mono.error(DeliveryException.introuvable()))
+                .map(LivraisonService::versLivraison);
+    }
+
+    /** Le livreur collecte le colis chez la boutique ({@code AFFECTEE→COLLECTEE}). */
+    public Mono<LivraisonResponse> collecter(UUID id, String sub) {
+        return chargerPourLivreur(id, sub)
+                .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.COLLECTEE,
+                        sub, RoleDeTransition.LIVREUR, "Colis collecté"))
+                .map(LivraisonService::versLivraison);
+    }
+
+    /** Le livreur signale un échec de remise ({@code EN_LIVRAISON→ECHOUEE}). */
+    public Mono<LivraisonResponse> echouer(UUID id, String sub, String motif) {
+        return chargerPourLivreur(id, sub)
+                .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.ECHOUEE,
+                        sub, RoleDeTransition.LIVREUR,
+                        motif == null || motif.isBlank() ? "Tentative échouée" : motif))
+                .map(LivraisonService::versLivraison);
+    }
+
+    /** Le livreur accepte une offre : la mission passe {@code AFFECTEE}. */
+    public Mono<LivraisonResponse> accepterOffre(UUID affectationId, String sub) {
+        return dispatch.accepter(affectationId, sub, RoleDeTransition.LIVREUR)
+                .map(LivraisonService::versLivraison);
+    }
+
+    /** Le livreur refuse une offre. */
+    public Mono<AffectationResponse> refuserOffre(UUID affectationId, String sub, String motif) {
+        return dispatch.refuser(affectationId, sub, RoleDeTransition.LIVREUR, motif)
+                .map(LivraisonService::versAffectation);
+    }
+
+    // Portée IDOR des 3 gestes OTP ci-dessous : contrairement à collecter()/echouer()
+    // qui vérifient la propriété livreur ICI (chargerPourLivreur), ces méthodes
+    // délèguent à PreuveService, qui impose le MÊME contrôle via chargerEnPortee
+    // (livreur affecté OU admin, sinon 404). NE PAS retirer ce contrôle en aval
+    // sans le réintroduire ici : sinon un livreur agirait sur la course d'un autre.
+
+    /** Le livreur part en livraison : OTP émis vers l'acheteur. */
+    public Mono<LivraisonResponse> demarrer(UUID id, String sub) {
+        return preuves.demarrerLivraison(id, sub, RoleDeTransition.LIVREUR)
+                .map(LivraisonService::versLivraison);
+    }
+
+    /** Le livreur fait renvoyer le code à l'acheteur. */
+    public Mono<LivraisonResponse> renvoyerCode(UUID id, String sub) {
+        return preuves.renvoyerCode(id, sub, RoleDeTransition.LIVREUR)
+                .map(LivraisonService::versLivraison);
+    }
+
+    /** Le livreur saisit le code : si correct, la mission passe {@code LIVREE}. */
+    public Mono<LivraisonResponse> remettre(UUID id, String sub, String code) {
+        return preuves.verifierEtRemettre(id, code, sub, RoleDeTransition.LIVREUR)
+                .map(LivraisonService::versLivraison);
+    }
+
+    // ================================================================
+    // Administration
+    // ================================================================
+
+    public Mono<LivraisonResponse> voirAdmin(UUID id) {
+        return livraisons.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .map(LivraisonService::versLivraison);
+    }
+
+    public Flux<LivraisonResponse> lister(StatutLivraison statut, int page, int taille) {
+        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(200, taille)));
+        Flux<Livraison> source = (statut == null)
+                ? livraisons.findAllByOrderByCreatedAtDesc(pageable)
+                : livraisons.findByStatutOrderByCreatedAtDesc(statut, pageable);
+        return source.map(LivraisonService::versLivraison);
+    }
+
+    /** La boutique a préparé le colis : la mission devient dispatchable. */
+    public Mono<LivraisonResponse> marquerPrete(UUID id, String parQui) {
+        return livraisons.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.PRETE_RETRAIT,
+                        parQui, RoleDeTransition.ADMIN, "Colis prêt au retrait"))
+                .map(LivraisonService::versLivraison);
+    }
+
+    public Mono<AffectationResponse> dispatchManuelLivreur(UUID id, UUID livreurId, String parQui) {
+        return dispatch.offrirAuLivreur(id, livreurId, parQui).map(LivraisonService::versAffectation);
+    }
+
+    public Mono<AffectationResponse> dispatchManuelPartenaire(UUID id, UUID partenaireId, String parQui) {
+        return dispatch.offrirAuPartenaire(id, partenaireId, parQui)
+                .map(LivraisonService::versAffectation);
+    }
+
+    public Mono<List<AffectationResponse>> dispatchAuto(UUID id, String parQui) {
+        return dispatch.dispatcherAuto(id, parQui)
+                .map(offres -> offres.stream().map(LivraisonService::versAffectation).toList());
+    }
+
+    public Mono<LivraisonResponse> cloturer(UUID id, String parQui) {
+        return reglement.cloturer(id, parQui, RoleDeTransition.ADMIN)
+                .map(LivraisonService::versLivraison);
+    }
+
+    public Mono<LivraisonResponse> annuler(UUID id, String parQui, String motif) {
+        return livraisons.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.ANNULEE,
+                        parQui, RoleDeTransition.ADMIN,
+                        motif == null || motif.isBlank() ? "Annulée par l'administration" : motif))
+                .map(LivraisonService::versLivraison);
+    }
+
+    public Flux<AffectationResponse> affectationsDe(UUID id) {
+        return affectations.findByDeliveryId(id).map(LivraisonService::versAffectation);
+    }
+
+    public Flux<ReglementLigneResponse> reglementsDe(UUID id) {
+        return reglements.findByDeliveryId(id).map(LivraisonService::versReglement);
+    }
+
+    /** Compteurs par statut clé, pour le tableau de bord admin. */
+    public Mono<Map<String, Long>> statistiques() {
+        return Mono.zip(
+                        livraisons.countByStatut(StatutLivraison.PRETE_RETRAIT),
+                        livraisons.countByStatut(StatutLivraison.AFFECTEE),
+                        livraisons.countByStatut(StatutLivraison.EN_LIVRAISON),
+                        livraisons.countByStatut(StatutLivraison.LIVREE),
+                        livraisons.countByStatut(StatutLivraison.CLOTUREE))
+                .map(t -> {
+                    Map<String, Long> stats = new LinkedHashMap<>();
+                    stats.put("PRETE_RETRAIT", t.getT1());
+                    stats.put("AFFECTEE", t.getT2());
+                    stats.put("EN_LIVRAISON", t.getT3());
+                    stats.put("LIVREE", t.getT4());
+                    stats.put("CLOTUREE", t.getT5());
+                    return stats;
+                });
+    }
+
+    // ================================================================
+    // Portée (IDOR) & projections
+    // ================================================================
+
+    private Mono<Livraison> chargerPourAcheteurOuLivreur(UUID id, String sub) {
+        return livraisons.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> {
+                    if (estAcheteur(mission, sub)) {
+                        return Mono.just(mission);
+                    }
+                    return estLivreurAffecte(mission, sub)
+                            .flatMap(ok -> ok ? Mono.just(mission)
+                                    : Mono.error(DeliveryException.introuvable()));
+                });
+    }
+
+    private Mono<Livraison> chargerPourLivreur(UUID id, String sub) {
+        return livraisons.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> estLivreurAffecte(mission, sub)
+                        .flatMap(ok -> ok ? Mono.just(mission)
+                                : Mono.error(DeliveryException.introuvable())));
+    }
+
+    private static boolean estAcheteur(Livraison mission, String sub) {
+        return sub != null && sub.equals(mission.getAuthUserId());
+    }
+
+    private Mono<Boolean> estLivreurAffecte(Livraison mission, String sub) {
+        if (mission.getLivreurId() == null || sub == null) {
+            return Mono.just(false);
+        }
+        return livreurs.findById(mission.getLivreurId())
+                .map(l -> sub.equals(l.getAuthUserId()))
+                .defaultIfEmpty(false);
+    }
+
+    static LivraisonResponse versLivraison(Livraison l) {
+        return new LivraisonResponse(
+                l.getId(), l.getReferenceUnique(), l.getCommandeId(),
+                l.getStatut() == null ? null : l.getStatut().name(),
+                l.getOrigine() == null ? null : l.getOrigine().name(),
+                l.getTypePrestation() == null ? null : l.getTypePrestation().name(),
+                l.getPriorite() == null ? 0 : l.getPriorite(),
+                l.getAuthUserId(), l.getBoutiqueId(),
+                l.getLivreurId(), l.getPartenaireId(), l.getVehiculeId(), l.getZoneId(),
+                new LivraisonResponse.Collecte(l.getCollectePays(), l.getCollecteVille(),
+                        l.getCollecteAdresse(), l.getCollecteLatitude(), l.getCollecteLongitude()),
+                new LivraisonResponse.Destination(l.getDestDestinataire(), l.getDestTelephone(),
+                        l.getDestPays(), l.getDestVille(), l.getDestAdresse(), l.getDestCommune(),
+                        l.getDestQuartier(), l.getDestRepere(), l.getDestLatitude(),
+                        l.getDestLongitude()),
+                l.getDistanceEstimeeM(), l.getDureeEstimeeS(),
+                l.getTarifClient(), l.getRemunerationPartenaire(), l.getDevise(),
+                new LivraisonResponse.Horodatages(l.getConfirmeeLe(), l.getPreteLe(),
+                        l.getAffecteeLe(), l.getCollecteeLe(), l.getEnLivraisonLe(), l.getLivreeLe(),
+                        l.getClotureeLe(), l.getAnnuleeLe(), l.getEchoueeLe(), l.getRetourLe()));
+    }
+
+    static AffectationResponse versAffectation(Affectation a) {
+        return new AffectationResponse(
+                a.getId(), a.getDeliveryId(),
+                a.getTypePrestation() == null ? null : a.getTypePrestation().name(),
+                a.getLivreurId(), a.getPartenaireId(),
+                a.getStatut() == null ? null : a.getStatut().name(),
+                a.getOffertLe(), a.getExpireLe(), a.getReponduLe(),
+                a.getScore(), a.getRang(), a.getMotif());
+    }
+
+    static ReglementLigneResponse versReglement(ReglementLigne r) {
+        return new ReglementLigneResponse(
+                r.getId(), r.getDeliveryId(), r.getBeneficiaireType(),
+                r.getLivreurId(), r.getPartenaireId(),
+                r.getMontantBrut(), r.getMontantBonus(), r.getMontantPenalites(), r.getMontantNet(),
+                r.getDevise(), r.getStatut() == null ? null : r.getStatut().name(),
+                r.getReference());
+    }
+}

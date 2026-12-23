@@ -50,3 +50,13 @@ CREATE DATABASE order_service_db;
 -- tant que payment_service_db, nommee dans payment-service-dev.yml, manquait
 -- ici — Flyway aurait echoue au demarrage sur « database does not exist ».
 CREATE DATABASE payment_service_db;
+
+-- Base de la livraison.
+--
+-- Ajoutee avec delivery-service (P2 : une commande payee produit une livraison).
+-- Meme garde-fou, meme lecon : chaqueBaseEstCreee refuse le build tant que
+-- delivery_service_db, nommee dans delivery-service-dev.yml, manque ici — Flyway
+-- echouerait au demarrage sur « database does not exist ». PAS de PostGIS :
+-- delivery stocke des instantanes + numeriques, geo reste proprietaire de la
+-- geometrie, sur son conteneur dedie.
+CREATE DATABASE delivery_service_db;

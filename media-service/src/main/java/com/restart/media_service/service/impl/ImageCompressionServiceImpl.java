@@ -157,7 +157,7 @@ public class ImageCompressionServiceImpl implements ImageCompressionService {
             try {
                 BufferedImage image = ImageIO.read(new ByteArrayInputStream(imageContent));
                 if (image == null) {
-                    // Format non décodable (webp sous JDK 17). On rend l'original :
+                    // Format non décodable (webp sous le JDK). On rend l'original :
                     // le contrôle des octets magiques en amont a déjà confirmé un
                     // vrai conteneur image, et l'analyse de netteté refusera de
                     // toute façon une image publique illisible. Voir javadoc de

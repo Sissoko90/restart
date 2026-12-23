@@ -1,0 +1,68 @@
+package com.restart.delivery_service.repository;
+
+import com.restart.delivery_service.entities.Affectation;
+import com.restart.delivery_service.enums.StatutAffectation;
+import org.springframework.data.r2dbc.repository.Modifying;
+import org.springframework.data.r2dbc.repository.Query;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Repository
+public interface AffectationRepository extends ReactiveCrudRepository<Affectation, UUID> {
+
+    Flux<Affectation> findByDeliveryId(UUID deliveryId);
+
+    Flux<Affectation> findByDeliveryIdAndStatut(UUID deliveryId, StatutAffectation statut);
+
+    /**
+     * Acceptation protégée par verrou optimiste : {@code WHERE statut='OFFERTE'}.
+     * Deux livreurs ne peuvent pas accepter la même mission — la seconde touche
+     * 0 ligne. L'index unique partiel en base est le filet.
+     *
+     * @return 1 si acceptée, 0 si l'offre n'était plus OFFERTE (course perdue).
+     */
+    @Modifying
+    @Query("""
+            UPDATE affectation
+               SET statut = 'ACCEPTEE', repondu_le = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id AND statut = 'OFFERTE'
+            """)
+    Mono<Integer> accepter(UUID id);
+
+    @Modifying
+    @Query("""
+            UPDATE affectation
+               SET statut = 'REFUSEE', repondu_le = CURRENT_TIMESTAMP,
+                   motif = :motif, updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id AND statut = 'OFFERTE'
+            """)
+    Mono<Integer> refuser(UUID id, String motif);
+
+    /** Clôt les offres échues (balayeur). */
+    @Modifying
+    @Query("""
+            UPDATE affectation
+               SET statut = 'EXPIREE', updated_at = CURRENT_TIMESTAMP
+             WHERE statut = 'OFFERTE' AND expire_le < :maintenant
+            """)
+    Mono<Integer> expirerEchues(LocalDateTime maintenant);
+
+    /**
+     * Clôt les offres SŒURS quand une offre de la même mission est acceptée.
+     * Les autres propositions deviennent sans objet : inutile de laisser des
+     * livreurs répondre à une mission déjà prise. Best-effort (ne conditionne
+     * pas l'acceptation), d'où l'exclusion de celle qu'on vient d'accepter.
+     */
+    @Modifying
+    @Query("""
+            UPDATE affectation
+               SET statut = 'EXPIREE', updated_at = CURRENT_TIMESTAMP
+             WHERE delivery_id = :deliveryId AND statut = 'OFFERTE' AND id <> :sauf
+            """)
+    Mono<Integer> expirerAutresOffres(UUID deliveryId, UUID sauf);
+}

@@ -185,6 +185,28 @@ public class Commande extends BaseEntity {
     @Column("livraison_instructions")
     private String livraisonInstructions;
 
+    /* ----------------------------------------------------------------------
+       LE POINT DE LIVRAISON, FIGE (V8)
+
+       Resolu a la creation pour calculer le frais (ClientGeo), il etait ensuite
+       jete. delivery-service en a besoin pour acheminer et dispatcher : on le
+       fige donc, comme le reste de l'adresse. commune/quartier restent nuls
+       tant qu'une source fiable ne les renseigne pas — toutes les adresses n'en
+       ont pas, et en inventer serait pire que de les laisser vides.
+       -------------------------------------------------------------------- */
+
+    @Column("livraison_latitude")
+    private Double livraisonLatitude;
+
+    @Column("livraison_longitude")
+    private Double livraisonLongitude;
+
+    @Column("livraison_commune")
+    private String livraisonCommune;
+
+    @Column("livraison_quartier")
+    private String livraisonQuartier;
+
     public String getNumero() {
         return numero;
     }
@@ -415,5 +437,37 @@ public class Commande extends BaseEntity {
 
     public void setLivraisonInstructions(String livraisonInstructions) {
         this.livraisonInstructions = livraisonInstructions;
+    }
+
+    public Double getLivraisonLatitude() {
+        return livraisonLatitude;
+    }
+
+    public void setLivraisonLatitude(Double livraisonLatitude) {
+        this.livraisonLatitude = livraisonLatitude;
+    }
+
+    public Double getLivraisonLongitude() {
+        return livraisonLongitude;
+    }
+
+    public void setLivraisonLongitude(Double livraisonLongitude) {
+        this.livraisonLongitude = livraisonLongitude;
+    }
+
+    public String getLivraisonCommune() {
+        return livraisonCommune;
+    }
+
+    public void setLivraisonCommune(String livraisonCommune) {
+        this.livraisonCommune = livraisonCommune;
+    }
+
+    public String getLivraisonQuartier() {
+        return livraisonQuartier;
+    }
+
+    public void setLivraisonQuartier(String livraisonQuartier) {
+        this.livraisonQuartier = livraisonQuartier;
     }
 }

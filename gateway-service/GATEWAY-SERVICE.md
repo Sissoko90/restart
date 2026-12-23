@@ -1398,7 +1398,7 @@ logging:
 
 ### Prérequis
 
-1. **Java 17+**
+1. **Java 21+**
 2. **Maven 3.9+**
 3. **Redis** (localhost:6379)
 4. **Consul** (localhost:8500)

@@ -59,6 +59,21 @@ public interface IStockInterne {
             String authUserId);
 
     /**
+     * La fiche de COLLECTE d'une boutique : où delivery-service doit aller
+     * chercher le colis (pays, ville, adresse, point GPS).
+     *
+     * <p>Une vue étroite de la boutique, limitée à son origine logistique —
+     * pas la fiche complète. Les coordonnées peuvent être nulles tant que le
+     * vendeur n'a pas posé son point ; l'absence de coordonnées n'est pas une
+     * erreur, l'absence de boutique en est une.
+     *
+     * @throws com.restart.market_service.exception.MarketException si la
+     *         boutique n'existe pas (404)
+     */
+    Mono<com.restart.market_service.dto.response.BoutiquePickupResponse> collecteDeBoutique(
+            java.util.UUID boutiqueId);
+
+    /**
      * Rend du stock : commande impayee annulee, ou retour recu.
      *
      * @return le nombre de lignes effectivement creditees. Un

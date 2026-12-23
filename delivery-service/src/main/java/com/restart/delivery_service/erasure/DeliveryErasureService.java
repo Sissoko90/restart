@@ -1,0 +1,61 @@
+package com.restart.delivery_service.erasure;
+
+import com.restart.delivery_service.repository.LivraisonRepository;
+import com.restart.delivery_service.repository.LivreurRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+
+/**
+ * Efface les données personnelles d'une personne détenues par delivery-service.
+ *
+ * <h2>Deux rôles possibles pour une même personne</h2>
+ *
+ * Un {@code subjectId} ({@code sub} des jetons) peut être, dans delivery :
+ * <ul>
+ *   <li><b>un acheteur</b> — ses missions portent le nom du destinataire, un
+ *       téléphone, une adresse fine et des coordonnées exactes. On les
+ *       <b>anonymise</b> (voir {@link LivraisonRepository#anonymiserDestinationPour}).</li>
+ *   <li><b>un livreur</b> — son profil porte nom et téléphone. On les
+ *       <b>anonymise</b> et on le désactive (voir
+ *       {@link LivreurRepository#anonymiserPour}).</li>
+ * </ul>
+ *
+ * <h2>Les lignes RESTENT (effacer n'est pas supprimer)</h2>
+ *
+ * Missions et lignes de règlement sont des écritures : une livraison est liée à
+ * une commande (facturation), une ligne de règlement est la rémunération due au
+ * prestataire. La loi impose de les conserver ; les supprimer au nom de
+ * l'effacement casserait des références comptables sans rien protéger de plus.
+ * On écrase donc les champs identifiants et on garde {@code auth_user_id}, qui
+ * devient un jeton opaque une fois l'identité effacée dans auth-service.
+ *
+ * <p>La ligne de règlement n'est pas touchée ici : elle ne porte aucune donnée
+ * nominative en propre (montants + référence au livreur, lui-même anonymisé).
+ *
+ * <p>Pas de transaction englobante (comme market-service) : les deux
+ * anonymisations sont indépendantes et idempotentes ; un échec partiel laisse
+ * l'événement non acquitté, donc rejoué — ré-écrire des NULL déjà posés est sans
+ * effet.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class DeliveryErasureService {
+
+    private final LivraisonRepository livraisons;
+    private final LivreurRepository livreurs;
+
+    /**
+     * @return le nombre d'enregistrements anonymisés (missions + profil livreur),
+     *         pour le registre de preuve RGPD.
+     */
+    public Mono<Integer> erase(String subjectId) {
+        return Mono.zip(
+                        livraisons.anonymiserDestinationPour(subjectId),
+                        livreurs.anonymiserPour(subjectId))
+                .map(t -> t.getT1() + t.getT2())
+                .doOnSuccess(n -> log.info("{} enregistrement(s) anonymisé(s) pour {}", n, subjectId));
+    }
+}

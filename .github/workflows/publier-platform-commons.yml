@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           # Genere ~/.m2/settings.xml avec un serveur `github` dont les
           # identifiants viennent des variables d'environnement ci-dessous.
           server-id: github

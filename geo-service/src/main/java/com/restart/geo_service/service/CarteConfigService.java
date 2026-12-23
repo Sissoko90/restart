@@ -48,8 +48,6 @@ public class CarteConfigService {
 
     // --- Gabarits et attributions par fournisseur (raster XYZ) ---
     private static final String OSM_PLAN = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-    private static final String OSM_PLAN_ATTR =
-            "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>";
     private static final String ESRI_SAT =
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
     private static final String ESRI_SAT_ATTR = "Imagerie © Esri, Maxar, Earthstar Geographics";
@@ -60,6 +58,13 @@ public class CarteConfigService {
     private final String planUrlCustom;
     private final String satelliteUrlCustom;
     private final String attributionCustom;
+    // Attributions HTML sourcées de la config (carte.*-attribution) : le balisage
+    // de licence (lien OSM/MapTiler) est une DONNÉE servie au client carto et
+    // rendue par son contrôle d'attribution, pas un corps composé en Java (cf
+    // AucunCorpsHtmlEnJavaTest). Repli en TEXTE BRUT (sans balise) si la config
+    // est absente, pour ne jamais perdre l'attribution imposée par la licence.
+    private final String osmAttribution;
+    private final String maptilerAttribution;
 
     public CarteConfigService(
             @Value("${carte.fournisseur:osm}") String fournisseur,
@@ -67,13 +72,19 @@ public class CarteConfigService {
             @Value("${carte.google-cle:}") String googleCle,
             @Value("${carte.plan-url:}") String planUrlCustom,
             @Value("${carte.satellite-url:}") String satelliteUrlCustom,
-            @Value("${carte.attribution:}") String attributionCustom) {
+            @Value("${carte.attribution:}") String attributionCustom,
+            @Value("${carte.plan-attribution:}") String osmAttribution,
+            @Value("${carte.maptiler-attribution:}") String maptilerAttribution) {
         this.fournisseur = fournisseur == null ? "osm" : fournisseur.trim().toLowerCase();
         this.maptilerCle = maptilerCle == null ? "" : maptilerCle.trim();
         this.googleCle = googleCle == null ? "" : googleCle.trim();
         this.planUrlCustom = planUrlCustom == null ? "" : planUrlCustom.trim();
         this.satelliteUrlCustom = satelliteUrlCustom == null ? "" : satelliteUrlCustom.trim();
         this.attributionCustom = attributionCustom == null ? "" : attributionCustom.trim();
+        this.osmAttribution = (osmAttribution == null || osmAttribution.isBlank())
+                ? "© OpenStreetMap" : osmAttribution.trim();
+        this.maptilerAttribution = (maptilerAttribution == null || maptilerAttribution.isBlank())
+                ? "© MapTiler © OpenStreetMap" : maptilerAttribution.trim();
     }
 
     /** Le fond de carte à utiliser, selon le fournisseur configuré. */
@@ -87,7 +98,7 @@ public class CarteConfigService {
     }
 
     private CarteConfigResponse osm() {
-        return new CarteConfigResponse("osm", OSM_PLAN, OSM_PLAN_ATTR, ESRI_SAT, ESRI_SAT_ATTR);
+        return new CarteConfigResponse("osm", OSM_PLAN, osmAttribution, ESRI_SAT, ESRI_SAT_ATTR);
     }
 
     private CarteConfigResponse maptiler() {
@@ -97,9 +108,7 @@ public class CarteConfigService {
         }
         String plan = "https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}.png?key=" + maptilerCle;
         String sat = "https://api.maptiler.com/maps/satellite/256/{z}/{x}/{y}.jpg?key=" + maptilerCle;
-        String attr = "© <a href=\"https://www.maptiler.com/copyright/\">MapTiler</a> "
-                + "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a>";
-        return new CarteConfigResponse("maptiler", plan, attr, sat, attr);
+        return new CarteConfigResponse("maptiler", plan, maptilerAttribution, sat, maptilerAttribution);
     }
 
     private CarteConfigResponse google() {
@@ -122,7 +131,7 @@ public class CarteConfigService {
         // Satellite custom facultatif : à défaut, on garde l'imagerie Esri.
         String sat = satelliteUrlCustom.isBlank() ? ESRI_SAT : satelliteUrlCustom;
         String satAttr = satelliteUrlCustom.isBlank() ? ESRI_SAT_ATTR : attributionCustom;
-        String planAttr = attributionCustom.isBlank() ? OSM_PLAN_ATTR : attributionCustom;
+        String planAttr = attributionCustom.isBlank() ? osmAttribution : attributionCustom;
         return new CarteConfigResponse("custom", planUrlCustom, planAttr, sat, satAttr);
     }
 }

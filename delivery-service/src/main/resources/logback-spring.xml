@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty scope="context" name="appName" source="spring.application.name"/>
+    <springProperty scope="context" name="lokiUrl" source="loki.url"
+                    defaultValue="http://localhost:3100/loki/api/v1/push"/>
+
+    <!--
+        traceId et spanId dans le motif : sans eux, une requete qui traverse la
+        passerelle, order, geo, market et notification laisse plusieurs journaux
+        que rien ne relie. C'est quand plusieurs services sont en cause que l'on
+        cherche, et c'est alors qu'on ne pourrait plus recouper.
+
+        Les trois morceaux du tracage sont dans le POM + application-dev.yml (cf
+        ModuleLivrableTest) ; ici on ne fait que PLACER le champ dans le motif.
+    -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [traceId=%X{traceId:-}, spanId=%X{spanId:-}] - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/${appName}.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/${appName}.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [traceId=%X{traceId:-}, spanId=%X{spanId:-}] - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+
+    <logger name="com.restart" level="DEBUG"/>
+    <logger name="org.springframework.web" level="INFO"/>
+    <logger name="org.springframework.security" level="DEBUG"/>
+    <!--
+        Aucun logger Hibernate : ce module est en R2DBC. L'equivalent se regle
+        par org.springframework.r2dbc, laisse a INFO (le TRACE y imprime les
+        VALEURS liees : adresses, telephones, dans les journaux).
+    -->
+
+    <!--
+        Expedition vers Loki : seulement la ou Loki existe. Liste blanche de
+        profils (et non « tous sauf dev ») : les tests tournent sans profil
+        actif, et Loki n'etant pas demarre en developpement, chaque lot
+        echouerait et loki4j deverserait une pile par tentative. L'appender est
+        defini DANS le bloc de profil (loki4j demarre son fil des sa definition).
+    -->
+    <springProfile name="prod | staging | observability">
+        <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
+            <http>
+                <url>${lokiUrl}</url>
+            </http>
+            <encoder class="com.github.loki4j.logback.JsonEncoder">
+                <label>
+                    <pattern>service_name=${appName},app=${appName},host=${HOSTNAME},level=%level</pattern>
+                </label>
+            </encoder>
+        </appender>
+
+        <root>
+            <appender-ref ref="LOKI"/>
+        </root>
+    </springProfile>
+</configuration>

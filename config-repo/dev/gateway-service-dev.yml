@@ -74,6 +74,10 @@ gateway:
         service: order-service
       - chemin: /api/v1/orders
         service: order-service
+      - chemin: /api/v1/admin/deliveries
+        service: delivery-service
+      - chemin: /api/v1/deliveries
+        service: delivery-service
 
   # ------------------------------------------------------------------
   # Plafonds de débit (par IP, fenêtre glissante)

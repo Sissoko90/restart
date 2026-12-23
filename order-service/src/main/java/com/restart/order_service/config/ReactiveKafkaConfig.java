@@ -72,6 +72,22 @@ public class ReactiveKafkaConfig {
     }
 
     /**
+     * Relais de l'outbox {@code order.paid} : publie l'événement « commande
+     * payée » que delivery-service consomme pour créer la livraison. Mêmes
+     * réglages de fiabilité que les autres producteurs (acks=all + idempotence).
+     */
+    @Bean
+    public KafkaSender<String, String> commandePayeeKafkaSender() {
+        Map<String, Object> props = new HashMap<>();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.ACKS_CONFIG, "all");
+        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        return KafkaSender.create(SenderOptions.create(props));
+    }
+
+    /**
      * Repli lorsque l'auto-configuration Jackson n'est pas active (contexte de
      * test allégé). En fonctionnement normal, Spring Boot fournit déjà cet objet.
      */

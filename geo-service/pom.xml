@@ -117,6 +117,29 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!--
+		  Traçage distribué : TROIS morceaux nécessaires, aucun suffisant seul
+		  (cf ModuleLivrableTest + mémoire traceid-vide-sur-pile-reactive). Le
+		  pont brave fournit l'implémentation de Tracer ; l'auto-configuration
+		  câble le Tracer et le décorateur de MDC ; la propagation du contexte
+		  réactif (spring.reactor.context-propagation=auto) complète. Sans eux,
+		  %X{traceId} reste VIDE à chaque ligne.
+		-->
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-brave</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-brave</artifactId>
+		</dependency>
+
+		<!-- loki4j : expédition des journaux vers l'agrégateur (profils prod/staging/observability) -->
+		<dependency>
+			<groupId>com.github.loki4j</groupId>
+			<artifactId>loki-logback-appender</artifactId>
+		</dependency>
+
 		<!-- JJWT : le filtre d'authentification analyse le JWT (api + impl/jackson au runtime) -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>

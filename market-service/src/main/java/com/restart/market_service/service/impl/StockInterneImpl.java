@@ -432,6 +432,16 @@ public class StockInterneImpl implements IStockInterne {
     }
 
     @Override
+    public Mono<com.restart.market_service.dto.response.BoutiquePickupResponse>
+            collecteDeBoutique(java.util.UUID boutiqueId) {
+        return boutiques.findById(boutiqueId)
+                .switchIfEmpty(Mono.error(MarketException::introuvable))
+                .map(b -> new com.restart.market_service.dto.response.BoutiquePickupResponse(
+                        b.getId().toString(), b.getPays(), b.getVille(),
+                        b.getAdresse(), b.getLatitude(), b.getLongitude()));
+    }
+
+    @Override
     @Transactional
     public Mono<Integer> rendre(RestitutionStockRequest demande) {
         // Meme ordre impose que pour la reservation : une restitution et une

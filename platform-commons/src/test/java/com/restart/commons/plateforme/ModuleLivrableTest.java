@@ -142,6 +142,21 @@ class ModuleLivrableTest {
                 racine.resolve("docker/postgres-init/01-create-databases.sql"));
         List<String> manquantes = new ArrayList<>();
 
+        // Une base peut aussi etre creee par le conteneur qui l'heberge, via sa
+        // variable POSTGRES_DB -- cas de geo sur son conteneur PostGIS dedie, et
+        // non par le script d'init du postgres principal. Ces bases SONT bien
+        // presentes au demarrage ; ne lire que le script ferait echouer ce
+        // garde-fou sur une base pourtant creee (faux positif). On lit donc
+        // aussi le compose. Une base sans AUCUN chemin de creation echoue
+        // toujours : le garde-fou garde toute sa force.
+        String compose = Files.readString(racine.resolve("docker-compose-minimal.yml"));
+        List<String> creeesParConteneur = new ArrayList<>();
+        Matcher parEnv = Pattern.compile(
+                "POSTGRES_DB:\\s*\\$?\\{?[A-Z_]*:?-?([a-z0-9_]+_db)").matcher(compose);
+        while (parEnv.find()) {
+            creeesParConteneur.add(parEnv.group(1));
+        }
+
         // Seules les bases PostgreSQL : c'est ce que cree le script verifie.
         //
         // Un motif plus large a ete essaye, et il a accuse media_service_db —
@@ -158,7 +173,7 @@ class ModuleLivrableTest {
                 Matcher base = nomDeBase.matcher(Files.readString(fichier));
                 while (base.find()) {
                     String nom = base.group(1);
-                    if (!creations.contains(nom)) {
+                    if (!creations.contains(nom) && !creeesParConteneur.contains(nom)) {
                         manquantes.add(nom + " (" + fichier.getFileName() + ")");
                     }
                 }

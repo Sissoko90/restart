@@ -112,7 +112,7 @@ Service réactif de gestion de documents avec validation de sécurité, analyse 
 
 ## �� Prérequis
 
-- **Java 17+** (JDK Eclipse Temurin recommandé)
+- **Java 21+** (JDK Eclipse Temurin recommandé)
 - **Maven 3.9+**
 - **Docker & Docker Compose** (pour infrastructure)
 

@@ -125,6 +125,13 @@ carte:
   plan-url: ${CARTE_PLAN_URL:}
   satellite-url: ${CARTE_SATELLITE_URL:}
   attribution: ${CARTE_ATTRIBUTION:}
+  # Attributions (HTML) servies au client carto et rendues par SON contrôle
+  # d'attribution — ce n'est PAS un corps de courriel. Les licences OSM/MapTiler
+  # imposent le lien ; le HTML vit donc ici (config), jamais composé en Java (cf
+  # AucunCorpsHtmlEnJavaTest). Si ces clés manquent, CarteConfigService retombe
+  # sur un repli en TEXTE BRUT (sans balise).
+  plan-attribution: '${CARTE_PLAN_ATTRIBUTION:© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>}'
+  maptiler-attribution: '${CARTE_MAPTILER_ATTRIBUTION:© <a href="https://www.maptiler.com/copyright/">MapTiler</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>}'
 
 # ==========================================
 # Géocodage (autocomplétion d'adresse)

@@ -87,6 +87,7 @@ public class CommandeServiceImpl implements ICommandeService {
     private final ClientGeo geo;
     private final ClientPaiement paiements;
     private final MachineDeCommande machine;
+    private final EmetteurCommandePayee emetteurCommandePayee;
     private final OrderMetrics metriques;
     private final ServiceDePromo promos;
     private final BigDecimal tauxDeCommission;
@@ -101,6 +102,7 @@ public class CommandeServiceImpl implements ICommandeService {
             ClientGeo geo,
             ClientPaiement paiements,
             MachineDeCommande machine,
+            EmetteurCommandePayee emetteurCommandePayee,
             OrderMetrics metriques,
             ServiceDePromo promos,
             @Value("${order.commission.taux-pourcent:5.00}") BigDecimal tauxDeCommission,
@@ -113,6 +115,7 @@ public class CommandeServiceImpl implements ICommandeService {
         this.geo = geo;
         this.paiements = paiements;
         this.machine = machine;
+        this.emetteurCommandePayee = emetteurCommandePayee;
         this.metriques = metriques;
         this.promos = promos;
         this.tauxDeCommission = tauxDeCommission;
@@ -358,7 +361,7 @@ public class CommandeServiceImpl implements ICommandeService {
         // partie, et un frais incalculable (hors zone, livraison
         // transfrontaliere, geo indisponible sans repli) doit EMPECHER la
         // commande, jamais la laisser naitre a zero.
-        return fraisDeLivraison(reservees, livraison, portee).flatMap(frais -> {
+        return fraisDeLivraison(reservees, livraison, portee).flatMap(fp -> {
 
         Commande commande = new Commande();
         commande.setNumero(NumeroDeCommande.nouveau());
@@ -391,7 +394,10 @@ public class CommandeServiceImpl implements ICommandeService {
         // lignes d'une commande partagent la boutique, donc la devise.
         commande.setDevise(reservees.get(0).devise());
         // Le frais de livraison, fige sur la commande (voir fraisDeLivraison).
-        commande.setFraisLivraison(frais);
+        commande.setFraisLivraison(fp.montant());
+        // Le POINT retenu, fige lui aussi (V8) : delivery-service l'acheminera.
+        commande.setLivraisonLatitude(fp.point().lat());
+        commande.setLivraisonLongitude(fp.point().lng());
         commande.setAPayerJusquAu(
                 LocalDateTime.now().plusMinutes(delaiDePaiementMinutes));
 
@@ -476,7 +482,15 @@ public class CommandeServiceImpl implements ICommandeService {
     private record PointLivraison(String pays, double lat, double lng) {
     }
 
-    private Mono<Long> fraisDeLivraison(List<ClientMarketStock.LigneReservee> reservees,
+    /**
+     * Le frais ET le point retenu. Le point etait resolu pour tarifer puis jete ;
+     * delivery-service en a besoin, on le remonte donc au site d'ecriture de la
+     * commande pour l'y figer (V8). Le calcul et les refus sont inchanges.
+     */
+    private record FraisEtPoint(long montant, PointLivraison point) {
+    }
+
+    private Mono<FraisEtPoint> fraisDeLivraison(List<ClientMarketStock.LigneReservee> reservees,
                                         PassageEnCaisseRequest livraison,
                                         PorteeDeLAcheteur portee) {
         return pointDeLivraison(livraison, portee).flatMap(pt -> {
@@ -516,7 +530,7 @@ public class CommandeServiceImpl implements ICommandeService {
                                             + "correspond pas a celle de la commande ("
                                             + deviseCommande + ")"));
                         }
-                        return Mono.just(frais.montant());
+                        return Mono.just(new FraisEtPoint(frais.montant(), pt));
                     });
         });
     }
@@ -586,7 +600,7 @@ public class CommandeServiceImpl implements ICommandeService {
      * un tarif domestique applique a un colis international serait faux, et
      * l'acheteur paierait un montant sans rapport avec le cout reel.
      */
-    private Mono<Long> livraisonTransfrontaliere(String paysBoutique, String paysDestination) {
+    private Mono<FraisEtPoint> livraisonTransfrontaliere(String paysBoutique, String paysDestination) {
         log.info("Livraison transfrontaliere refusee (feature a venir) : boutique={} "
                 + "destination={}", paysBoutique, paysDestination);
         return Mono.error(RefusExplique.demandeInvalide(
@@ -903,7 +917,17 @@ public class CommandeServiceImpl implements ICommandeService {
                     // exige `payee_le` dès que le statut quitte A_PAYER, et un
                     // horodatage posé après, par une seconde écriture, violait
                     // la contrainte au moment du changement de statut (500).
-                    return machine.faireAvancer(commande, vers, parQui, role, motif)
+                    //
+                    // PAYEE est le seul cas particulier : le passage ET
+                    // l'écriture de l'événement `order.paid` doivent être
+                    // atomiques (delivery crée la livraison sur cet événement).
+                    // On délègue donc à EmetteurCommandePayee, un bean
+                    // @Transactional distinct — appeler machine.faireAvancer
+                    // ici n'écrirait aucune ligne d'outbox.
+                    Mono<Commande> transition = (vers == StatutCommande.PAYEE)
+                            ? emetteurCommandePayee.marquerPayeeEtEmettre(commande, parQui, role, motif)
+                            : machine.faireAvancer(commande, vers, parQui, role, motif);
+                    return transition
                             .flatMap(apres -> avecLignes(apres, role != RoleDeTransition.ACHETEUR));
                 });
     }

@@ -158,7 +158,20 @@ class AucunJustificatifDansLesJournauxTest {
             // reconciliation au demarrage, pas un code a usage unique. Le
             // journaliser dit quelle piece est devenue exigee ; il ne
             // divulgue rien.
-            "DocumentTypeSeeder.java:reconcilierExigencesVendeur");
+            "DocumentTypeSeeder.java:reconcilierExigencesVendeur",
+            // geo-service : `code` est le CODE PAYS ISO (ML, SN...) journalise a
+            // l'ouverture/configuration d'un pays, pas un code a usage unique. Le
+            // motif surveille `code` pour attraper l'OTP (dont la variable
+            // s'appelle justement `code` ailleurs) ; ici il ne divulgue ni
+            // secret ni donnee personnelle.
+            //
+            // Le jeton est le TEXTE du message et non le nom de methode
+            // (`ouvrir`) : la chaine reactive loge dans un `.doOnSuccess`
+            // terminal, a 17 lignes de la signature — hors de la fenetre de 12
+            // lignes de contexteCorrespond. Ancrer sur le message est ici PLUS
+            // precis que sur la methode (la tolerance ne vise que CE log), et
+            // tout changement du message la rompt, donc re-declenche la revue.
+            "PaysService.java:Pays ouvert/configuré");
 
     private record Site(String fichier, int ligne, String extrait) {
     }

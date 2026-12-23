@@ -30,6 +30,11 @@ SERVICES = {
     "market-service": ("market_service", 8092),
     "order-service": ("order_service", 8093),
     "payment-service": ("payment_service", 8094),
+    "delivery-service": ("delivery_service", 8095),
+    # Le socle geo (P1) : pays/zones/carnet/carte. Inscrit ici au meme titre que
+    # les autres, chaqueServiceEstAppelable refusant le build tant qu'un service
+    # a endpoints n'y figure pas.
+    "geo-service": ("geo_service", 8084),
 }
 
 METHOD_ANNOTATIONS = {

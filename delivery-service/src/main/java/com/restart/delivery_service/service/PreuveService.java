@@ -1,0 +1,272 @@
+package com.restart.delivery_service.service;
+
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.delivery_service.client.ClientNotification;
+import com.restart.delivery_service.entities.Livraison;
+import com.restart.delivery_service.entities.Preuve;
+import com.restart.delivery_service.enums.RoleDeTransition;
+import com.restart.delivery_service.enums.StatutLivraison;
+import com.restart.delivery_service.enums.TypePreuve;
+import com.restart.delivery_service.exception.DeliveryException;
+import com.restart.delivery_service.repository.LivraisonRepository;
+import com.restart.delivery_service.repository.LivreurRepository;
+import com.restart.delivery_service.repository.PreuveRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Mono;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * La preuve de remise par code à usage unique (OTP).
+ *
+ * <h2>Le code n'existe en clair qu'en transit</h2>
+ *
+ * À l'entrée en livraison, on tire un code, on en stocke SEULEMENT l'empreinte
+ * SHA-256 dans {@code preuve}, et on envoie le code en clair à l'acheteur via
+ * notification-service. À la remise, le livreur saisit le code dicté par
+ * l'acheteur : on compare les empreintes. delivery ne conserve jamais le code.
+ *
+ * <h2>Le GPS n'est pas une preuve</h2>
+ *
+ * Une position se falsifie et n'atteste pas la remise au bon destinataire. La
+ * seule preuve qui fait passer {@code LIVREE} est l'OTP vérifié (la photo est un
+ * complément, jamais suffisante seule).
+ *
+ * <h2>Le forçage est plafonné</h2>
+ *
+ * Chaque saisie erronée incrémente un compteur ; au-delà du plafond, la preuve
+ * se verrouille et il faut un nouveau code. Le code a aussi une échéance : un
+ * code intercepté ne vaut pas indéfiniment.
+ */
+@Service
+public class PreuveService {
+
+    private static final Logger log = LoggerFactory.getLogger(PreuveService.class);
+    private static final String MODELE_OTP = "livraison.otp";
+    private static final String EMETTEUR = "delivery-service";
+
+    private final LivraisonRepository livraisons;
+    private final PreuveRepository preuves;
+    private final LivreurRepository livreurs;
+    private final MachineDeLivraison machine;
+    private final ClientNotification notifications;
+    private final SecureRandom aleatoire = new SecureRandom();
+
+    private final int longueur;
+    private final long ttlMinutes;
+    private final int tentativesMax;
+
+    public PreuveService(LivraisonRepository livraisons, PreuveRepository preuves,
+                         LivreurRepository livreurs, MachineDeLivraison machine,
+                         ClientNotification notifications,
+                         @Value("${delivery.otp.longueur:6}") int longueur,
+                         @Value("${delivery.otp.ttl-minutes:120}") long ttlMinutes,
+                         @Value("${delivery.otp.tentatives-max:5}") int tentativesMax) {
+        this.livraisons = livraisons;
+        this.preuves = preuves;
+        this.livreurs = livreurs;
+        this.machine = machine;
+        this.notifications = notifications;
+        this.longueur = longueur;
+        this.ttlMinutes = ttlMinutes;
+        this.tentativesMax = tentativesMax;
+    }
+
+    /**
+     * Le livreur part en livraison : la mission passe {@code EN_LIVRAISON} et un
+     * OTP est émis vers l'acheteur, en UNE transaction. La publication de la
+     * notification est best-effort (elle ne fait pas échouer la transition).
+     */
+    @Transactional
+    public Mono<Livraison> demarrerLivraison(UUID deliveryId, String parQui, RoleDeTransition role) {
+        return chargerEnPortee(deliveryId, parQui, role)
+                .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.EN_LIVRAISON,
+                        parQui, role, "Départ en livraison"))
+                .flatMap(this::emettreEtEnvoyer);
+    }
+
+    /**
+     * Renvoie un nouveau code (l'ancien devient caduc). La mission doit être
+     * {@code EN_LIVRAISON} : on ne renvoie pas un code pour une remise déjà faite
+     * ou pas encore commencée.
+     */
+    @Transactional
+    public Mono<Livraison> renvoyerCode(UUID deliveryId, String parQui, RoleDeTransition role) {
+        return chargerEnPortee(deliveryId, parQui, role)
+                .flatMap(mission -> mission.getStatut() == StatutLivraison.EN_LIVRAISON
+                        ? emettreEtEnvoyer(mission)
+                        : Mono.error(DeliveryException.conflit(
+                                "Renvoi impossible : la mission n'est pas en livraison")));
+    }
+
+    /**
+     * Le livreur saisit le code dicté par l'acheteur. S'il correspond, la mission
+     * passe {@code LIVREE}. Sinon, la tentative est consommée (plafonnée).
+     *
+     * <h3>Volontairement NON {@code @Transactional}</h3>
+     *
+     * La réservation d'une tentative DOIT s'engager même quand la vérification
+     * échoue ensuite. Une méthode transactionnelle qui lève une erreur sur un
+     * code faux annulerait cet incrément (rollback) — le plafond ne compterait
+     * jamais, et le forçage deviendrait illimité. On ne met donc pas de
+     * transaction englobante : la réservation ({@code reserverTentative}) et le
+     * refus sont indépendants. Le chemin de SUCCÈS reste cohérent sans
+     * transaction partagée : on fait d'abord avancer la mission ({@code LIVREE},
+     * atomique dans la machine) PUIS on marque la preuve ; si le marquage échoue
+     * après coup, la mission est déjà {@code LIVREE} et le rejeu est absorbé.
+     */
+    public Mono<Livraison> verifierEtRemettre(UUID deliveryId, String codeSaisi,
+                                              String parQui, RoleDeTransition role) {
+        return chargerEnPortee(deliveryId, parQui, role).flatMap(mission -> {
+            // Idempotence : une remise déjà constatée (double clic, rejeu) rend la
+            // mission telle quelle plutôt qu'un conflit.
+            if (mission.getStatut() == StatutLivraison.LIVREE) {
+                return Mono.just(mission);
+            }
+            if (mission.getStatut() != StatutLivraison.EN_LIVRAISON) {
+                return Mono.error(DeliveryException.conflit(
+                        "Remise impossible : statut " + mission.getStatut()));
+            }
+            return preuves.findByDeliveryIdAndType(deliveryId, TypePreuve.OTP)
+                    .switchIfEmpty(Mono.error(DeliveryException.conflit("Aucun code de remise émis")))
+                    .flatMap(preuve -> verifier(mission, preuve, codeSaisi, parQui, role));
+        });
+    }
+
+    private Mono<Livraison> verifier(Livraison mission, Preuve preuve, String codeSaisi,
+                                     String parQui, RoleDeTransition role) {
+        if (Boolean.TRUE.equals(preuve.getValidee())) {
+            return Mono.just(mission); // déjà validée : idempotent
+        }
+        if (preuve.getExpireLe() != null && preuve.getExpireLe().isBefore(LocalDateTime.now())) {
+            return Mono.error(DeliveryException.conflit("Code expiré : en demander un nouveau"));
+        }
+        // Réserve la tentative AVANT de comparer : l'écriture s'engage d'elle-même
+        // (pas de transaction englobante), donc un code faux laisse bien la
+        // tentative consommée. 0 ligne = plafond atteint (ou déjà validée) : verrou.
+        return preuves.reserverTentative(preuve.getId(), tentativesMax).flatMap(reserve -> {
+            if (reserve == 0) {
+                return Mono.error(DeliveryException.conflit(
+                        "Trop de tentatives : code verrouillé, en demander un nouveau"));
+            }
+            if (codeSaisi == null || !empreinte(codeSaisi).equals(preuve.getCodeHash())) {
+                return Mono.error(DeliveryException.codeInvalide());
+            }
+            // Succès : on avance la mission (atomique dans la machine) PUIS on
+            // marque la preuve. Ordre voulu : si le marquage échoue après, la
+            // mission est déjà LIVREE et le rejeu est idempotent.
+            return machine.faireAvancer(mission, StatutLivraison.LIVREE,
+                            parQui, role, "Remise constatée par OTP")
+                    .flatMap(livree -> preuves.marquerValidee(preuve.getId()).thenReturn(livree));
+        });
+    }
+
+    // ------------------------------------------------------------------
+
+    private Mono<Livraison> charger(UUID deliveryId) {
+        return livraisons.findById(deliveryId)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
+    }
+
+    /**
+     * Charge la mission ET vérifie que l'appelant est en droit d'agir dessus.
+     *
+     * <p>Défense en profondeur : la machine contrôle déjà le RÔLE autorisé par
+     * transition, mais pas que CE livreur est bien celui affecté à CETTE mission.
+     * Sans ce contrôle, un livreur pourrait saisir l'OTP (ou forcer un renvoi) sur
+     * la course d'un autre. On renvoie 404 hors périmètre (règle IDOR : ne pas
+     * révéler l'existence d'une mission qu'on ne porte pas). L'admin passe partout.
+     */
+    private Mono<Livraison> chargerEnPortee(UUID deliveryId, String parQui, RoleDeTransition role) {
+        return charger(deliveryId).flatMap(mission -> {
+            if (role == RoleDeTransition.ADMIN) {
+                return Mono.just(mission);
+            }
+            if (role == RoleDeTransition.LIVREUR && mission.getLivreurId() != null) {
+                return livreurs.findById(mission.getLivreurId())
+                        .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                        .flatMap(l -> parQui != null && parQui.equals(l.getAuthUserId())
+                                ? Mono.just(mission)
+                                : Mono.error(DeliveryException.introuvable()));
+            }
+            // Mission non encore affectée, ou rôle sans titre à agir : 404.
+            return Mono.error(DeliveryException.introuvable());
+        });
+    }
+
+    /** Tire un code, n'en persiste que l'empreinte, et l'envoie best-effort. */
+    private Mono<Livraison> emettreEtEnvoyer(Livraison mission) {
+        String code = genererCode();
+        return persisterEmpreinte(mission.getId(), empreinte(code))
+                .then(publier(mission, code))
+                .thenReturn(mission);
+    }
+
+    /**
+     * Crée la preuve OTP, ou renouvelle celle qui existe (renvoi).
+     *
+     * <p>Le compteur de tentatives n'est PAS remis à zéro au renvoi : il est un
+     * budget PAR LIVRAISON, non par code. Sinon un renvoi suffirait à réarmer le
+     * plafond anti-forçage et à tenter indéfiniment. Une nouvelle preuve part à 0
+     * (valeur par défaut de l'entité) ; une preuve renouvelée conserve son compte.
+     */
+    private Mono<Preuve> persisterEmpreinte(UUID deliveryId, String empreinte) {
+        return preuves.findByDeliveryIdAndType(deliveryId, TypePreuve.OTP)
+                .defaultIfEmpty(nouvellePreuve(deliveryId))
+                .flatMap(preuve -> {
+                    preuve.setCodeHash(empreinte);
+                    preuve.setExpireLe(LocalDateTime.now().plusMinutes(ttlMinutes));
+                    preuve.setValidee(false);
+                    preuve.setValideeLe(null);
+                    preuve.preparerAvantEcriture();
+                    return preuves.save(preuve);
+                });
+    }
+
+    private Preuve nouvellePreuve(UUID deliveryId) {
+        Preuve p = new Preuve();
+        p.setDeliveryId(deliveryId);
+        p.setType(TypePreuve.OTP);
+        // Aucun setId : l'identifiant est produit par la base (voir BaseEntity).
+        return p;
+    }
+
+    private Mono<Void> publier(Livraison mission, String code) {
+        if (mission.getAuthUserId() == null) {
+            log.warn("Livraison {} sans acheteur : OTP non envoyé", mission.getReferenceUnique());
+            return Mono.empty();
+        }
+        DemandeDeNotification demande = DemandeDeNotification.critique(
+                mission.getAuthUserId(), MODELE_OTP,
+                Map.of("code", code, "reference", mission.getReferenceUnique()), EMETTEUR);
+        return notifications.publier(demande);
+    }
+
+    private String genererCode() {
+        int bornes = (int) Math.pow(10, longueur);
+        int n = aleatoire.nextInt(bornes);
+        return String.format("%0" + longueur + "d", n);
+    }
+
+    /** Empreinte SHA-256 hexadécimale. Opération CPU, non bloquante. */
+    private String empreinte(String valeur) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(valeur.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            // SHA-256 est garanti par la plateforme : si absent, c'est fatal.
+            throw new IllegalStateException("SHA-256 indisponible", e);
+        }
+    }
+}

@@ -1,0 +1,158 @@
+package com.restart.delivery_service.service;
+
+import com.restart.delivery_service.entities.Livraison;
+import com.restart.delivery_service.entities.TransitionLivraison;
+import com.restart.delivery_service.enums.RoleDeTransition;
+import com.restart.delivery_service.enums.StatutLivraison;
+import com.restart.delivery_service.exception.DeliveryException;
+import com.restart.delivery_service.repository.LivraisonRepository;
+import com.restart.delivery_service.repository.TransitionLivraisonRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Mono;
+
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * L'unique applicateur de transitions de livraison.
+ *
+ * <h2>Trois gestes qui ne doivent jamais se séparer</h2>
+ *
+ * Vérifier qu'une transition est légale, l'écrire, l'inscrire au registre.
+ * Dispersés dans les services, ces trois gestes finissent par se désaccorder :
+ * un chemin oublie le registre, un autre la vérification. Ils vivent donc ici —
+ * même discipline que {@code order-service.MachineDeCommande}.
+ *
+ * <h2>Le verrou est OPTIMISTE, dans le WHERE</h2>
+ *
+ * {@code changerStatut} porte {@code WHERE statut = :attendu}. Deux appels
+ * concurrents se présentent avec le même état attendu, un seul le trouve encore ;
+ * le second reçoit 0 ligne et échoue franchement. Lire-vérifier-écrire laisserait
+ * une fenêtre qui, sur une livraison, suffit à collecter ou à régler deux fois.
+ *
+ * <h2>Le registre est écrit DANS la même transaction</h2>
+ *
+ * Une transition sans sa ligne d'historique est une transition que SanKadi ne
+ * peut pas prouver — et c'est l'arbitre quand le livreur affirme avoir remis et
+ * l'acheteur n'avoir rien reçu.
+ *
+ * <h2>L'acteur est autorisé PAR transition</h2>
+ *
+ * Le rôle exercé est vérifié ici, pas seulement au contrôleur : un livreur ne
+ * clôt pas, la boutique ne remet pas. La règle vit à côté de la machine.
+ */
+@Component
+public class MachineDeLivraison {
+
+    private static final Logger log = LoggerFactory.getLogger(MachineDeLivraison.class);
+
+    private final LivraisonRepository livraisons;
+    private final TransitionLivraisonRepository historique;
+
+    public MachineDeLivraison(LivraisonRepository livraisons,
+                              TransitionLivraisonRepository historique) {
+        this.livraisons = livraisons;
+        this.historique = historique;
+    }
+
+    /**
+     * Fait avancer une livraison, ou échoue.
+     *
+     * @param livraison telle qu'elle a été lue : son statut sert d'état attendu
+     * @param vers      l'état cible
+     * @param parQui    le {@code sub} de l'auteur, ou un libellé pour le balayeur
+     * @param role      à quel titre (compte autant que l'identité)
+     * @param motif     facultatif, indispensable sur une annulation / un échec
+     * @return la livraison rechargée, avec son nouvel état ; absorbée si elle y
+     *         est déjà (idempotence des événements rejoués)
+     */
+    @Transactional
+    public Mono<Livraison> faireAvancer(Livraison livraison, StatutLivraison vers,
+                                        String parQui, RoleDeTransition role, String motif) {
+        StatutLivraison depuis = livraison.getStatut();
+
+        // Idempotence : un événement rejoué (re-livraison Kafka, double clic du
+        // livreur) qui demande l'état déjà atteint est ABSORBÉ, pas refusé.
+        if (depuis == vers) {
+            return Mono.just(livraison);
+        }
+
+        // La légalité est demandée à l'ÉNUMÉRATION, qui détient la machine.
+        if (!depuis.peutAllerVers(vers)) {
+            return Mono.error(DeliveryException.transitionRefusee(depuis.name(), vers.name()));
+        }
+
+        // L'acteur est-il en droit de demander CETTE transition ?
+        if (!rolesAutorises(vers).contains(role)) {
+            return Mono.error(DeliveryException.acteurNonAutorise(
+                    role.name(), depuis.name() + "→" + vers.name()));
+        }
+
+        return livraisons.changerStatut(livraison.getId(), depuis, vers, motif)
+                .flatMap(lignes -> {
+                    if (lignes == 0) {
+                        // L'état a changé entre la lecture et l'écriture : une
+                        // course, pas une erreur de requête. L'appelant relit.
+                        log.info("Transition {}→{} perdue sur la livraison {} : état changé",
+                                depuis, vers, livraison.getId());
+                        return Mono.error(
+                                DeliveryException.transitionRefusee(depuis.name(), vers.name()));
+                    }
+                    return inscrireAuRegistre(livraison.getId(), depuis, vers, parQui, role, motif)
+                            .then(livraisons.findById(livraison.getId()))
+                            .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
+                });
+    }
+
+    /**
+     * L'inscription de CRÉATION, dont l'état précédent est nul. Distinct de
+     * {@link #faireAvancer} : pas de transition à vérifier, mais le registre doit
+     * commencer par l'arrivée de la mission.
+     */
+    public Mono<Void> inscrireLaCreation(UUID livraisonId, String parQui) {
+        return inscrireAuRegistre(livraisonId, null, StatutLivraison.CREEE,
+                parQui, RoleDeTransition.SYSTEME, null).then();
+    }
+
+    /** Qui peut demander d'atteindre cet état. */
+    private Set<RoleDeTransition> rolesAutorises(StatutLivraison vers) {
+        return switch (vers) {
+            case DEVIS -> Set.of(RoleDeTransition.SYSTEME, RoleDeTransition.ADMIN);
+            case CONFIRMEE -> Set.of(RoleDeTransition.SYSTEME, RoleDeTransition.ADMIN);
+            case PRETE_RETRAIT -> Set.of(RoleDeTransition.BOUTIQUE, RoleDeTransition.ADMIN,
+                    RoleDeTransition.SYSTEME);
+            case AFFECTEE -> Set.of(RoleDeTransition.LIVREUR, RoleDeTransition.ADMIN,
+                    RoleDeTransition.SYSTEME);
+            case COLLECTEE, EN_LIVRAISON, ECHOUEE ->
+                    Set.of(RoleDeTransition.LIVREUR, RoleDeTransition.ADMIN);
+            // LIVREE n'est atteint qu'après vérification de la preuve (OTP) :
+            // le livreur la déclenche, l'admin peut forcer sur litige.
+            case LIVREE -> Set.of(RoleDeTransition.LIVREUR, RoleDeTransition.ADMIN);
+            case CLOTUREE -> Set.of(RoleDeTransition.SYSTEME, RoleDeTransition.ADMIN);
+            case ANNULEE -> Set.of(RoleDeTransition.ADMIN, RoleDeTransition.SYSTEME);
+            case RETOUR -> Set.of(RoleDeTransition.LIVREUR, RoleDeTransition.ADMIN,
+                    RoleDeTransition.SYSTEME);
+            case CREEE -> Set.of(RoleDeTransition.SYSTEME);
+        };
+    }
+
+    private Mono<TransitionLivraison> inscrireAuRegistre(
+            UUID livraisonId, StatutLivraison depuis, StatutLivraison vers,
+            String parQui, RoleDeTransition role, String motif) {
+
+        TransitionLivraison transition = new TransitionLivraison();
+        transition.setDeliveryId(livraisonId);
+        transition.setDeStatut(depuis);
+        transition.setVersStatut(vers);
+        transition.setParQui(parQui);
+        transition.setRole(role);
+        transition.setMotif(motif);
+        transition.preparerAvantEcriture();
+        // Aucun setId : l'identifiant est produit par la base. Le poser ferait
+        // émettre un UPDATE pour une ligne jamais insérée (save sans effet).
+        return historique.save(transition);
+    }
+}

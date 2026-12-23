@@ -85,6 +85,7 @@ class CommandeServiceImplTest {
     private com.restart.order_service.client.ClientGeo geo;
     private com.restart.order_service.client.ClientPaiement paiements;
     private MachineDeCommande machine;
+    private EmetteurCommandePayee emetteurCommandePayee;
     private OrderMetrics metriques;
     private SimpleMeterRegistry registre;
     private com.restart.order_service.service.ServiceDePromo promos;
@@ -108,6 +109,7 @@ class CommandeServiceImplTest {
                         true, 0L, "XOF", "FORFAIT", null)));
         paiements = mock(com.restart.order_service.client.ClientPaiement.class);
         machine = mock(MachineDeCommande.class);
+        emetteurCommandePayee = mock(EmetteurCommandePayee.class);
         registre = new SimpleMeterRegistry();
         metriques = new OrderMetrics(registre);
 
@@ -122,8 +124,8 @@ class CommandeServiceImplTest {
         // constructeur ; les tests de restitution le pilotent explicitement.
         promos = mock(com.restart.order_service.service.ServiceDePromo.class);
         service = new CommandeServiceImpl(commandes, lignesDeCommande, paniers,
-                lignesDePanier, stock, geo, paiements, machine, metriques, promos,
-                new BigDecimal("5.00"), 30L);
+                lignesDePanier, stock, geo, paiements, machine, emetteurCommandePayee,
+                metriques, promos, new BigDecimal("5.00"), 30L);
 
         panier = new Panier();
         panier.setId(UUID.randomUUID());

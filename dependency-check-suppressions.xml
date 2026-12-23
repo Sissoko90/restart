@@ -35,7 +35,7 @@
   <!--
     CVE-2026-53914 (9.8) : RCE par désérialisation dans l'ENVIRONNEMENT DE
     COMPILATION Kotlin (métadonnées .kotlin_metadata forgées, traitées par le
-    compilateur). Ce dépôt est Java 17 pur, sans source ni plugin Kotlin : le
+    compilateur). Ce dépôt est Java 21 pur, sans source ni plugin Kotlin : le
     compilateur n'y tourne jamais. kotlin-stdlib-common arrive seulement en
     transitif (okhttp -> okio), au runtime, où ces classes de métadonnées ne
     sont pas désérialisées. kotlin-stdlib (le vrai code) est, lui, monté en
