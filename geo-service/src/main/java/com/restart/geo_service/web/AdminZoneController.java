@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -48,6 +49,13 @@ public class AdminZoneController {
     @Operation(summary = "Lister les zones (optionnellement filtrées par pays)")
     public Mono<List<ZoneResponse>> lister(@RequestParam(required = false) String pays) {
         return zoneService.lister(pays);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Éditer une zone existante (géométrie, frais, mode, unités)")
+    public Mono<ZoneResponse> modifier(@PathVariable String id, @Valid @RequestBody ZoneRequest requete) {
+        return zoneService.modifier(id, requete);
     }
 
     @DeleteMapping("/{id}")

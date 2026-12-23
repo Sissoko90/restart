@@ -163,6 +163,58 @@ public class ZoneGeoRepository {
     }
 
     /**
+     * Met à jour une zone EXISTANTE (même motif que {@link #inserer} : la
+     * géométrie arrive en texte GeoJSON, jamais en binaire sur le fil). Les
+     * paliers et les liens d'unités ne sont PAS touchés ici — le service les
+     * remplace séparément ({@link #supprimerPaliers}/{@link #supprimerUnites}
+     * puis ré-insertion) pour refléter la nouvelle définition. Rend le nombre de
+     * lignes affectées (0 = zone absente).
+     */
+    public Mono<Long> modifier(String id, String paysCode, String nom, String geojson,
+                               BigDecimal frais, String devise, String mode,
+                               BigDecimal prixKm, BigDecimal fraisMin, BigDecimal fraisMax,
+                               String typeDefinition) {
+        GenericExecuteSpec spec = db.sql("""
+                        UPDATE zone SET
+                            pays_code = :pays,
+                            nom = :nom,
+                            geom = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)),
+                            frais_livraison = :frais,
+                            devise = :devise,
+                            mode = :mode,
+                            prix_km = :prixKm,
+                            frais_min = :fraisMin,
+                            frais_max = :fraisMax,
+                            type_definition = :typeDef
+                        WHERE id = :id
+                        """)
+                .bind("id", id)
+                .bind("pays", paysCode)
+                .bind("nom", nom)
+                .bind("geojson", geojson)
+                .bind("frais", frais)
+                .bind("mode", mode)
+                .bind("typeDef", typeDefinition);
+        spec = (devise == null) ? spec.bindNull("devise", String.class) : spec.bind("devise", devise);
+        spec = (prixKm == null) ? spec.bindNull("prixKm", BigDecimal.class) : spec.bind("prixKm", prixKm);
+        spec = (fraisMin == null) ? spec.bindNull("fraisMin", BigDecimal.class) : spec.bind("fraisMin", fraisMin);
+        spec = (fraisMax == null) ? spec.bindNull("fraisMax", BigDecimal.class) : spec.bind("fraisMax", fraisMax);
+        return spec.fetch().rowsUpdated();
+    }
+
+    /** Supprime tous les paliers d'une zone (avant ré-insertion lors d'une édition). */
+    public Mono<Long> supprimerPaliers(String zoneId) {
+        return db.sql("DELETE FROM zone_palier WHERE zone_id = :zone")
+                .bind("zone", zoneId).fetch().rowsUpdated();
+    }
+
+    /** Supprime tous les liens d'unités d'une zone (avant ré-insertion lors d'une édition). */
+    public Mono<Long> supprimerUnites(String zoneId) {
+        return db.sql("DELETE FROM zone_unite WHERE zone_id = :zone")
+                .bind("zone", zoneId).fetch().rowsUpdated();
+    }
+
+    /**
      * Valide la géométrie AVANT insertion : ST_GeomFromGeoJSON lèverait une
      * erreur sur un JSON illisible (→ 400 côté service), mais il accepte des
      * anneaux dégénérés (2 points, auto-intersection) sans broncher. On exige donc

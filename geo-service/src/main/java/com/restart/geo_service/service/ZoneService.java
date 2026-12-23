@@ -61,17 +61,7 @@ public class ZoneService {
                 // La géométrie dépend du mode : dessinée (POLYGONE) ou union des
                 // unités choisies (UNITES). Dans les deux cas on aboutit à un
                 // MultiPolygon résolu ensuite par le MÊME géofencing.
-                .then(Mono.defer(() -> geojsonPour(req, code, typeDef)))
-                // Valider (JSON lisible ET polygone topologiquement valide).
-                // ST_GeomFromGeoJSON lève sur un JSON illisible → 400 ;
-                // estPolygoneValide rejette les anneaux dégénérés.
-                .flatMap(geojson -> zones.estPolygoneValide(geojson)
-                        .onErrorMap(DataAccessException.class,
-                                e -> RefusExplique.demandeInvalide("Géométrie GeoJSON illisible"))
-                        .flatMap(valide -> Boolean.TRUE.equals(valide)
-                                ? Mono.just(geojson)
-                                : Mono.error(RefusExplique.demandeInvalide(
-                                        "Géométrie invalide : un polygone valide est attendu"))))
+                .then(Mono.defer(() -> geojsonValide(req, code, typeDef)))
                 .flatMap(geojson -> {
                     String id = UUID.randomUUID().toString();
                     return zones.inserer(id, code, req.nom(), geojson, req.fraisLivraison(),
@@ -84,6 +74,56 @@ public class ZoneService {
                             .then(insererUnites(id, req, typeDef))
                             .then(chargerReponse(id));
                 });
+    }
+
+    /**
+     * Édite une zone EXISTANTE. Même pipeline que {@link #creer} (pays ouvert,
+     * géométrie recalculée selon le mode puis validée), mais on exige d'abord que
+     * la zone existe (404 sinon), puis on met à jour la ligne et on REMPLACE
+     * paliers et liens d'unités (suppression puis ré-insertion) pour refléter la
+     * nouvelle définition — y compris un changement de mode (p.ex. PALIERS → FORFAIT)
+     * ou de type (POLYGONE ↔ UNITES).
+     */
+    public Mono<ZoneResponse> modifier(String id, ZoneRequest req) {
+        String code = req.paysCode().trim().toUpperCase();
+        String mode = ModeTarif.depuis(req.mode()).name();
+        String typeDef = typeDefinition(req.typeDefinition());
+        return zones.parId(id)
+                .switchIfEmpty(Mono.error(RefusExplique.introuvable("Zone introuvable")))
+                .then(pays.findById(code)
+                        .switchIfEmpty(Mono.error(RefusExplique.demandeInvalide("Pays inconnu")))
+                        .flatMap(p -> Boolean.TRUE.equals(p.getActif())
+                                ? Mono.just(p)
+                                : Mono.error(RefusExplique.demandeInvalide("Ce pays n'est pas ouvert"))))
+                .then(Mono.defer(() -> geojsonValide(req, code, typeDef)))
+                .flatMap(geojson -> zones.modifier(id, code, req.nom(), geojson, req.fraisLivraison(),
+                                req.devise(), mode, req.prixKm(), req.fraisMin(), req.fraisMax(), typeDef)
+                        .onErrorMap(DataIntegrityViolationException.class,
+                                e -> RefusExplique.demandeInvalide("Zone invalide"))
+                        // Remplace les détails : on repart d'une table propre pour
+                        // cette zone, puis on ré-insère selon le nouveau mode/type.
+                        .then(zones.supprimerPaliers(id))
+                        .then(zones.supprimerUnites(id))
+                        .then(insererPaliers(id, req))
+                        .then(insererUnites(id, req, typeDef))
+                        .then(chargerReponse(id)));
+    }
+
+    /**
+     * Le GeoJSON de la zone (selon le mode), validé : JSON lisible ET polygone
+     * topologiquement valide. {@code ST_GeomFromGeoJSON} lève sur un JSON illisible
+     * (→ 400) ; {@code estPolygoneValide} rejette les anneaux dégénérés. Partagé
+     * par la création et l'édition.
+     */
+    private Mono<String> geojsonValide(ZoneRequest req, String code, String typeDef) {
+        return geojsonPour(req, code, typeDef)
+                .flatMap(geojson -> zones.estPolygoneValide(geojson)
+                        .onErrorMap(DataAccessException.class,
+                                e -> RefusExplique.demandeInvalide("Géométrie GeoJSON illisible"))
+                        .flatMap(valide -> Boolean.TRUE.equals(valide)
+                                ? Mono.just(geojson)
+                                : Mono.error(RefusExplique.demandeInvalide(
+                                        "Géométrie invalide : un polygone valide est attendu"))));
     }
 
     /** POLYGONE par défaut ; UNITES si demandé explicitement. */
