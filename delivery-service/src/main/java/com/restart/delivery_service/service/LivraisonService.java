@@ -7,6 +7,7 @@ import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
+import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
 import com.restart.delivery_service.entities.ReglementLigne;
@@ -187,13 +188,44 @@ public class LivraisonService {
      */
     public Mono<EtaResponse> etaCourante(UUID id, String sub) {
         return chargerPourAcheteurOuLivreur(id, sub)
-                .filter(mission -> mission.getStatut().suiviPertinent()
-                        && mission.getDestLatitude() != null
-                        && mission.getDestLongitude() != null)
+                .filter(mission -> mission.getStatut().suiviPertinent())
                 .flatMap(mission -> suivi.derniere(mission.getId())
-                        .flatMap(pos -> geo.trajet(pos.latitude(), pos.longitude(),
-                                        mission.getDestLatitude(), mission.getDestLongitude())
-                                .map(est -> versEta(est, pos.majLe()))));
+                        .flatMap(pos -> etaDepuis(mission, pos)));
+    }
+
+    /**
+     * L'état du suivi en UN appel : statut (toujours), et — si la mission est dans
+     * la fenêtre de suivi — la dernière position et l'ETA calculé depuis elle. La
+     * position est lue UNE fois et sert aussi à l'ETA, pour ne pas doubler l'accès
+     * Redis d'un écran qui rafraîchit en boucle. 404 hors périmètre (IDOR).
+     */
+    public Mono<SuiviResponse> suivi(UUID id, String sub) {
+        return chargerPourAcheteurOuLivreur(id, sub).flatMap(mission -> {
+            StatutLivraison statut = mission.getStatut();
+            if (!statut.suiviPertinent()) {
+                return Mono.just(new SuiviResponse(statut, false, null, null));
+            }
+            return suivi.derniere(mission.getId())
+                    .flatMap(pos -> etaDepuis(mission, pos)
+                            .map(eta -> new SuiviResponse(statut, true, pos, eta))
+                            .defaultIfEmpty(new SuiviResponse(statut, true, pos, null)))
+                    .defaultIfEmpty(new SuiviResponse(statut, true, null, null));
+        });
+    }
+
+    /**
+     * L'ETA bâti sur une position DÉJÀ lue : destination connue + routage geo.
+     * Vide si la destination n'a pas de coordonnées ou si geo est muet (best-
+     * effort). Isolé pour que {@link #etaCourante} et {@link #suivi} calculent
+     * l'ETA de la même façon à partir d'une position.
+     */
+    private Mono<EtaResponse> etaDepuis(Livraison mission, PositionResponse pos) {
+        if (mission.getDestLatitude() == null || mission.getDestLongitude() == null) {
+            return Mono.empty();
+        }
+        return geo.trajet(pos.latitude(), pos.longitude(),
+                        mission.getDestLatitude(), mission.getDestLongitude())
+                .map(est -> versEta(est, pos.majLe()));
     }
 
     private static EtaResponse versEta(ClientGeo.EstimationTrajet est, Instant positionLe) {

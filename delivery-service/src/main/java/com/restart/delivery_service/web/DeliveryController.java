@@ -6,6 +6,7 @@ import com.restart.delivery_service.dto.response.AffectationResponse;
 import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
+import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.service.LivraisonService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
@@ -139,5 +140,15 @@ public class DeliveryController {
     @GetMapping("/{id}/eta")
     public Mono<EtaResponse> eta(@PathVariable UUID id) {
         return AppelantDelivery.identifiant().flatMap(sub -> livraisons.etaCourante(id, sub));
+    }
+
+    /**
+     * Le suivi complet en un appel — statut, position, ETA — pour l'écran de
+     * l'acheteur (ou du livreur) qui rafraîchit en boucle. Le statut est toujours
+     * présent ; position et ETA sont nuls hors de la fenêtre de suivi.
+     */
+    @GetMapping("/{id}/suivi")
+    public Mono<SuiviResponse> suivi(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.suivi(id, sub));
     }
 }
