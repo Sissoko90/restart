@@ -11,6 +11,7 @@ import com.restart.market_service.enums.StatutModeration;
 import com.restart.market_service.enums.TypeDocumentBoutique;
 import com.restart.market_service.exception.MarketException;
 import com.restart.market_service.exception.RefusExplique;
+import com.restart.market_service.client.ClientDelivery;
 import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.metrics.MarketMetrics;
 import com.restart.market_service.repository.AvisRepository;
@@ -86,11 +87,16 @@ class ModerationServiceImplTest {
         when(notificateur.avis(any(), any(), any())).thenReturn(Mono.empty());
         documents = mock(BoutiqueDocumentRepository.class);
         media = mock(ClientMedia.class);
+        var delivery = mock(ClientDelivery.class);
+        // Par défaut le compte n'est PAS partenaire logistique : l'approbation de
+        // boutique passe le recontrôle bidirectionnel. Un test dédié re-stubbe.
+        when(delivery.estPartenaireLogistique(anyString())).thenReturn(Mono.just(false));
         var produitService = mock(com.restart.market_service.service.IProduitService.class);
         var audit = mock(com.restart.market_service.client.ClientAudit.class);
         when(audit.consignerModeration(any(), any(), any(), any())).thenReturn(Mono.empty());
         service = new ModerationServiceImpl(boutiques, documents, produits, avis, cache,
-                new MarketMetrics(new SimpleMeterRegistry()), notificateur, media, produitService, audit);
+                new MarketMetrics(new SimpleMeterRegistry()), notificateur, media, delivery,
+                produitService, audit);
     }
 
     private static Boutique boutique(StatutBoutique statut) {

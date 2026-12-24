@@ -1,6 +1,7 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientDelivery;
 import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.dto.request.DecisionRequest;
 import com.restart.market_service.dto.response.AvisResponse;
@@ -79,6 +80,7 @@ public class ModerationServiceImpl implements IModerationService {
     private final MarketMetrics metriques;
     private final NotificateurDeDecision notificateur;
     private final ClientMedia media;
+    private final ClientDelivery delivery;
     private final IProduitService produitService;
     private final com.restart.market_service.client.ClientAudit audit;
 
@@ -87,6 +89,7 @@ public class ModerationServiceImpl implements IModerationService {
                                  AvisRepository avis, CacheDePortee cache,
                                  MarketMetrics metriques,
                                  NotificateurDeDecision notificateur, ClientMedia media,
+                                 ClientDelivery delivery,
                                  IProduitService produitService,
                                  com.restart.market_service.client.ClientAudit audit) {
         this.boutiques = boutiques;
@@ -97,6 +100,7 @@ public class ModerationServiceImpl implements IModerationService {
         this.metriques = metriques;
         this.notificateur = notificateur;
         this.media = media;
+        this.delivery = delivery;
         this.produitService = produitService;
         this.audit = audit;
     }
@@ -230,11 +234,26 @@ public class ModerationServiceImpl implements IModerationService {
                     "Seule une boutique approuvee peut etre suspendue. Celle-ci est "
                             + boutique.getStatut() + "."));
         }
-        boutique.setStatut(cible);
-        boutique.setMotifDecision(decision.motif());
-        boutique.setDecidePar(moderateurId);
-        boutique.setDecideLe(LocalDateTime.now());
-        return Mono.just(boutique);
+        // GARDE-FOU BIDIRECTIONNEL, recontrole a la TRANSITION PRIVILEGIEE : un
+        // compte devenu partenaire logistique entre le depot de la boutique et son
+        // approbation ne doit pas franchir l'approbation. Ferme la fenetre TOCTOU
+        // (depot boutique et depot adhesion concurrents) du cote qui ACTIVE.
+        // delivery injoignable -> 503 (fail-closed, cf. ClientDelivery).
+        Mono<Void> gardePartenaire = cible == StatutBoutique.APPROUVEE
+                ? delivery.estPartenaireLogistique(boutique.getAuthUserId()).flatMap(estPartenaire ->
+                        Boolean.TRUE.equals(estPartenaire)
+                                ? Mono.<Void>error(RefusExplique.etatIncompatible(
+                                        "Ce compte est un partenaire logistique : sa boutique ne "
+                                                + "peut pas etre approuvee. Les deux roles sont separes."))
+                                : Mono.empty())
+                : Mono.empty();
+        return gardePartenaire.then(Mono.fromCallable(() -> {
+            boutique.setStatut(cible);
+            boutique.setMotifDecision(decision.motif());
+            boutique.setDecidePar(moderateurId);
+            boutique.setDecideLe(LocalDateTime.now());
+            return boutique;
+        }));
     }
 
     @Override

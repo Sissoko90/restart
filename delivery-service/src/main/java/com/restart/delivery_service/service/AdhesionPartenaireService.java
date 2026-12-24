@@ -168,11 +168,29 @@ public class AdhesionPartenaireService {
                         return Mono.error(new RefusExplique(HttpStatus.CONFLICT,
                                 "Ce compte a été effacé (RGPD)"));
                     }
-                    return verifierPieces(p.getAuthUserId())
+                    return exigerPasDeBoutique(p.getAuthUserId())
+                            .then(verifierPieces(p.getAuthUserId()))
                             .then(Mono.defer(() -> partenaires.approuver(id, req.partRemunerationPourcent(),
                                     req.forfait(), req.zonesCouvertes(), admin)))
                             .flatMap(lignes -> lignes > 0 ? voir(id) : refusDecision(id));
                 });
+    }
+
+    /**
+     * Recontrôle à la transition privilégiée : refuse l'approbation si le compte
+     * tient (désormais) une boutique. Ferme la fenêtre TOCTOU — dépôt d'adhésion et
+     * ouverture de boutique lancés en parallèle franchissent chacun leur contrôle
+     * initial, mais au plus tard l'approbation (ici) et celle de la boutique
+     * (ModerationServiceImpl) empêchent les DEUX d'être actifs. market injoignable
+     * → 503 (fail-closed).
+     */
+    private Mono<Void> exigerPasDeBoutique(String authUserId) {
+        return market.possedeBoutique(authUserId).flatMap(aBoutique ->
+                Boolean.TRUE.equals(aBoutique)
+                        ? Mono.<Void>error(new RefusExplique(HttpStatus.CONFLICT,
+                                "Ce compte tient une boutique : son adhésion partenaire ne peut "
+                                        + "pas être approuvée."))
+                        : Mono.empty());
     }
 
     /** Vérifie les pièces obligatoires du demandeur. Vide si aucune n'est exigée. */

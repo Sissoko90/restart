@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -44,6 +45,9 @@ class AdhesionPartenaireServiceTest {
         partenaires = mock(PartenaireRepository.class);
         media = mock(ClientMedia.class);
         market = mock(ClientMarket.class);
+        // Par défaut, le compte ne tient PAS de boutique (ni au dépôt, ni au
+        // recontrôle d'approbation). Un test dédié re-stubbe à true.
+        when(market.possedeBoutique(anyString())).thenReturn(Mono.just(false));
         service = new AdhesionPartenaireService(partenaires, media, market, "RCCM,NIF");
     }
 
@@ -156,5 +160,28 @@ class AdhesionPartenaireServiceTest {
                 .verifyComplete();
 
         verify(partenaires).approuver(eq(id), any(), any(), any(), eq("admin-1"));
+    }
+
+    @Test
+    @DisplayName("approuver refuse (409) si le compte tient une boutique (recontrôle TOCTOU)")
+    void approuverRefuseSiBoutique() {
+        UUID id = UUID.randomUUID();
+        Partenaire enAttente = new Partenaire();
+        enAttente.setId(id);
+        enAttente.setAuthUserId("u-a-boutique");
+        enAttente.setStatut(StatutPartenaire.EN_ATTENTE);
+        when(partenaires.findById(id)).thenReturn(Mono.just(enAttente));
+        when(market.possedeBoutique("u-a-boutique")).thenReturn(Mono.just(true));
+        // Assemblé mais jamais souscrit (le contrôle boutique erre d'abord) :
+        // un Mono non nul suffit à éviter un NPE d'assemblage sur le mock.
+        when(media.piecesManquantes(eq("u-a-boutique"), any()))
+                .thenReturn(Mono.just(new PiecesVerdict(true, List.of())));
+
+        StepVerifier.create(service.approuver(id, new DecisionApprobation(null, 1500L, null), "admin-1"))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
+                .verify();
+
+        verify(partenaires, never()).approuver(any(), any(), any(), any(), any());
     }
 }
