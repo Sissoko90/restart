@@ -8,6 +8,7 @@ import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.LivreurResponse;
 import com.restart.delivery_service.dto.response.OffreLivreurResponse;
+import com.restart.delivery_service.dto.response.PointTrace;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.service.LivraisonService;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -198,5 +200,18 @@ public class DeliveryController {
     @GetMapping("/{id}/itineraire")
     public Mono<ItineraireResponse> itineraire(@PathVariable UUID id) {
         return AppelantDelivery.identifiant().flatMap(sub -> livraisons.itineraireCourant(id, sub));
+    }
+
+    /**
+     * Le REJEU du trajet réellement parcouru, depuis la piste DURABLE (base) :
+     * tous les points, du départ à la remise. Distinct de {@code /suivi}, qui ne
+     * donne la piste qu'en direct (Redis, éphémère) pendant la course ; celui-ci
+     * survit à la fin de la mission — pour revoir un trajet, instruire un litige,
+     * prouver un passage. 404 hors périmètre (acheteur destinataire ou livreur
+     * affecté) ; liste vide tant qu'aucun point n'a été archivé.
+     */
+    @GetMapping("/{id}/trace")
+    public Mono<List<PointTrace>> trace(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(sub -> livraisons.rejeuTrace(id, sub));
     }
 }

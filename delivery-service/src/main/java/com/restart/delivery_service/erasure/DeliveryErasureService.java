@@ -4,6 +4,7 @@ import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
+import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,10 @@ import reactor.core.publisher.Mono;
  *       portent un nom et un contact (celui de l'invité, et des tiers saisis par
  *       le partenaire). On les <b>anonymise</b> (voir
  *       {@link InvitationLivreurRepository#anonymiserPour}).</li>
+ *   <li><b>une piste de livraison</b> — le trajet durable révèle où va le livreur
+ *       et où habite l'acheteur. On la <b>supprime</b> (elle ne porte que des
+ *       coordonnées, aucune valeur comptable à garder — voir
+ *       {@link TraceLivraisonRepository#supprimerPour}).</li>
  * </ul>
  *
  * <h2>Les lignes RESTENT (effacer n'est pas supprimer)</h2>
@@ -62,18 +67,21 @@ public class DeliveryErasureService {
     private final LivreurRepository livreurs;
     private final PartenaireRepository partenaires;
     private final InvitationLivreurRepository invitations;
+    private final TraceLivraisonRepository traces;
 
     /**
-     * @return le nombre d'enregistrements anonymisés (missions + profil livreur +
-     *         adhésion partenaire + invitations), pour le registre de preuve RGPD.
+     * @return le nombre d'enregistrements traités (missions + profil livreur +
+     *         adhésion partenaire + invitations anonymisés, points de piste
+     *         supprimés), pour le registre de preuve RGPD.
      */
     public Mono<Integer> erase(String subjectId) {
         return Mono.zipDelayError(
                         livraisons.anonymiserDestinationPour(subjectId),
                         livreurs.anonymiserPour(subjectId),
                         partenaires.anonymiserPour(subjectId),
-                        invitations.anonymiserPour(subjectId))
-                .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4())
-                .doOnSuccess(n -> log.info("{} enregistrement(s) anonymisé(s) pour {}", n, subjectId));
+                        invitations.anonymiserPour(subjectId),
+                        traces.supprimerPour(subjectId))
+                .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4() + t.getT5())
+                .doOnSuccess(n -> log.info("{} enregistrement(s) traité(s) pour {}", n, subjectId));
     }
 }

@@ -67,6 +67,8 @@ class MachineDeLivraisonTest {
                 .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
         // La purge de position réussit sans effet observable, par défaut.
         when(suivi.purger(any(UUID.class))).thenReturn(Mono.empty());
+        // L'archivage de clôture (fige le dernier point durable) précède la purge.
+        when(suivi.archiverCloture(any(UUID.class))).thenReturn(Mono.empty());
         // Le jalon de notification, best-effort, ne rend rien d'observable.
         when(jalons.surTransition(any(StatutLivraison.class), any(Livraison.class)))
                 .thenReturn(Mono.empty());

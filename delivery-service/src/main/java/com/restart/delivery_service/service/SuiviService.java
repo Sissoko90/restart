@@ -7,6 +7,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.response.PointTrace;
 import com.restart.delivery_service.dto.response.PositionResponse;
+import com.restart.delivery_service.entities.TraceLivraison;
+import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +18,8 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -28,8 +32,18 @@ import java.util.UUID;
  * récent. L'écrire en R2DBC à chaque relevé serait coûteux et sans objet : on
  * garde UNE position courante par mission, sous {@code delivery:suivi:{id}},
  * avec un TTL — passé ce délai sans relevé, la position disparaît d'elle-même
- * (le livreur a coupé l'appli, la course est finie). Rien de durable, donc rien
- * à migrer ni à sauvegarder.
+ * (le livreur a coupé l'appli, la course est finie).
+ *
+ * <h2>Le direct est en Redis ; la piste a un JUMEAU durable</h2>
+ *
+ * Le refus d'écrire en base vaut pour le DIRECT (position courante, piste
+ * affichée, plusieurs relevés/minute). Mais la piste a besoin de SURVIVRE à la
+ * course pour le rejeu et le litige : on la double donc dans {@code delivery_trace}
+ * (base), à la cadence déjà sous-échantillonnée de la piste (un point toutes les
+ * ~30 s, pas chaque relevé) — « complet » au sens de ce que le système retient.
+ * Cette écriture durable est best-effort : elle ne doit jamais faire échouer le
+ * relevé ni perdre le direct. {@link #archiverCloture} fige le dernier point à la
+ * fin de la course, {@link #rejeu} relit la piste durable une fois le TTL passé.
  *
  * <h2>Portée vérifiée AILLEURS</h2>
  *
@@ -56,6 +70,7 @@ public class SuiviService {
     private static final String PREFIXE_TRACE_THROTTLE = "delivery:trace:maj:";
 
     private final ReactiveStringRedisTemplate redis;
+    private final TraceLivraisonRepository tracesDurables;
     private final Duration ttl;
     private final Duration intervalleMin;
     private final int traceMax;
@@ -70,11 +85,13 @@ public class SuiviService {
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
     public SuiviService(ReactiveStringRedisTemplate redis,
+                        TraceLivraisonRepository tracesDurables,
                         @Value("${delivery.suivi.ttl-minutes:15}") long ttlMinutes,
                         @Value("${delivery.suivi.intervalle-min-secondes:2}") long intervalleSecondes,
                         @Value("${delivery.suivi.trace-max:60}") int traceMax,
                         @Value("${delivery.suivi.trace-intervalle-secondes:30}") long traceIntervalleSecondes) {
         this.redis = redis;
+        this.tracesDurables = tracesDurables;
         this.ttl = Duration.ofMinutes(ttlMinutes);
         this.intervalleMin = Duration.ofSeconds(Math.max(0, intervalleSecondes));
         this.traceMax = Math.max(1, traceMax);
@@ -122,11 +139,39 @@ public class SuiviService {
     }
 
     /**
-     * Oublie la position ET la piste (mission close, annulée, ou effacement).
-     * Idempotent : supprimer une clé absente ne coûte rien.
+     * Oublie la position ET la piste EN DIRECT (Redis). Appelé à la sortie du
+     * suivi (mission close, annulée) : le direct n'a plus d'objet. NE TOUCHE PAS à
+     * la piste durable (base), qui est justement faite pour survivre. Idempotent :
+     * supprimer une clé absente ne coûte rien.
      */
     public Mono<Void> purger(UUID deliveryId) {
         return redis.delete(cle(deliveryId), traceCle(deliveryId)).then();
+    }
+
+    /**
+     * Fige la FIN de la piste durable : à la clôture d'une mission, on archive la
+     * dernière position connue comme point final, pour que la piste durable
+     * s'arrête exactement là où la course s'est terminée — même si le dernier point
+     * retenu datait d'un cran avant la remise. Sans position connue (aucun relevé
+     * de la course), rien à figer. Best-effort, comme tout ce qui entoure une
+     * transition d'état : la transition est déjà écrite et ne doit pas échouer ici.
+     */
+    public Mono<Void> archiverCloture(UUID deliveryId) {
+        return derniere(deliveryId)
+                .flatMap(pos -> persisterDurable(deliveryId,
+                        new PointTrace(pos.latitude(), pos.longitude(), pos.majLe())));
+    }
+
+    /**
+     * La piste DURABLE d'une mission, du plus ancien au plus récent, pour REJOUER
+     * le trajet après la fin de la course (quand la piste Redis a expiré). Liste
+     * vide si aucun point n'a été archivé — jamais une erreur.
+     */
+    public Mono<List<PointTrace>> rejeu(UUID deliveryId) {
+        return tracesDurables.findByDeliveryIdOrderByReleveLeAsc(deliveryId)
+                .map(t -> new PointTrace(t.getLatitude(), t.getLongitude(),
+                        t.getReleveLe().toInstant(ZoneOffset.UTC)))
+                .collectList();
     }
 
     /**
@@ -164,7 +209,10 @@ public class SuiviService {
                                 redis.opsForList().rightPush(traceCle(deliveryId), valeur)
                                         .then(redis.opsForList().trim(traceCle(deliveryId), -traceMax, -1))
                                         .then(redis.expire(traceCle(deliveryId), ttl))
-                                        .then())
+                                        // La piste durable suit le MÊME rythme que la piste
+                                        // Redis (même anti-flood) : un point retenu ici est un
+                                        // point retenu là. Best-effort, après le direct.
+                                        .then(persisterDurable(deliveryId, point)))
                         : Mono.empty());
     }
 
@@ -194,6 +242,26 @@ public class SuiviService {
 
     private Mono<String> serialiserTrace(PointTrace point) {
         return Mono.fromCallable(() -> json.writeValueAsString(point));
+    }
+
+    /**
+     * Écrit le point dans la piste DURABLE (base). Best-effort : une panne de base
+     * ne doit NI faire échouer le relevé du livreur, NI perdre l'écriture Redis
+     * (le direct reste la source du moment). La piste durable sert l'après-coup
+     * (rejeu, litige) et tolère donc un trou rare plutôt qu'un échec propagé.
+     */
+    private Mono<Void> persisterDurable(UUID deliveryId, PointTrace point) {
+        TraceLivraison ligne = new TraceLivraison();
+        ligne.setDeliveryId(deliveryId);
+        ligne.setLatitude(point.latitude());
+        ligne.setLongitude(point.longitude());
+        ligne.setReleveLe(LocalDateTime.ofInstant(point.majLe(), ZoneOffset.UTC));
+        ligne.preparerAvantEcriture();
+        return tracesDurables.save(ligne)
+                .doOnError(e -> log.warn("Point de piste durable non écrit pour {} : {}",
+                        deliveryId, e.getClass().getSimpleName()))
+                .onErrorResume(e -> Mono.empty())
+                .then();
     }
 
     private Mono<PointTrace> deserialiserTrace(UUID deliveryId, String valeur) {

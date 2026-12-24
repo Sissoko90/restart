@@ -4,6 +4,7 @@ import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
+import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class DeliveryErasureServiceTest {
     private LivreurRepository livreurs;
     private PartenaireRepository partenaires;
     private InvitationLivreurRepository invitations;
+    private TraceLivraisonRepository traces;
     private DeliveryErasureService service;
 
     @BeforeEach
@@ -42,25 +44,28 @@ class DeliveryErasureServiceTest {
         livreurs = mock(LivreurRepository.class);
         partenaires = mock(PartenaireRepository.class);
         invitations = mock(InvitationLivreurRepository.class);
-        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations);
+        traces = mock(TraceLivraisonRepository.class);
+        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations, traces);
     }
 
     @Test
-    @DisplayName("additionne missions, profil livreur, adhésion partenaire et invitations, et appelle les quatre")
-    void additionneLesQuatre() {
+    @DisplayName("additionne missions, profil livreur, adhésion partenaire, invitations ET points de piste, et appelle les cinq")
+    void additionneLesCinq() {
         when(livraisons.anonymiserDestinationPour(eq(SUJET))).thenReturn(Mono.just(3));
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(2));
+        when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(5));
 
         StepVerifier.create(service.erase(SUJET))
-                .expectNext(7)
+                .expectNext(12)
                 .verifyComplete();
 
         verify(livraisons).anonymiserDestinationPour(SUJET);
         verify(livreurs).anonymiserPour(SUJET);
         verify(partenaires).anonymiserPour(SUJET);
         verify(invitations).anonymiserPour(SUJET);
+        verify(traces).supprimerPour(SUJET);
     }
 
     /**
@@ -75,6 +80,7 @@ class DeliveryErasureServiceTest {
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
+        when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))
                 .expectNext(0)

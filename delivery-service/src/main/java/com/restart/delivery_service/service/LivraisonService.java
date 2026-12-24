@@ -11,6 +11,7 @@ import com.restart.delivery_service.dto.response.ReglementLigneResponse;
 import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.LivreurResponse;
 import com.restart.delivery_service.dto.response.OffreLivreurResponse;
+import com.restart.delivery_service.dto.response.PointTrace;
 import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
@@ -302,6 +303,22 @@ public class LivraisonService {
                                     .defaultIfEmpty(new SuiviResponse(statut, true, pos, null, destination, trace)))
                             .defaultIfEmpty(new SuiviResponse(statut, true, null, null, destination, trace)));
         });
+    }
+
+    /**
+     * Le REJEU de la piste durable : le trajet réellement parcouru, du départ à la
+     * remise, relu depuis la base. À la différence de la piste de l'agrégat
+     * {@code /suivi} (Redis, éphémère, utile pendant la course), celle-ci SURVIT à
+     * la fin de la mission — pour revoir un trajet après coup, instruire un litige,
+     * prouver un passage. 404 hors périmètre (l'acheteur destinataire OU le livreur
+     * affecté, règle IDOR) ; liste vide tant qu'aucun point n'a été archivé.
+     *
+     * <p>Pas de filtre sur le statut, au contraire du suivi en direct : l'intérêt
+     * du rejeu est justement de regarder une course TERMINÉE.
+     */
+    public Mono<List<PointTrace>> rejeuTrace(UUID id, String sub) {
+        return chargerPourAcheteurOuLivreur(id, sub)
+                .flatMap(mission -> suivi.rejeu(mission.getId()));
     }
 
     /**

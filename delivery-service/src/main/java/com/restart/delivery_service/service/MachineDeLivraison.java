@@ -160,12 +160,23 @@ public class MachineDeLivraison {
         if (!(depuis.suiviPertinent() && !vers.suiviPertinent())) {
             return Mono.empty();
         }
-        return suivi.purger(id)
+        // D'abord FIGER la fin de la piste durable (dernier point connu), PUIS
+        // purger le direct Redis. L'ordre compte : la clôture lit la dernière
+        // position, que la purge efface. Les deux sont best-effort et
+        // indépendants — un échec de l'archivage ne doit pas empêcher la purge, ni
+        // l'inverse, et aucun ne doit faire perdre la transition déjà écrite.
+        return suivi.archiverCloture(id)
                 .onErrorResume(e -> {
-                    log.warn("Purge de la position échouée pour {} ({}→{}) : {}",
-                            id, depuis, vers, e.getMessage());
+                    log.warn("Archivage de clôture de la piste échoué pour {} ({}→{}) : {}",
+                            id, depuis, vers, e.getClass().getSimpleName());
                     return Mono.empty();
-                });
+                })
+                .then(suivi.purger(id)
+                        .onErrorResume(e -> {
+                            log.warn("Purge de la position échouée pour {} ({}→{}) : {}",
+                                    id, depuis, vers, e.getMessage());
+                            return Mono.empty();
+                        }));
     }
 
     /**
