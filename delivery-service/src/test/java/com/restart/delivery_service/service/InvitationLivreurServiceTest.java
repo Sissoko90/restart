@@ -1,5 +1,8 @@
 package com.restart.delivery_service.service;
 
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.delivery_service.client.ClientNotification;
 import com.restart.delivery_service.dto.request.FleetRequests.LivreurCreate;
 import com.restart.delivery_service.dto.request.InvitationRequests.InviterLivreur;
 import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
@@ -44,6 +47,7 @@ class InvitationLivreurServiceTest {
     private InvitationLivreurRepository invitations;
     private VehiculeRepository vehicules;
     private FleetService flotte;
+    private ClientNotification notifications;
     private InvitationLivreurService service;
 
     private final UUID partId = UUID.randomUUID();
@@ -54,7 +58,10 @@ class InvitationLivreurServiceTest {
         invitations = mock(InvitationLivreurRepository.class);
         vehicules = mock(VehiculeRepository.class);
         flotte = mock(FleetService.class);
-        service = new InvitationLivreurService(partenaires, invitations, vehicules, flotte, 7L);
+        notifications = mock(ClientNotification.class);
+        when(notifications.publier(any())).thenReturn(Mono.empty());
+        service = new InvitationLivreurService(
+                partenaires, invitations, vehicules, flotte, notifications, 7L);
     }
 
     private Partenaire partenaire(StatutPartenaire statut, boolean actif) {
@@ -108,6 +115,34 @@ class InvitationLivreurServiceTest {
         assertThat(enregistre.getExpireLe()).isAfter(LocalDateTime.now());
         // On ne stocke que l'empreinte, jamais le jeton en clair.
         assertThat(enregistre.getTokenHash()).isNotBlank().isNotEqualTo(jeton.get());
+
+        // Le code part vers l'invité par courriel, en clair dans les variables
+        // (pas en lien), vers sa coordonnée directe (il n'a pas de compte).
+        ArgumentCaptor<DemandeDeNotification> notif = ArgumentCaptor.forClass(DemandeDeNotification.class);
+        verify(notifications).publier(notif.capture());
+        DemandeDeNotification envoyee = notif.getValue();
+        assertThat(envoyee.destinataireId()).isNull();
+        assertThat(envoyee.destinataireDeSecours()).isEqualTo("awa@ex.ml");
+        assertThat(envoyee.modele()).isEqualTo("delivery.invitation-livreur");
+        assertThat(envoyee.variables()).containsEntry("code", jeton.get());
+        assertThat(envoyee.canaux()).containsExactly(CanalDeNotification.COURRIEL);
+    }
+
+    @Test
+    @DisplayName("inviter sans courriel enregistre l'invitation mais n'envoie aucune notification")
+    void inviterSansCourrielNenvoieRien() {
+        when(partenaires.findByAuthUserId("u-part"))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
+        when(invitations.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
+
+        InviterLivreur req = new InviterLivreur("Awa", "+223700", null, null, 2, null);
+
+        StepVerifier.create(service.inviter("u-part", req))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        verify(invitations).save(any());
+        verify(notifications, never()).publier(any());
     }
 
     @Test

@@ -1,5 +1,8 @@
 package com.restart.delivery_service.service;
 
+import com.restart.commons.notification.CanalDeNotification;
+import com.restart.commons.notification.DemandeDeNotification;
+import com.restart.delivery_service.client.ClientNotification;
 import com.restart.delivery_service.dto.request.FleetRequests.LivreurCreate;
 import com.restart.delivery_service.dto.request.InvitationRequests.InviterLivreur;
 import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
@@ -28,6 +31,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -54,10 +58,14 @@ import java.util.UUID;
 @Service
 public class InvitationLivreurService {
 
+    private static final String MODELE_INVITATION = "delivery.invitation-livreur";
+    private static final String EMETTEUR = "delivery-service";
+
     private final PartenaireRepository partenaires;
     private final InvitationLivreurRepository invitations;
     private final VehiculeRepository vehicules;
     private final FleetService flotte;
+    private final ClientNotification notifications;
     private final SecureRandom aleatoire = new SecureRandom();
     private final long ttlJours;
 
@@ -65,11 +73,13 @@ public class InvitationLivreurService {
                                     InvitationLivreurRepository invitations,
                                     VehiculeRepository vehicules,
                                     FleetService flotte,
+                                    ClientNotification notifications,
                                     @Value("${delivery.invitation.ttl-jours:7}") long ttlJours) {
         this.partenaires = partenaires;
         this.invitations = invitations;
         this.vehicules = vehicules;
         this.flotte = flotte;
+        this.notifications = notifications;
         this.ttlJours = ttlJours;
     }
 
@@ -79,11 +89,11 @@ public class InvitationLivreurService {
 
     /** J'émets une invitation. Le jeton en clair n'est rendu qu'ici, une seule fois. */
     public Mono<InvitationCreee> inviter(String sub, InviterLivreur req) {
-        return resoudreId(sub).flatMap(partId ->
-                verifierVehicule(req.vehiculeId(), partId).then(Mono.defer(() -> {
+        return resoudre(sub).flatMap(partenaire ->
+                verifierVehicule(req.vehiculeId(), partenaire.getId()).then(Mono.defer(() -> {
                     String jeton = nouveauJeton();
                     InvitationLivreur inv = new InvitationLivreur();
-                    inv.setPartenaireId(partId);
+                    inv.setPartenaireId(partenaire.getId());
                     inv.setNom(req.nom());
                     inv.setTelephone(req.telephone());
                     inv.setEmail(req.email());
@@ -95,8 +105,40 @@ public class InvitationLivreurService {
                     inv.setExpireLe(LocalDateTime.now().plusDays(ttlJours));
                     inv.preparerAvantEcriture();
                     return invitations.save(inv)
-                            .map(e -> new InvitationCreee(versDetail(e), jeton));
+                            .flatMap(e -> notifierInvite(req, jeton, partenaire.getNom())
+                                    .thenReturn(new InvitationCreee(versDetail(e), jeton)));
                 })));
+    }
+
+    /**
+     * Fait porter le code à l'invité par courriel — best-effort, jamais bloquant
+     * pour la création.
+     *
+     * <h3>Courriel seulement, et pas de SMS automatique</h3>
+     *
+     * L'invité n'a pas (encore) de compte : la notification part vers une
+     * COORDONNÉE directe (cf {@link DemandeDeNotification#versCoordonnee}), pas vers
+     * un {@code destinataireId}. On n'envoie QUE par courriel : le SMS est une
+     * dépense et une surface d'abus (cf la discipline de notification-service), et
+     * un partenaire pourrait saisir n'importe quel numéro. Le partenaire garde de
+     * toute façon le code affiché une fois, à transmettre comme il veut.
+     *
+     * <h3>Le code voyage en VARIABLE, jamais en lien</h3>
+     *
+     * Le gabarit {@code delivery.invitation-livreur} compose un courriel avec
+     * {@code code} + {@code partenaire} ; il n'y a PAS de {@code lien} (le jeton ne
+     * doit pas finir dans une URL, cf la règle « jetons hors de l'URL »). Une
+     * publication ratée est avalée par {@link ClientNotification} : l'invitation
+     * existe, le partenaire peut toujours transmettre le code lui-même.
+     */
+    private Mono<Void> notifierInvite(InviterLivreur req, String jeton, String partenaireNom) {
+        if (req.email() == null || req.email().isBlank()) {
+            return Mono.empty();
+        }
+        return notifications.publier(DemandeDeNotification.versCoordonnee(
+                null, req.email(), CanalDeNotification.COURRIEL, MODELE_INVITATION,
+                Map.of("code", jeton, "partenaire", partenaireNom == null ? "" : partenaireNom),
+                EMETTEUR));
     }
 
     /** Mes invitations (jamais le jeton ni son empreinte). */
@@ -169,12 +211,16 @@ public class InvitationLivreurService {
     // Périmètre & utilitaires
     // ------------------------------------------------------------------
 
-    /** APPROUVÉ, ACTIF et non anonymisé ; 404 sinon. Même règle que le reste du portail. */
-    private Mono<UUID> resoudreId(String sub) {
+    /** Le partenaire APPROUVÉ, ACTIF et non anonymisé derrière ce compte ; 404 sinon. */
+    private Mono<Partenaire> resoudre(String sub) {
         return partenaires.findByAuthUserId(sub)
                 .filter(this::partenaireRecevable)
-                .map(Partenaire::getId)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
+    }
+
+    /** Son seul identifiant, même règle que {@link #resoudre}. */
+    private Mono<UUID> resoudreId(String sub) {
+        return resoudre(sub).map(Partenaire::getId);
     }
 
     /** Un partenaire recevable : approuvé, opérationnel et non effacé. */
