@@ -29,9 +29,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -455,25 +453,6 @@ public class LivraisonService {
 
     public Flux<ReglementLigneResponse> reglementsDe(UUID id) {
         return reglements.findByDeliveryId(id).map(LivraisonService::versReglement);
-    }
-
-    /** Compteurs par statut clé, pour le tableau de bord admin. */
-    public Mono<Map<String, Long>> statistiques() {
-        return Mono.zip(
-                        livraisons.countByStatut(StatutLivraison.PRETE_RETRAIT),
-                        livraisons.countByStatut(StatutLivraison.AFFECTEE),
-                        livraisons.countByStatut(StatutLivraison.EN_LIVRAISON),
-                        livraisons.countByStatut(StatutLivraison.LIVREE),
-                        livraisons.countByStatut(StatutLivraison.CLOTUREE))
-                .map(t -> {
-                    Map<String, Long> stats = new LinkedHashMap<>();
-                    stats.put("PRETE_RETRAIT", t.getT1());
-                    stats.put("AFFECTEE", t.getT2());
-                    stats.put("EN_LIVRAISON", t.getT3());
-                    stats.put("LIVREE", t.getT4());
-                    stats.put("CLOTUREE", t.getT5());
-                    return stats;
-                });
     }
 
     // ================================================================

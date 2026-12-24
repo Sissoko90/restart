@@ -3,9 +3,11 @@ package com.restart.delivery_service.web;
 import com.restart.delivery_service.dto.response.AffectationResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
+import com.restart.delivery_service.dto.response.StatistiquesLivraison;
 import com.restart.delivery_service.enums.StatutLivraison;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.service.LivraisonService;
+import com.restart.delivery_service.service.StatistiquesLivraisonService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
@@ -19,7 +21,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -35,9 +36,12 @@ import java.util.UUID;
 public class AdminDeliveryController {
 
     private final LivraisonService livraisons;
+    private final StatistiquesLivraisonService statistiques;
 
-    public AdminDeliveryController(LivraisonService livraisons) {
+    public AdminDeliveryController(LivraisonService livraisons,
+                                   StatistiquesLivraisonService statistiques) {
         this.livraisons = livraisons;
+        this.statistiques = statistiques;
     }
 
     /** Liste filtrable par statut, paginée (plus récente d'abord). */
@@ -49,10 +53,19 @@ public class AdminDeliveryController {
         return livraisons.lister(statut, page, taille);
     }
 
-    /** Compteurs par statut clé, pour le tableau de bord. */
+    /**
+     * Le tableau de bord analytique : décomptes par statut, familles (abouties /
+     * en vol / perdues), délai moyen, charge livreurs/partenaires, dette de
+     * règlement par devise, et deux séries par jour (créées, livrées).
+     *
+     * <p>{@code jours} borne les séries et le délai moyen : 1..365, ramené dans
+     * l'intervalle. {@code GET /admin/deliveries/stats?jours=30}
+     */
     @GetMapping("/stats")
-    public Mono<Map<String, Long>> stats() {
-        return livraisons.statistiques();
+    public Mono<StatistiquesLivraison> stats(
+            @RequestParam(name = "jours", defaultValue = "30") int jours) {
+        int fenetre = Math.max(1, Math.min(jours, 365));
+        return statistiques.tableauDeBord(fenetre);
     }
 
     /** Détail d'une mission (sans restriction de portée : vue admin). */
