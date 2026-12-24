@@ -8,10 +8,12 @@ import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,6 +57,7 @@ class DeliveryErasureServiceTest {
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(2));
+        when(traces.marquerEffaceePour(eq(SUJET))).thenReturn(Mono.just(2));
         when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(5));
 
         StepVerifier.create(service.erase(SUJET))
@@ -65,7 +68,11 @@ class DeliveryErasureServiceTest {
         verify(livreurs).anonymiserPour(SUJET);
         verify(partenaires).anonymiserPour(SUJET);
         verify(invitations).anonymiserPour(SUJET);
-        verify(traces).supprimerPour(SUJET);
+        // Le marqueur anti-recréation est posé AVANT la suppression des points :
+        // sans cet ordre, un relevé en vol pourrait recréer un point effacé.
+        InOrder ordre = inOrder(traces);
+        ordre.verify(traces).marquerEffaceePour(SUJET);
+        ordre.verify(traces).supprimerPour(SUJET);
     }
 
     /**
@@ -80,6 +87,7 @@ class DeliveryErasureServiceTest {
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
+        when(traces.marquerEffaceePour(eq(SUJET))).thenReturn(Mono.just(0));
         when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))

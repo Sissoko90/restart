@@ -80,7 +80,12 @@ public class DeliveryErasureService {
                         livreurs.anonymiserPour(subjectId),
                         partenaires.anonymiserPour(subjectId),
                         invitations.anonymiserPour(subjectId),
-                        traces.supprimerPour(subjectId))
+                        // MARQUER d'abord, SUPPRIMER ensuite : le marqueur empêche
+                        // qu'un relevé en vol recrée un point entre la suppression et
+                        // la fin de la course. L'inverse laisserait une fenêtre où un
+                        // point effacé pourrait réapparaître.
+                        traces.marquerEffaceePour(subjectId)
+                                .then(traces.supprimerPour(subjectId)))
                 .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4() + t.getT5())
                 .doOnSuccess(n -> log.info("{} enregistrement(s) traité(s) pour {}", n, subjectId));
     }

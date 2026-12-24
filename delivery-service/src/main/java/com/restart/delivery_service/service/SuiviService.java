@@ -7,7 +7,6 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.response.PointTrace;
 import com.restart.delivery_service.dto.response.PositionResponse;
-import com.restart.delivery_service.entities.TraceLivraison;
 import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -245,19 +244,19 @@ public class SuiviService {
     }
 
     /**
-     * Écrit le point dans la piste DURABLE (base). Best-effort : une panne de base
-     * ne doit NI faire échouer le relevé du livreur, NI perdre l'écriture Redis
-     * (le direct reste la source du moment). La piste durable sert l'après-coup
-     * (rejeu, litige) et tolère donc un trou rare plutôt qu'un échec propagé.
+     * Écrit le point dans la piste DURABLE (base), SAUF si la mission a été
+     * marquée effacée (RGPD) — la garde est dans l'INSERT lui-même
+     * ({@link TraceLivraisonRepository#ajouterSiNonEfface}), pour qu'une course
+     * effacée ne recrée jamais de piste, même si le livreur continue d'émettre.
+     *
+     * <p>Best-effort : une panne de base ne doit NI faire échouer le relevé du
+     * livreur, NI perdre l'écriture Redis (le direct reste la source du moment).
+     * La piste durable sert l'après-coup (rejeu, litige) et tolère donc un trou
+     * rare plutôt qu'un échec propagé.
      */
     private Mono<Void> persisterDurable(UUID deliveryId, PointTrace point) {
-        TraceLivraison ligne = new TraceLivraison();
-        ligne.setDeliveryId(deliveryId);
-        ligne.setLatitude(point.latitude());
-        ligne.setLongitude(point.longitude());
-        ligne.setReleveLe(LocalDateTime.ofInstant(point.majLe(), ZoneOffset.UTC));
-        ligne.preparerAvantEcriture();
-        return tracesDurables.save(ligne)
+        return tracesDurables.ajouterSiNonEfface(deliveryId, point.latitude(), point.longitude(),
+                        LocalDateTime.ofInstant(point.majLe(), ZoneOffset.UTC))
                 .doOnError(e -> log.warn("Point de piste durable non écrit pour {} : {}",
                         deliveryId, e.getClass().getSimpleName()))
                 .onErrorResume(e -> Mono.empty())
