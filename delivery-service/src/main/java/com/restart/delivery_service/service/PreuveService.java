@@ -174,6 +174,68 @@ public class PreuveService {
 
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // Voie PARTENAIRE (PARTNER_MANAGED) : le système du partenaire exécute la
+    // remise à la place d'un livreur de la flotte. Même preuve OTP, même plafond,
+    // même idempotence ; seule la portée change (mission du partenaire, pas d'un
+    // livreur affecté). Rôle LIVREUR (prestataire), acteur « partenaire:<id> ».
+    // ------------------------------------------------------------------
+
+    /** Le partenaire part en livraison : OTP émis vers l'acheteur. 404 hors périmètre. */
+    @Transactional
+    public Mono<Livraison> demarrerLivraisonPartenaire(UUID deliveryId, UUID partenaireId) {
+        String parQui = "partenaire:" + partenaireId;
+        return chargerEnPorteePartenaire(deliveryId, partenaireId)
+                .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.EN_LIVRAISON,
+                        parQui, RoleDeTransition.LIVREUR, "Départ en livraison"))
+                .flatMap(this::emettreEtEnvoyer);
+    }
+
+    /** Le partenaire fait renvoyer le code à l'acheteur. 404 hors périmètre. */
+    @Transactional
+    public Mono<Livraison> renvoyerCodePartenaire(UUID deliveryId, UUID partenaireId) {
+        return chargerEnPorteePartenaire(deliveryId, partenaireId)
+                .flatMap(mission -> mission.getStatut() == StatutLivraison.EN_LIVRAISON
+                        ? emettreEtEnvoyer(mission)
+                        : Mono.error(DeliveryException.conflit(
+                                "Renvoi impossible : la mission n'est pas en livraison")));
+    }
+
+    /**
+     * Le partenaire saisit le code dicté par l'acheteur : si correct, la mission
+     * passe {@code LIVREE}. 404 hors périmètre. NON {@code @Transactional} pour la
+     * même raison que {@link #verifierEtRemettre} (la tentative doit s'engager même
+     * sur un code faux).
+     */
+    public Mono<Livraison> verifierEtRemettrePartenaire(UUID deliveryId, String codeSaisi,
+                                                        UUID partenaireId) {
+        String parQui = "partenaire:" + partenaireId;
+        return chargerEnPorteePartenaire(deliveryId, partenaireId).flatMap(mission -> {
+            if (mission.getStatut() == StatutLivraison.LIVREE) {
+                return Mono.just(mission);
+            }
+            if (mission.getStatut() != StatutLivraison.EN_LIVRAISON) {
+                return Mono.error(DeliveryException.conflit(
+                        "Remise impossible : statut " + mission.getStatut()));
+            }
+            return preuves.findByDeliveryIdAndType(deliveryId, TypePreuve.OTP)
+                    .switchIfEmpty(Mono.error(DeliveryException.conflit("Aucun code de remise émis")))
+                    .flatMap(preuve -> verifier(mission, preuve, codeSaisi, parQui, RoleDeTransition.LIVREUR));
+        });
+    }
+
+    /**
+     * Charge la mission et vérifie qu'elle est bien confiée à CE partenaire. 404
+     * sinon (IDOR : on ne confirme pas l'existence d'une mission qu'on ne porte
+     * pas). Pendant de {@link #chargerEnPortee} pour la voie partenaire.
+     */
+    private Mono<Livraison> chargerEnPorteePartenaire(UUID deliveryId, UUID partenaireId) {
+        return charger(deliveryId).flatMap(mission ->
+                mission.getPartenaireId() != null && mission.getPartenaireId().equals(partenaireId)
+                        ? Mono.just(mission)
+                        : Mono.error(DeliveryException.introuvable()));
+    }
+
     private Mono<Livraison> charger(UUID deliveryId) {
         return livraisons.findById(deliveryId)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()));

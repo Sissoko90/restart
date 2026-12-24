@@ -330,6 +330,52 @@ public class DispatchService {
                                 : affectations.findById(offre.getId())));
     }
 
+    /**
+     * Le SYSTÈME d'un partenaire accepte une offre PARTNER_MANAGED qui lui a été
+     * faite. Même machinerie que l'acceptation livreur (finalisation, clôture des
+     * offres sœurs, verrou d'unicité), mais la portée est scellée sur le partenaire
+     * : l'offre doit porter CE partenaire, sinon 404 (IDOR). Le prestataire exécute
+     * la course : rôle {@code LIVREUR} dans la machine, acteur {@code partenaire:<id>}.
+     */
+    @Transactional
+    public Mono<Livraison> accepterPartenaire(UUID affectationId, UUID partenaireId) {
+        return affectations.findById(affectationId)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(offre -> verifierPartenaire(offre, partenaireId)
+                        .then(affectations.accepter(offre.getId()))
+                        .flatMap(lignes -> lignes == 0
+                                ? Mono.error(DeliveryException.conflit(
+                                        "Offre déjà close (acceptée, refusée ou expirée)"))
+                                : finaliserAcceptation(offre, "partenaire:" + partenaireId)))
+                .onErrorResume(DataIntegrityViolationException.class, e ->
+                        Mono.error(DeliveryException.conflit(
+                                "Mission déjà affectée à un autre prestataire")));
+    }
+
+    /** Le SYSTÈME d'un partenaire refuse une offre qui lui a été faite. 404 hors périmètre. */
+    @Transactional
+    public Mono<Affectation> refuserPartenaire(UUID affectationId, UUID partenaireId, String motif) {
+        return affectations.findById(affectationId)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(offre -> verifierPartenaire(offre, partenaireId)
+                        .then(affectations.refuser(offre.getId(), motif))
+                        .flatMap(lignes -> lignes == 0
+                                ? Mono.error(DeliveryException.conflit("Offre déjà close"))
+                                : affectations.findById(offre.getId())));
+    }
+
+    /**
+     * L'offre appartient-elle bien à ce partenaire ? Sinon 404 — on ne confirme
+     * jamais l'existence d'une offre faite à un autre (IDOR). Une offre sans
+     * {@code partenaire_id} (offre livreur) n'est pas acceptable par cette voie.
+     */
+    private Mono<Void> verifierPartenaire(Affectation offre, UUID partenaireId) {
+        if (offre.getPartenaireId() == null || !offre.getPartenaireId().equals(partenaireId)) {
+            return Mono.error(DeliveryException.introuvable());
+        }
+        return Mono.empty();
+    }
+
     // ------------------------------------------------------------------
     // Garde-fous & utilitaires
     // ------------------------------------------------------------------
