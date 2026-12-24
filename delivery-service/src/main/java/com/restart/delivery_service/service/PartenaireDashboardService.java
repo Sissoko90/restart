@@ -6,6 +6,7 @@ import com.restart.delivery_service.dto.response.PartenaireResponses.StatsParten
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
 import com.restart.delivery_service.entities.Partenaire;
 import com.restart.delivery_service.enums.StatutLivraison;
+import com.restart.delivery_service.enums.StatutPartenaire;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
@@ -50,7 +51,9 @@ public class PartenaireDashboardService {
     /** Mes missions (PARTNER_MANAGED confiées à mon partenaire), paginées. */
     public Flux<LivraisonResponse> mesMissions(String sub, int page, int taille) {
         PageRequest pageable = PageRequest.of(Math.max(0, page), borneTaille(taille));
-        return resoudre(sub).flatMapMany(p ->
+        // Les missions portent les PII de l'acheteur (nom/téléphone/adresse) : on
+        // exige un partenaire ACTIF — un partenaire suspendu ne doit plus les lire.
+        return resoudreActif(sub).flatMapMany(p ->
                 livraisons.findByPartenaireIdOrderByCreatedAtDesc(p.getId(), pageable))
                 .map(LivraisonService::versLivraison);
     }
@@ -65,7 +68,7 @@ public class PartenaireDashboardService {
 
     /** Mes livreurs (ceux rattachés à mon partenaire). */
     public Flux<LivreurDetail> mesLivreurs(String sub) {
-        return resoudre(sub).flatMapMany(p ->
+        return resoudreActif(sub).flatMapMany(p ->
                 livreurs.findByPartenaireIdOrderByCreatedAtDesc(p.getId()))
                 .map(FleetService::versLivreurDetail);
     }
@@ -83,9 +86,31 @@ public class PartenaireDashboardService {
                         t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5(), t.getT6())));
     }
 
-    /** Le partenaire de l'appelant, ou 404 (il n'est pas partenaire). */
+    /**
+     * Le partenaire APPROUVÉ de l'appelant, ou 404.
+     *
+     * Exister ne suffit pas : une adhésion EN_ATTENTE ou REFUSÉE, ou un dossier
+     * anonymisé (RGPD), n'ouvre pas le tableau de bord. On rend 404 dans tous ces
+     * cas — même règle opaque que le portail livreur (on ne dit pas « refusé »,
+     * on dit « rien à voir »). Les règlements et indicateurs restent lisibles même
+     * suspendu : le partenaire doit pouvoir constater ce qui lui est dû.
+     */
     private Mono<Partenaire> resoudre(String sub) {
         return partenaires.findByAuthUserId(sub)
+                .filter(p -> p.getStatut() == StatutPartenaire.APPROUVE && p.getAnonymiseLe() == null)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
+    }
+
+    /**
+     * Le partenaire approuvé ET ACTIF de l'appelant, ou 404.
+     *
+     * Porte les lectures sensibles (missions avec PII de l'acheteur, liste des
+     * livreurs) : un partenaire suspendu (actif = FALSE) ne reçoit plus d'offres
+     * et ne doit plus lire les coordonnées des clients de ses anciennes courses.
+     */
+    private Mono<Partenaire> resoudreActif(String sub) {
+        return resoudre(sub)
+                .filter(p -> Boolean.TRUE.equals(p.getActif()))
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
     }
 
