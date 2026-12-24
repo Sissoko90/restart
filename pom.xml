@@ -113,6 +113,18 @@
 		<spring-cloud.version>2025.1.4</spring-cloud.version>
 
 		<!-- Bibliothèques transverses -->
+		<!--
+		  jjwt 0.13.0. L'avis GHSA « JWT vulnerable to memory exhaustion through
+		  unbounded JWE decompression » (≤ 0.13.0, 7 alertes Dependabot) NE
+		  S'APPLIQUE PAS ici : le chemin vulnérable est la décompression d'un jeton
+		  CHIFFRÉ (JWE, DEFLATE), que nous ne lisons jamais. Tous les services ne
+		  valident que des JWS SIGNÉS (parseSignedClaims / verifyWith via JWKS) ;
+		  aucune occurrence de parseEncryptedClaims / JweHeader / compressWith /
+		  CompressionCodec dans le dépôt. L'avis ne publie AUCUNE version corrigée
+		  (first_patched_version = n/a) : il n'y a donc rien à monter. Alertes
+		  écartées (motif « not_used », 2026-12-24). Si jjwt publie une 0.14+,
+		  monter la version ICI (épinglage centralisé) la propage à tous les modules.
+		-->
 		<jjwt.version>0.13.0</jjwt.version>
 		<springdoc.version>2.7.0</springdoc.version>
 		<!--
