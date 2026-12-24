@@ -119,16 +119,23 @@ public class InvitationLivreurService {
     // Côté invité
     // ------------------------------------------------------------------
 
-    /** Aperçu avant acceptation : juste de quoi décider. 404 si invalide/échue/close. */
+    /**
+     * Aperçu avant acceptation : juste de quoi décider. 404 si invalide/échue/close,
+     * OU si le partenaire émetteur n'est plus APPROUVÉ, actif et non anonymisé —
+     * même garde opaque que {@link InvitationLivreurRepository#reclamer}, pour ne
+     * pas laisser prévisualiser une invitation qui ne pourrait de toute façon plus
+     * être acceptée.
+     */
     public Mono<InvitationApercu> apercu(String token) {
         return invitations.findByTokenHash(empreinte(token))
                 .filter(this::ouverte)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .flatMap(inv -> partenaires.findById(inv.getPartenaireId())
-                        .map(Partenaire::getNom)
-                        .defaultIfEmpty("")
-                        .map(nomPart -> new InvitationApercu(
-                                nomPart, inv.getNom(), inv.getStatut().name(), inv.getExpireLe())));
+                        .filter(this::partenaireRecevable)
+                        .map(p -> new InvitationApercu(
+                                p.getNom() == null ? "" : p.getNom(),
+                                inv.getNom(), inv.getStatut().name(), inv.getExpireLe()))
+                        .switchIfEmpty(Mono.error(DeliveryException.introuvable())));
     }
 
     /**
@@ -165,11 +172,16 @@ public class InvitationLivreurService {
     /** APPROUVÉ, ACTIF et non anonymisé ; 404 sinon. Même règle que le reste du portail. */
     private Mono<UUID> resoudreId(String sub) {
         return partenaires.findByAuthUserId(sub)
-                .filter(p -> p.getStatut() == StatutPartenaire.APPROUVE
-                        && Boolean.TRUE.equals(p.getActif())
-                        && p.getAnonymiseLe() == null)
+                .filter(this::partenaireRecevable)
                 .map(Partenaire::getId)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
+    }
+
+    /** Un partenaire recevable : approuvé, opérationnel et non effacé. */
+    private boolean partenaireRecevable(Partenaire p) {
+        return p.getStatut() == StatutPartenaire.APPROUVE
+                && Boolean.TRUE.equals(p.getActif())
+                && p.getAnonymiseLe() == null;
     }
 
     /** Un véhicule pré-rattaché doit appartenir au partenaire (404 sinon). */

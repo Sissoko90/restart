@@ -1,5 +1,6 @@
 package com.restart.delivery_service.erasure;
 
+import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
@@ -24,6 +25,10 @@ import reactor.core.publisher.Mono;
  *   <li><b>un partenaire</b> — son adhésion porte un nom de société et des
  *       coordonnées de contact. On les <b>anonymise</b> et on le désactive
  *       (voir {@link PartenaireRepository#anonymiserPour}).</li>
+ *   <li><b>un invité / un partenaire émetteur</b> — les invitations de livreur
+ *       portent un nom et un contact (celui de l'invité, et des tiers saisis par
+ *       le partenaire). On les <b>anonymise</b> (voir
+ *       {@link InvitationLivreurRepository#anonymiserPour}).</li>
  * </ul>
  *
  * <h2>Les lignes RESTENT (effacer n'est pas supprimer)</h2>
@@ -51,17 +56,19 @@ public class DeliveryErasureService {
     private final LivraisonRepository livraisons;
     private final LivreurRepository livreurs;
     private final PartenaireRepository partenaires;
+    private final InvitationLivreurRepository invitations;
 
     /**
      * @return le nombre d'enregistrements anonymisés (missions + profil livreur +
-     *         adhésion partenaire), pour le registre de preuve RGPD.
+     *         adhésion partenaire + invitations), pour le registre de preuve RGPD.
      */
     public Mono<Integer> erase(String subjectId) {
         return Mono.zip(
                         livraisons.anonymiserDestinationPour(subjectId),
                         livreurs.anonymiserPour(subjectId),
-                        partenaires.anonymiserPour(subjectId))
-                .map(t -> t.getT1() + t.getT2() + t.getT3())
+                        partenaires.anonymiserPour(subjectId),
+                        invitations.anonymiserPour(subjectId))
+                .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4())
                 .doOnSuccess(n -> log.info("{} enregistrement(s) anonymisé(s) pour {}", n, subjectId));
     }
 }

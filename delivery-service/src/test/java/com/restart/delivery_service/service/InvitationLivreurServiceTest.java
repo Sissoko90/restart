@@ -183,6 +183,21 @@ class InvitationLivreurServiceTest {
     }
 
     @Test
+    @DisplayName("prévisualiser une invitation d'un partenaire suspendu reste opaque (404)")
+    void apercuPartenaireSuspenduRefuse() {
+        InvitationLivreur inv = ouverte();
+        when(invitations.findByTokenHash(any())).thenReturn(Mono.just(inv));
+        // Le partenaire émetteur a été suspendu depuis l'émission (actif = false).
+        when(partenaires.findById(partId))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, false)));
+
+        StepVerifier.create(service.apercu("le-jeton"))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND))
+                .verify();
+    }
+
+    @Test
     @DisplayName("accepter un jeton inconnu reste opaque (404)")
     void accepterJetonInconnu() {
         when(invitations.findByTokenHash(any())).thenReturn(Mono.empty());

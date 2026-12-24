@@ -1,5 +1,6 @@
 package com.restart.delivery_service.erasure;
 
+import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
@@ -32,6 +33,7 @@ class DeliveryErasureServiceTest {
     private LivraisonRepository livraisons;
     private LivreurRepository livreurs;
     private PartenaireRepository partenaires;
+    private InvitationLivreurRepository invitations;
     private DeliveryErasureService service;
 
     @BeforeEach
@@ -39,23 +41,26 @@ class DeliveryErasureServiceTest {
         livraisons = mock(LivraisonRepository.class);
         livreurs = mock(LivreurRepository.class);
         partenaires = mock(PartenaireRepository.class);
-        service = new DeliveryErasureService(livraisons, livreurs, partenaires);
+        invitations = mock(InvitationLivreurRepository.class);
+        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations);
     }
 
     @Test
-    @DisplayName("additionne missions, profil livreur et adhésion partenaire, et appelle les trois")
-    void additionneLesTrois() {
+    @DisplayName("additionne missions, profil livreur, adhésion partenaire et invitations, et appelle les quatre")
+    void additionneLesQuatre() {
         when(livraisons.anonymiserDestinationPour(eq(SUJET))).thenReturn(Mono.just(3));
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
+        when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(2));
 
         StepVerifier.create(service.erase(SUJET))
-                .expectNext(5)
+                .expectNext(7)
                 .verifyComplete();
 
         verify(livraisons).anonymiserDestinationPour(SUJET);
         verify(livreurs).anonymiserPour(SUJET);
         verify(partenaires).anonymiserPour(SUJET);
+        verify(invitations).anonymiserPour(SUJET);
     }
 
     /**
@@ -69,6 +74,7 @@ class DeliveryErasureServiceTest {
         when(livraisons.anonymiserDestinationPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
+        when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))
                 .expectNext(0)

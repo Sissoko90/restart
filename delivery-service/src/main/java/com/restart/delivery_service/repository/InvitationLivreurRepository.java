@@ -21,10 +21,18 @@ public interface InvitationLivreurRepository extends ReactiveCrudRepository<Invi
 
     /**
      * RÉCLAME une invitation à USAGE UNIQUE : la passe {@code ACCEPTEE} au nom de
-     * l'invité. La garde {@code statut = 'EN_ATTENTE'} + {@code expire_le >} maintenant
-     * est DANS la requête : deux acceptations concurrentes se départagent sans
-     * fenêtre, et une invitation échue, révoquée ou déjà acceptée rend {@code 0}
-     * ligne. C'est l'écriture qui tranche, pas une lecture préalable.
+     * l'invité. Les gardes sont TOUTES dans la requête, donc atomiques (pas de
+     * fenêtre entre un contrôle et l'écriture) :
+     * <ul>
+     *   <li>{@code statut = 'EN_ATTENTE'} + {@code expire_le >} maintenant : une
+     *       invitation échue, révoquée ou déjà acceptée rend {@code 0} ligne ;</li>
+     *   <li>le partenaire émetteur doit être ENCORE APPROUVÉ, actif et non
+     *       anonymisé ({@code EXISTS} sur {@code partenaire}) : une invitation
+     *       émise avant une suspension / un refus / un effacement ne crée plus de
+     *       livreur. Un partenaire suspendu ne gagne pas de flotte par une
+     *       invitation dormante.</li>
+     * </ul>
+     * C'est l'écriture qui tranche, jamais une lecture préalable.
      *
      * @return le nombre de lignes modifiées (0 = non réclamable, 1 = réclamée).
      */
@@ -38,6 +46,11 @@ public interface InvitationLivreurRepository extends ReactiveCrudRepository<Invi
              WHERE id = :id
                AND statut = 'EN_ATTENTE'
                AND expire_le > CURRENT_TIMESTAMP
+               AND EXISTS (SELECT 1 FROM partenaire p
+                            WHERE p.id = invitation_livreur.partenaire_id
+                              AND p.statut = 'APPROUVE'
+                              AND p.actif = TRUE
+                              AND p.anonymise_le IS NULL)
             """)
     Mono<Integer> reclamer(UUID id, String sub);
 
@@ -59,4 +72,31 @@ public interface InvitationLivreurRepository extends ReactiveCrudRepository<Invi
                AND statut = 'EN_ATTENTE'
             """)
     Mono<Integer> revoquerDuPartenaire(UUID id, UUID partenaireId);
+
+    /**
+     * Efface (RGPD art. 17) les coordonnées de contact portées par des invitations
+     * liées à une personne, qu'elle en soit :
+     * <ul>
+     *   <li>l'INVITÉ qui a accepté ({@code accepte_par = :subjectId}) — le nom et
+     *       le contact qu'il avait communiqués ;</li>
+     *   <li>le PARTENAIRE émetteur ({@code partenaire_id} d'un partenaire dont le
+     *       compte est {@code :subjectId}) — les contacts de tiers qu'il avait
+     *       saisis pour inviter.</li>
+     * </ul>
+     * Les lignes RESTENT (trace de l'invitation, statut), mais {@code nom},
+     * {@code telephone} et {@code email} passent à NULL. Idempotent.
+     *
+     * @return le nombre d'invitations anonymisées.
+     */
+    @Modifying
+    @Query("""
+            UPDATE invitation_livreur
+               SET nom = NULL,
+                   telephone = NULL,
+                   email = NULL,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE accepte_par = :subjectId
+                OR partenaire_id IN (SELECT id FROM partenaire WHERE auth_user_id = :subjectId)
+            """)
+    Mono<Integer> anonymiserPour(String subjectId);
 }
