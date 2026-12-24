@@ -589,6 +589,14 @@ jwt:
   # session persiste, le client renouvelle en silence toutes les 15 min.
   dev:
     expiration: 900000  # 15 minutes
+    # Audience des tokens emis par interface-service (DevJwtServiceImpl lit
+    # `jwt.dev.audience`). DOIT lister TOUS les services dont le nom d'audience
+    # est exige a la validation — geo/payment/security/quotas/setting/delivery
+    # verifient LEUR nom precis (pas la liste partagee), donc un token qui ne
+    # porte que `restart-developers` y recoit un 401. On relie ici la variable
+    # d'environnement JWT_DEV_AUDIENCE (qui liste deja tous les services), avec
+    # repli sur la liste complete si elle est absente.
+    audience: ${JWT_DEV_AUDIENCE:restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service,payment-service,geo-service,delivery-service}
   issuer: interface-service
   audience: restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service,payment-service,geo-service,delivery-service
   refresh-expiration: 604800000  # 7 jours (en millisecondes)
