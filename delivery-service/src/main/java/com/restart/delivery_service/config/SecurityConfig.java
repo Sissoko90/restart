@@ -3,6 +3,7 @@ package com.restart.delivery_service.config;
 import com.restart.commons.security.AutorisationInterne;
 import com.restart.commons.security.CheminsPublics;
 import com.restart.delivery_service.filter.JwtAuthenticationWebFilter;
+import com.restart.delivery_service.filter.PartnerApiAuthWebFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +32,7 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 public class SecurityConfig {
 
     private final JwtAuthenticationWebFilter jwtAuthenticationWebFilter;
+    private final PartnerApiAuthWebFilter partnerApiAuthWebFilter;
 
     private static final CheminsPublics CHEMINS_PUBLICS = CheminsPublics.sondes()
             .pageDErreur()
@@ -67,11 +69,16 @@ public class SecurityConfig {
                         // Security 7 réactif (un SUPER_ADMIN ne porte que son rôle).
                         .pathMatchers("/actuator/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .pathMatchers("/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // API machine-à-machine du partenaire : AUCUN JWT utilisateur.
+                        // L'identité ROLE_PARTENAIRE est posée par PartnerApiAuthWebFilter
+                        // (clé + secret) ; ce hasRole est le second verrou d'autorisation.
+                        .pathMatchers("/partner/**").hasRole("PARTENAIRE")
                         // Création depuis order + lectures interservices : secret partagé.
                         .pathMatchers("/internal/**").access(autorisationInterne)
                         .anyExchange().authenticated()
                 )
                 .addFilterAt(jwtAuthenticationWebFilter, SecurityWebFiltersOrder.AUTHENTICATION)
+                .addFilterAt(partnerApiAuthWebFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 .build();
     }
 }

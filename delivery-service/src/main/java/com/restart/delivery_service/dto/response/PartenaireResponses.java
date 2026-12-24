@@ -53,6 +53,31 @@ public final class PartenaireResponses {
             long montantNetAReglerMineur) {
     }
 
+    /**
+     * Une clé d'API fraîchement émise. Le {@code secret} n'apparaît QU'ICI, une
+     * seule fois : delivery n'en garde que le hash et ne peut pas le relire. Il
+     * est à transmettre au partenaire par un canal sûr, puis à oublier.
+     */
+    public record CleApiEmise(
+            UUID id,
+            String libelle,
+            String clePublique,
+            String secret) {
+    }
+
+    /**
+     * Une clé d'API dans la liste admin : son identité et son état, JAMAIS le
+     * secret (ni même son hash) — il n'est pas récupérable, seulement révocable.
+     */
+    public record CleApiResume(
+            UUID id,
+            String libelle,
+            String clePublique,
+            boolean actif,
+            LocalDateTime revoqueLe,
+            LocalDateTime createdAt) {
+    }
+
     /** Vue du demandeur sur SA propre adhésion. */
     public record MonAdhesion(
             UUID id,

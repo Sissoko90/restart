@@ -3,10 +3,16 @@ package com.restart.delivery_service.web;
 import com.restart.delivery_service.dto.request.AdhesionRequests.ConditionsPartenaire;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionApprobation;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionRefus;
+import com.restart.delivery_service.dto.request.AdhesionRequests.EmissionCleApi;
+import com.restart.delivery_service.dto.response.PartenaireResponses.CleApiEmise;
+import com.restart.delivery_service.dto.response.PartenaireResponses.CleApiResume;
 import com.restart.delivery_service.dto.response.PartenaireResponses.PartenaireDetail;
 import com.restart.delivery_service.service.AdhesionPartenaireService;
+import com.restart.delivery_service.service.PartenaireApiAdminService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +20,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -36,9 +43,12 @@ import java.util.UUID;
 public class AdminPartenaireController {
 
     private final AdhesionPartenaireService adhesions;
+    private final PartenaireApiAdminService clesApi;
 
-    public AdminPartenaireController(AdhesionPartenaireService adhesions) {
+    public AdminPartenaireController(AdhesionPartenaireService adhesions,
+                                     PartenaireApiAdminService clesApi) {
         this.adhesions = adhesions;
+        this.clesApi = clesApi;
     }
 
     /** La file des adhésions, filtrable par statut (ex. EN_ATTENTE), paginée. */
@@ -86,5 +96,32 @@ public class AdminPartenaireController {
     public Mono<PartenaireDetail> modifierConditions(@PathVariable UUID id,
                                                      @Valid @RequestBody ConditionsPartenaire req) {
         return adhesions.modifierConditions(id, req);
+    }
+
+    // --- Clés d'API du partenaire (intégration machine-à-machine, /partner/**) ---
+
+    /**
+     * Émettre une clé d'API pour le système du partenaire. Le secret n'est rendu
+     * QU'ICI, une seule fois : delivery n'en garde que le hash. 404 si le
+     * partenaire n'est pas recevable (non approuvé, inactif, anonymisé).
+     */
+    @PostMapping("/{id}/cles")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Mono<CleApiEmise> emettreCle(@PathVariable UUID id,
+                                        @Valid @RequestBody EmissionCleApi req) {
+        return clesApi.emettre(id, req.libelle());
+    }
+
+    /** Lister les clés d'API d'un partenaire (identité et état, jamais le secret). */
+    @GetMapping("/{id}/cles")
+    public Flux<CleApiResume> listerCles(@PathVariable UUID id) {
+        return clesApi.lister(id);
+    }
+
+    /** Révoquer une clé d'API compromise. 204 si révoquée ; 404 si inconnue ou déjà révoquée. */
+    @DeleteMapping("/{id}/cles/{cleId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> revoquerCle(@PathVariable UUID id, @PathVariable UUID cleId) {
+        return clesApi.revoquer(id, cleId);
     }
 }

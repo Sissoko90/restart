@@ -50,6 +50,15 @@ public final class AdhesionRequests {
             @NotBlank @Size(max = 2000) String motif) {
     }
 
+    /**
+     * Émission d'une clé d'API pour le système d'un partenaire (admin). Le
+     * {@code libelle} est un repère libre (« flotte Bamako », « bac à sable »)
+     * pour s'y retrouver quand plusieurs clés coexistent (rotation).
+     */
+    public record EmissionCleApi(
+            @Size(max = 120) String libelle) {
+    }
+
     /** Édition des conditions d'un partenaire (admin). */
     public record ConditionsPartenaire(
             @NotBlank @Size(max = 200) String nom,

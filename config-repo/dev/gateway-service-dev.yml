@@ -78,6 +78,11 @@ gateway:
         service: delivery-service
       - chemin: /api/v1/deliveries
         service: delivery-service
+      # API machine-a-machine du partenaire : routee vers delivery, publique au
+      # JWT de la passerelle (authentifiee par cle + secret en aval), mais SIGNEE
+      # HMAC comme toute route. Voir JwtWebFilter.isPublicPath + SecurityConfig.
+      - chemin: /api/v1/partner
+        service: delivery-service
 
   # ------------------------------------------------------------------
   # Plafonds de débit (par IP, fenêtre glissante)

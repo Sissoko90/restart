@@ -34,6 +34,20 @@ public interface AffectationRepository extends ReactiveCrudRepository<Affectatio
     Flux<Affectation> offresEnCoursDuLivreur(UUID livreurId);
 
     /**
+     * Les offres encore ouvertes d'un PARTENAIRE, pour son API machine-à-machine.
+     * Même règle que pour le livreur : {@code OFFERTE} et non échue, plus récentes
+     * d'abord. Une offre PARTNER_MANAGED porte {@code partenaire_id} (et pas
+     * {@code livreur_id}), diffusée au système du partenaire qui l'accepte ensuite.
+     */
+    @Query("""
+            SELECT * FROM affectation
+             WHERE partenaire_id = :partenaireId AND statut = 'OFFERTE'
+               AND (expire_le IS NULL OR expire_le > CURRENT_TIMESTAMP)
+             ORDER BY offert_le DESC
+            """)
+    Flux<Affectation> offresEnCoursDuPartenaire(UUID partenaireId);
+
+    /**
      * Acceptation protégée par verrou optimiste : {@code WHERE statut='OFFERTE'}.
      * Deux livreurs ne peuvent pas accepter la même mission — la seconde touche
      * 0 ligne. L'index unique partiel en base est le filet.

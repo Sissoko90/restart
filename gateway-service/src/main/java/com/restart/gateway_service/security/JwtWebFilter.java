@@ -379,6 +379,13 @@ public class JwtWebFilter implements WebFilter {
                 // reconfirmation via l'API de statut. Chemin EXACT, POST en
                 // pratique (SecurityConfig restreint la methode).
                 || path.equals("/api/v1/payments/orange/notif")
+                // API machine-a-machine du partenaire : le systeme du partenaire
+                // n'a pas de JWT utilisateur a presenter. Il s'authentifie par cle
+                // + secret dans delivery (PartnerApiAuthWebFilter) ; le Gateway
+                // signe en aval. Sans cette ligne, le filtre exigerait un JWT et
+                // tout appel partenaire serait rejete en 401 avant d'atteindre
+                // delivery. Miroir du permitAll /api/v1/partner/** de SecurityConfig.
+                || path.startsWith("/api/v1/partner/")
                 // Surface SDK d'auth-service : tout ce qui PRECEDE l'obtention
                 // d'un jeton. Sans ces lignes, le filtre exigerait un jeton
                 // pour obtenir un jeton — et c'est ce qu'il faisait : la

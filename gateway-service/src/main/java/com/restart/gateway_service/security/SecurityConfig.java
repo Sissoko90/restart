@@ -331,6 +331,13 @@ public class SecurityConfig {
                         // lecture seule. Miroir du permitAll d'order-service.
                         .pathMatchers(HttpMethod.GET, "/api/v1/orders/promotions/publiques").permitAll()
 
+                        // API machine-a-machine du partenaire : AUCUN JWT utilisateur
+                        // (le systeme du partenaire s'authentifie par cle + secret dans
+                        // delivery). permitAll ICI ne veut pas dire ouvert : la requete
+                        // reste signee HMAC par la passerelle, et delivery exige la cle.
+                        // Meme logique que le webhook Orange / les accuses SMS.
+                        .pathMatchers("/api/v1/partner/**").permitAll()
+
                         .pathMatchers("/api/v1/admin/geo/**").hasRole("ADMIN")
                         .pathMatchers("/api/v1/admin/**").authenticated()
 
