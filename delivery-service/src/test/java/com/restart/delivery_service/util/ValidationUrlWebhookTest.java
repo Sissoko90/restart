@@ -3,6 +3,8 @@ package com.restart.delivery_service.util;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -66,6 +68,41 @@ class ValidationUrlWebhookTest {
     void uniqueLocalIPv6Refusee() {
         assertThat(validation.estAutorisee("https://[fc00::1]/hook")).isFalse();
         assertThat(validation.estAutorisee("https://[fd12:3456::1]/hook")).isFalse();
+    }
+
+    @Test
+    @DisplayName("les plages non routables moins connues sont refusées (CGNAT, bancs d'essai, réservé, IETF, diffusion)")
+    void plagesNonRoutablesRefusees() {
+        assertThat(validation.estAutorisee("https://100.64.0.1/hook")).isFalse();   // 100.64/10 CGNAT
+        assertThat(validation.estAutorisee("https://198.18.0.1/hook")).isFalse();   // 198.18/15 bancs d'essai
+        assertThat(validation.estAutorisee("https://192.0.0.1/hook")).isFalse();    // 192.0.0.0/24 IETF
+        assertThat(validation.estAutorisee("https://240.0.0.1/hook")).isFalse();    // 240/4 réservé
+        assertThat(validation.estAutorisee("https://255.255.255.255/hook")).isFalse(); // diffusion limitée
+    }
+
+    @Test
+    @DisplayName("une IPv6 embarquant une IPv4 interne est refusée (mappée et 6to4)")
+    void ipv6EmbarquantIPv4InterneRefusee() throws Exception {
+        // ::ffff:169.254.169.254 (IPv4-mappée vers le point de métadonnées)
+        assertThat(validation.estInterdite(
+                InetAddress.getByName("::ffff:169.254.169.254"))).isTrue();
+
+        // 6to4 2002::/16 embarquant 10.0.0.1 (octets 2..5) : construit à la main,
+        // car getByName normaliserait une forme mappée en IPv4 mais pas le 6to4.
+        byte[] sixToFour = new byte[16];
+        sixToFour[0] = 0x20;
+        sixToFour[1] = 0x02;
+        sixToFour[2] = 10;   // 10.0.0.1
+        sixToFour[3] = 0;
+        sixToFour[4] = 0;
+        sixToFour[5] = 1;
+        assertThat(validation.estInterdite(InetAddress.getByAddress(sixToFour))).isTrue();
+    }
+
+    @Test
+    @DisplayName("une IPv6 unicast global publique est autorisée")
+    void ipv6GlobalAutorisee() throws Exception {
+        assertThat(validation.estInterdite(InetAddress.getByName("2606:4700:4700::1111"))).isFalse();
     }
 
     @Test

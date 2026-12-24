@@ -4,7 +4,9 @@ import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
+import com.restart.delivery_service.repository.PartenaireWebhookRepository;
 import com.restart.delivery_service.repository.TraceLivraisonRepository;
+import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,8 @@ class DeliveryErasureServiceTest {
     private PartenaireRepository partenaires;
     private InvitationLivreurRepository invitations;
     private TraceLivraisonRepository traces;
+    private PartenaireWebhookRepository webhooks;
+    private WebhookEnvoiRepository webhookEnvois;
     private DeliveryErasureService service;
 
     @BeforeEach
@@ -47,27 +51,35 @@ class DeliveryErasureServiceTest {
         partenaires = mock(PartenaireRepository.class);
         invitations = mock(InvitationLivreurRepository.class);
         traces = mock(TraceLivraisonRepository.class);
-        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations, traces);
+        webhooks = mock(PartenaireWebhookRepository.class);
+        webhookEnvois = mock(WebhookEnvoiRepository.class);
+        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations, traces,
+                webhooks, webhookEnvois);
     }
 
     @Test
-    @DisplayName("additionne missions, profil livreur, adhésion partenaire, invitations ET points de piste, et appelle les cinq")
-    void additionneLesCinq() {
+    @DisplayName("additionne missions, livreur, partenaire, invitations, points de piste ET nettoyage webhooks, et appelle tout")
+    void additionneTout() {
         when(livraisons.anonymiserDestinationPour(eq(SUJET))).thenReturn(Mono.just(3));
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
         when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(2));
         when(traces.marquerEffaceePour(eq(SUJET))).thenReturn(Mono.just(2));
         when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(5));
+        when(webhooks.desactiverPourSujet(eq(SUJET))).thenReturn(Mono.just(1));
+        when(webhookEnvois.annulerEnAttentePourSujet(eq(SUJET))).thenReturn(Mono.just(2));
 
         StepVerifier.create(service.erase(SUJET))
-                .expectNext(12)
+                .expectNext(15)
                 .verifyComplete();
 
         verify(livraisons).anonymiserDestinationPour(SUJET);
         verify(livreurs).anonymiserPour(SUJET);
         verify(partenaires).anonymiserPour(SUJET);
         verify(invitations).anonymiserPour(SUJET);
+        // Un partenaire effacé ne doit plus être notifié : config coupée, envois annulés.
+        verify(webhooks).desactiverPourSujet(SUJET);
+        verify(webhookEnvois).annulerEnAttentePourSujet(SUJET);
         // Le marqueur anti-recréation est posé AVANT la suppression des points :
         // sans cet ordre, un relevé en vol pourrait recréer un point effacé.
         InOrder ordre = inOrder(traces);
@@ -89,6 +101,8 @@ class DeliveryErasureServiceTest {
         when(invitations.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(traces.marquerEffaceePour(eq(SUJET))).thenReturn(Mono.just(0));
         when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(0));
+        when(webhooks.desactiverPourSujet(eq(SUJET))).thenReturn(Mono.just(0));
+        when(webhookEnvois.annulerEnAttentePourSujet(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))
                 .expectNext(0)

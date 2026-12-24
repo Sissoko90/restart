@@ -4,7 +4,9 @@ import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
+import com.restart.delivery_service.repository.PartenaireWebhookRepository;
 import com.restart.delivery_service.repository.TraceLivraisonRepository;
+import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -68,6 +70,8 @@ public class DeliveryErasureService {
     private final PartenaireRepository partenaires;
     private final InvitationLivreurRepository invitations;
     private final TraceLivraisonRepository traces;
+    private final PartenaireWebhookRepository webhooks;
+    private final WebhookEnvoiRepository webhookEnvois;
 
     /**
      * @return le nombre d'enregistrements traités (missions + profil livreur +
@@ -85,8 +89,16 @@ public class DeliveryErasureService {
                         // la fin de la course. L'inverse laisserait une fenêtre où un
                         // point effacé pourrait réapparaître.
                         traces.marquerEffaceePour(subjectId)
-                                .then(traces.supprimerPour(subjectId)))
-                .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4() + t.getT5())
+                                .then(traces.supprimerPour(subjectId)),
+                        // Un partenaire effacé ne doit plus être notifié : on coupe sa
+                        // config de rappel et on annule ses envois encore en attente.
+                        // (Le relais refuserait déjà d'envoyer — partenaire non recevable —
+                        // mais on évite ainsi des tentatives inutiles et une config vivante
+                        // sur un compte disparu.)
+                        webhooks.desactiverPourSujet(subjectId),
+                        webhookEnvois.annulerEnAttentePourSujet(subjectId))
+                .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4() + t.getT5()
+                        + t.getT6() + t.getT7())
                 .doOnSuccess(n -> log.info("{} enregistrement(s) traité(s) pour {}", n, subjectId));
     }
 }

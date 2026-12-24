@@ -3,9 +3,12 @@ package com.restart.delivery_service.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.restart.delivery_service.dto.response.PartenaireResponses.WebhookConfigEmis;
 import com.restart.delivery_service.dto.response.PartenaireResponses.WebhookConfigResume;
+import com.restart.delivery_service.entities.Partenaire;
 import com.restart.delivery_service.entities.PartenaireWebhook;
 import com.restart.delivery_service.entities.WebhookEnvoi;
+import com.restart.delivery_service.enums.StatutPartenaire;
 import com.restart.delivery_service.exception.DeliveryException;
+import com.restart.delivery_service.repository.PartenaireRepository;
 import com.restart.delivery_service.repository.PartenaireWebhookRepository;
 import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import com.restart.delivery_service.util.ValidationUrlWebhook;
@@ -45,16 +48,19 @@ public class WebhookPartenaireService {
 
     private final PartenaireWebhookRepository configs;
     private final WebhookEnvoiRepository envois;
+    private final PartenaireRepository partenaires;
     private final ValidationUrlWebhook validationUrl;
     private final ObjectMapper json;
     private final SecureRandom aleatoire = new SecureRandom();
 
     public WebhookPartenaireService(PartenaireWebhookRepository configs,
                                     WebhookEnvoiRepository envois,
+                                    PartenaireRepository partenaires,
                                     ValidationUrlWebhook validationUrl,
                                     ObjectMapper json) {
         this.configs = configs;
         this.envois = envois;
+        this.partenaires = partenaires;
         this.validationUrl = validationUrl;
         this.json = json;
     }
@@ -65,7 +71,8 @@ public class WebhookPartenaireService {
      * casse pas). L'URL est validée anti-SSRF avant toute écriture (400 sinon).
      */
     public Mono<WebhookConfigEmis> definir(UUID partenaireId, String url) {
-        return validationUrl.exigerAutorisee(url)
+        return exigerPartenaireRecevable(partenaireId)
+                .then(validationUrl.exigerAutorisee(url))
                 .then(Mono.defer(() -> configs.findByPartenaireId(partenaireId)))
                 .flatMap(existante -> {
                     existante.setUrl(url.trim());
@@ -87,7 +94,8 @@ public class WebhookPartenaireService {
 
     /** Renouvelle le secret de signature. 404 si le partenaire n'a pas de config. */
     public Mono<WebhookConfigEmis> roter(UUID partenaireId) {
-        return configs.findByPartenaireId(partenaireId)
+        return exigerPartenaireRecevable(partenaireId)
+                .then(Mono.defer(() -> configs.findByPartenaireId(partenaireId)))
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .flatMap(c -> {
                     c.setSigningSecret(nouveauSecret());
@@ -126,7 +134,9 @@ public class WebhookPartenaireService {
         if (partenaireId == null) {
             return Mono.empty();
         }
-        return configs.findByPartenaireIdAndActifTrue(partenaireId)
+        return partenaires.findById(partenaireId)
+                .filter(this::recevable)
+                .flatMap(p -> configs.findByPartenaireIdAndActifTrue(partenaireId))
                 .flatMap(config -> {
                     final String corps;
                     try {
@@ -153,6 +163,27 @@ public class WebhookPartenaireService {
                     return Mono.empty();
                 })
                 .then();
+    }
+
+    /**
+     * Exige un partenaire recevable, sinon 404 (jamais 403 : hors périmètre =
+     * introuvable, même règle IDOR que le reste de delivery). On ne configure, ni
+     * ne fait tourner un secret de rappel, QUE pour un partenaire approuvé, actif
+     * et non effacé — un partenaire suspendu ou anonymisé n'a aucune notification
+     * à recevoir.
+     */
+    private Mono<Void> exigerPartenaireRecevable(UUID partenaireId) {
+        return partenaires.findById(partenaireId)
+                .filter(this::recevable)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .then();
+    }
+
+    /** Approuvé, actif et non anonymisé — même règle que le reste du portail partenaire. */
+    private boolean recevable(Partenaire p) {
+        return p.getStatut() == StatutPartenaire.APPROUVE
+                && Boolean.TRUE.equals(p.getActif())
+                && p.getAnonymiseLe() == null;
     }
 
     private String nouveauSecret() {

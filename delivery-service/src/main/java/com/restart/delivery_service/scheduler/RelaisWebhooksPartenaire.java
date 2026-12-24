@@ -1,7 +1,10 @@
 package com.restart.delivery_service.scheduler;
 
 import com.restart.commons.security.HMACSignatureUtil;
+import com.restart.delivery_service.entities.Partenaire;
 import com.restart.delivery_service.entities.WebhookEnvoi;
+import com.restart.delivery_service.enums.StatutPartenaire;
+import com.restart.delivery_service.repository.PartenaireRepository;
 import com.restart.delivery_service.repository.PartenaireWebhookRepository;
 import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import com.restart.delivery_service.util.ValidationUrlWebhook;
@@ -12,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -52,6 +56,7 @@ public class RelaisWebhooksPartenaire {
 
     private final WebhookEnvoiRepository envois;
     private final PartenaireWebhookRepository configs;
+    private final PartenaireRepository partenaires;
     private final HMACSignatureUtil hmac;
     private final ValidationUrlWebhook validationUrl;
     private final WebClient webClient;
@@ -64,6 +69,7 @@ public class RelaisWebhooksPartenaire {
     public RelaisWebhooksPartenaire(
             WebhookEnvoiRepository envois,
             PartenaireWebhookRepository configs,
+            PartenaireRepository partenaires,
             HMACSignatureUtil hmac,
             ValidationUrlWebhook validationUrl,
             WebClient.Builder constructeurWebClient,
@@ -73,6 +79,7 @@ public class RelaisWebhooksPartenaire {
             @Value("${delivery.webhook.timeout-secondes:5}") long timeoutSecondes) {
         this.envois = envois;
         this.configs = configs;
+        this.partenaires = partenaires;
         this.hmac = hmac;
         this.validationUrl = validationUrl;
         this.webClient = constructeurWebClient.build();
@@ -96,13 +103,25 @@ public class RelaisWebhooksPartenaire {
 
     private Mono<Void> traiter(WebhookEnvoi envoi) {
         return validationUrl.exigerAutorisee(envoi.getUrl())
+                // Le partenaire doit TOUJOURS être recevable à l'INSTANT de l'envoi :
+                // une suspension ou un effacement survenus depuis l'enfilement doivent
+                // couper la notification (sinon on notifie un partenaire banni/effacé).
+                .then(partenaires.findById(envoi.getPartenaireId()).filter(this::recevable))
                 // Config courante : secret de signature (rotation prise en compte).
-                .then(configs.findByPartenaireIdAndActifTrue(envoi.getPartenaireId()))
+                .flatMap(p -> configs.findByPartenaireIdAndActifTrue(envoi.getPartenaireId()))
                 .flatMap(config -> envoyer(envoi, config.getSigningSecret()))
-                // Pas de config active (désactivée) ou URL devenue interne : échec.
-                .switchIfEmpty(Mono.defer(() -> apresEchec(envoi, "Config absente/inactive ou URL non autorisée")))
+                // Partenaire non recevable, config inactive, ou URL devenue interne : échec.
+                .switchIfEmpty(Mono.defer(() -> apresEchec(envoi,
+                        "Partenaire non recevable, config inactive ou URL non autorisée")))
                 .onErrorResume(e -> apresEchec(envoi, bref(e)))
                 .then();
+    }
+
+    /** Approuvé, actif et non anonymisé — même règle que le reste du portail partenaire. */
+    private boolean recevable(Partenaire p) {
+        return p.getStatut() == StatutPartenaire.APPROUVE
+                && Boolean.TRUE.equals(p.getActif())
+                && p.getAnonymiseLe() == null;
     }
 
     private Mono<Void> envoyer(WebhookEnvoi envoi, String secret) {
@@ -142,9 +161,18 @@ public class RelaisWebhooksPartenaire {
         return Math.min(backoffBaseSecondes * facteur, 3600L);
     }
 
+    /**
+     * Résumé d'erreur SANS le message de l'exception : celui-ci peut contenir
+     * l'URL ou l'IP résolue de la cible, qu'on ne veut ni journaliser ni stocker
+     * dans {@code derniere_erreur} (fuite d'information interne). Pour une réponse
+     * HTTP d'erreur, on garde le code (diagnostic utile) ; sinon le seul nom de
+     * classe (délai dépassé, connexion refusée, hôte inconnu…).
+     */
     private static String bref(Throwable e) {
-        String msg = e.getMessage();
-        return e.getClass().getSimpleName() + (msg == null ? "" : " : " + msg);
+        if (e instanceof WebClientResponseException réponse) {
+            return "HTTP " + réponse.getStatusCode().value();
+        }
+        return e.getClass().getSimpleName();
     }
 
     private static String tronquer(String s) {

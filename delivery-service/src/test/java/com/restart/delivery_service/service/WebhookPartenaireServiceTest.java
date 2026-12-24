@@ -1,8 +1,11 @@
 package com.restart.delivery_service.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.restart.delivery_service.entities.Partenaire;
 import com.restart.delivery_service.entities.PartenaireWebhook;
 import com.restart.delivery_service.entities.WebhookEnvoi;
+import com.restart.delivery_service.enums.StatutPartenaire;
+import com.restart.delivery_service.repository.PartenaireRepository;
 import com.restart.delivery_service.repository.PartenaireWebhookRepository;
 import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import com.restart.delivery_service.util.ValidationUrlWebhook;
@@ -34,6 +37,7 @@ class WebhookPartenaireServiceTest {
 
     private PartenaireWebhookRepository configs;
     private WebhookEnvoiRepository envois;
+    private PartenaireRepository partenaires;
     private WebhookPartenaireService service;
 
     private final UUID partenaireId = UUID.randomUUID();
@@ -42,8 +46,18 @@ class WebhookPartenaireServiceTest {
     void init() {
         configs = mock(PartenaireWebhookRepository.class);
         envois = mock(WebhookEnvoiRepository.class);
-        service = new WebhookPartenaireService(configs, envois,
+        partenaires = mock(PartenaireRepository.class);
+        service = new WebhookPartenaireService(configs, envois, partenaires,
                 new ValidationUrlWebhook(), new ObjectMapper());
+        // Par défaut, le partenaire est recevable (approuvé, actif, non effacé).
+        when(partenaires.findById(partenaireId)).thenReturn(Mono.just(partenaireRecevable()));
+    }
+
+    private Partenaire partenaireRecevable() {
+        Partenaire p = new Partenaire();
+        p.setStatut(StatutPartenaire.APPROUVE);
+        p.setActif(true);
+        return p;
     }
 
     @Test
@@ -108,5 +122,34 @@ class WebhookPartenaireServiceTest {
     void enfilerPartenaireNul() {
         StepVerifier.create(service.enfiler(null, "offre.creee", Map.of())).verifyComplete();
         verify(configs, never()).findByPartenaireIdAndActifTrue(any());
+    }
+
+    @Test
+    @DisplayName("definir refuse (404) un partenaire non recevable, sans valider l'URL ni écrire")
+    void definirPartenaireNonRecevable() {
+        Partenaire suspendu = partenaireRecevable();
+        suspendu.setActif(false);
+        when(partenaires.findById(partenaireId)).thenReturn(Mono.just(suspendu));
+
+        StepVerifier.create(service.definir(partenaireId, "https://93.184.216.34/hook"))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND))
+                .verify();
+
+        verify(configs, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("enfiler n'écrit rien pour un partenaire non recevable (suspendu/effacé)")
+    void enfilerPartenaireNonRecevable() {
+        Partenaire suspendu = partenaireRecevable();
+        suspendu.setActif(false);
+        when(partenaires.findById(partenaireId)).thenReturn(Mono.just(suspendu));
+
+        StepVerifier.create(service.enfiler(partenaireId, "offre.creee", Map.of("x", 1)))
+                .verifyComplete();
+
+        verify(configs, never()).findByPartenaireIdAndActifTrue(any());
+        verify(envois, never()).save(any());
     }
 }

@@ -60,4 +60,22 @@ public interface WebhookEnvoiRepository extends ReactiveCrudRepository<WebhookEn
              WHERE id = :id AND statut = 'A_ENVOYER'
             """)
     Mono<Integer> marquerEchec(UUID id, String erreur);
+
+    /**
+     * Effacement RGPD : annule (ECHEC) les envois ENCORE EN ATTENTE du partenaire
+     * rattaché au compte effacé, pour ne plus retenter de notifier un compte effacé.
+     * Gardé sur {@code A_ENVOYER} (un envoi déjà parti ou déjà en échec ne bouge
+     * pas). Le motif stocké ne porte aucune donnée personnelle.
+     *
+     * @return le nombre d'envois annulés.
+     */
+    @Modifying
+    @Query("""
+            UPDATE partenaire_webhook_envoi
+               SET statut = 'ECHEC', derniere_erreur = 'partenaire efface',
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE statut = 'A_ENVOYER'
+               AND partenaire_id IN (SELECT id FROM partenaire WHERE auth_user_id = :subjectId)
+            """)
+    Mono<Integer> annulerEnAttentePourSujet(String subjectId);
 }

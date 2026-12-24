@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 
@@ -96,21 +95,95 @@ public class ValidationUrlWebhook {
         }
     }
 
-    private boolean estInterdite(InetAddress a) {
-        return a.isAnyLocalAddress()
+    /**
+     * Vrai si l'adresse n'est PAS une cible publique routable — donc interdite
+     * comme destination de webhook.
+     *
+     * <p>Au-delà des prédicats {@link InetAddress} (boucle locale, lien-local,
+     * site-local / privée, « toutes interfaces », multicast), on refuse les plages
+     * que ces prédicats laissent passer alors qu'elles ne sont PAS routables sur
+     * l'Internet public :
+     * <ul>
+     *   <li>IPv4 : {@code 0.0.0.0/8} (« ce réseau »), {@code 100.64.0.0/10}
+     *       (CGNAT), {@code 192.0.0.0/24} (protocoles IETF), {@code 198.18.0.0/15}
+     *       (bancs d'essai), {@code 240.0.0.0/4} (réservé + diffusion
+     *       {@code 255.255.255.255}) ;</li>
+     *   <li>IPv6 : unique-local {@code fc00::/7} ET surtout les formes qui
+     *       EMBARQUENT une IPv4 (mappée {@code ::ffff:0:0/96}, compatible,
+     *       6to4 {@code 2002::/16}, NAT64 {@code 64:ff9b::/96}) — on en extrait
+     *       l'IPv4 et on la re-contrôle, sinon {@code ::ffff:169.254.169.254}
+     *       contournerait la garde. Hors de ces cas, SEUL le unicast global
+     *       {@code 2000::/3} est autorisé ; tout le reste est refusé.</li>
+     * </ul>
+     *
+     * <p>Public : {@code null} compte comme interdite (défaut sûr).
+     */
+    public boolean estInterdite(InetAddress a) {
+        if (a == null) {
+            return true;
+        }
+        if (a.isAnyLocalAddress()
                 || a.isLoopbackAddress()
                 || a.isLinkLocalAddress()
                 || a.isSiteLocalAddress()
-                || a.isMulticastAddress()
-                || estUniqueLocalIPv6(a);
+                || a.isMulticastAddress()) {
+            return true;
+        }
+        byte[] o = a.getAddress();
+        if (o.length == 4) {
+            return ipv4Interdite(o);
+        }
+        if (o.length == 16) {
+            return ipv6Interdite(o);
+        }
+        return true; // forme d'adresse inconnue : refus par défaut
     }
 
-    /** fc00::/7 (adresses locales uniques IPv6), que les prédicats standard ne couvrent pas. */
-    private boolean estUniqueLocalIPv6(InetAddress a) {
-        if (!(a instanceof Inet6Address)) {
-            return false;
+    /** Plages IPv4 non routables sur l'Internet public (les prédicats standard en laissent passer). */
+    private boolean ipv4Interdite(byte[] o) {
+        int b0 = o[0] & 0xff;
+        int b1 = o[1] & 0xff;
+        int b2 = o[2] & 0xff;
+        if (b0 == 0) return true;                                  // 0.0.0.0/8
+        if (b0 == 10) return true;                                 // 10.0.0.0/8 privé
+        if (b0 == 127) return true;                                // 127.0.0.0/8 boucle locale
+        if (b0 == 100 && b1 >= 64 && b1 <= 127) return true;       // 100.64.0.0/10 CGNAT
+        if (b0 == 169 && b1 == 254) return true;                   // 169.254.0.0/16 lien-local
+        if (b0 == 172 && b1 >= 16 && b1 <= 31) return true;        // 172.16.0.0/12 privé
+        if (b0 == 192 && b1 == 0 && b2 == 0) return true;          // 192.0.0.0/24 protocoles IETF
+        if (b0 == 192 && b1 == 168) return true;                   // 192.168.0.0/16 privé
+        if (b0 == 198 && (b1 == 18 || b1 == 19)) return true;      // 198.18.0.0/15 bancs d'essai
+        if (b0 >= 240) return true;                                // 240.0.0.0/4 réservé + 255.255.255.255
+        return false;
+    }
+
+    /** IPv6 : refuse unique-local, les formes embarquant une IPv4 (re-contrôlée), et tout hors 2000::/3. */
+    private boolean ipv6Interdite(byte[] o) {
+        if (estMappeeOuCompatibleV4(o)) {
+            return ipv4Interdite(new byte[]{o[12], o[13], o[14], o[15]});
         }
-        byte[] octets = a.getAddress();
-        return octets.length == 16 && (octets[0] & 0xfe) == 0xfc;
+        if ((o[0] & 0xff) == 0x20 && (o[1] & 0xff) == 0x02) {       // 6to4 2002::/16
+            return ipv4Interdite(new byte[]{o[2], o[3], o[4], o[5]});
+        }
+        if ((o[0] & 0xff) == 0x00 && (o[1] & 0xff) == 0x64
+                && (o[2] & 0xff) == 0xff && (o[3] & 0xff) == 0x9b) { // NAT64 64:ff9b::/96
+            return ipv4Interdite(new byte[]{o[12], o[13], o[14], o[15]});
+        }
+        if ((o[0] & 0xfe) == 0xfc) {                                // unique-local fc00::/7
+            return true;
+        }
+        return (o[0] & 0xe0) != 0x20;                               // hors unicast global 2000::/3 : refus
+    }
+
+    /** ::ffff:0:0/96 (mappée) ou ::/96 (compatible) : 10 premiers octets nuls, puis 0xffff ou 0x0000. */
+    private boolean estMappeeOuCompatibleV4(byte[] o) {
+        for (int i = 0; i < 10; i++) {
+            if (o[i] != 0) {
+                return false;
+            }
+        }
+        boolean mappee = (o[10] & 0xff) == 0xff && (o[11] & 0xff) == 0xff;
+        boolean compatible = o[10] == 0 && o[11] == 0;
+        return mappee || compatible;
     }
 }
