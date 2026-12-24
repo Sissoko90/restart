@@ -590,7 +590,7 @@ jwt:
   dev:
     expiration: 900000  # 15 minutes
   issuer: interface-service
-  audience: restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service,payment-service,geo-service
+  audience: restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service,payment-service,geo-service,delivery-service
   refresh-expiration: 604800000  # 7 jours (en millisecondes)
   # JWKS - Récupération des clés publiques depuis interface-service (développeurs)
   jwks:
