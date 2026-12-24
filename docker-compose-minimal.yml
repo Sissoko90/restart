@@ -266,6 +266,60 @@ services:
       timeout: 5s
       retries: 5
 
+  # ========================================================
+  # Valhalla - moteur de routage routier (geo-service)
+  # ========================================================
+  # Rend des itinéraires et des matrices distance/temps SUR LA ROUTE, derrière le
+  # port RoutingProvider de geo (ValhallaAdapter). geo l'appelle sur son port
+  # publié ; une panne ne bloque rien (geo retombe sur la ligne droite).
+  #
+  # POURQUOI VALHALLA ET NON PostGIS/pgRouting
+  # ------------------------------------------
+  # Valhalla porte SON PROPRE graphe OSM (tuiles) : le routage ne touche pas la
+  # base. geo-postgis reste dédié à la géométrie des zones (ST_Contains), pas au
+  # routage. L'adaptateur Java existe déjà et est testé — aucun autre moteur à
+  # écrire.
+  #
+  # LES DONNÉES NE SONT PAS DANS L'IMAGE
+  # ------------------------------------
+  # L'image ne contient aucune carte. Les tuiles se construisent au PREMIER
+  # démarrage à partir des extraits OSM (.osm.pbf) déposés dans
+  # ./docker/valhalla/custom_files par `scripts/provision-valhalla.sh`. Ce build
+  # peut être long (plusieurs minutes à heures selon la région) et les tuiles
+  # pèsent lourd : elles vivent sur l'hôte (bind-mount), hors du dépôt Git, et
+  # survivent à une recréation du conteneur.
+  #
+  # TANT QUE custom_files EST VIDE, ce service n'a rien à router : ne pas
+  # renseigner ROUTAGE_VALHALLA_URL avant d'avoir provisionné et vu /status
+  # répondre, sinon geo attend le délai sur chaque appel avant de replier.
+  valhalla:
+    image: ghcr.io/gis-ops/docker-valhalla/valhalla:latest
+    # L'image n'a pas toujours de variante arm64 ; émulée sur Apple Silicon.
+    platform: linux/amd64
+    container_name: valhalla
+    ports:
+      - "${VALHALLA_PORT:-8002}:8002"
+    volumes:
+      - ./docker/valhalla/custom_files:/custom_files
+    environment:
+      # Construire depuis le(s) PBF de /custom_files, puis servir sans rebâtir.
+      use_tiles_ignore_pbf: "False"
+      serve_tiles: "True"
+      force_rebuild: "False"
+      build_admins: "True"
+      build_time_zones: "False"
+      build_elevation: "False"
+    networks:
+      - microservices-network
+    # Aucun service ne DÉPEND de ce healthcheck : pendant le build initial le
+    # conteneur est « unhealthy » sans que cela doive bloquer le reste.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8002/status || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+
 # ==========================================================
 # RÉSEAUX
 # microservices-network : communication interne des services

@@ -143,3 +143,8 @@ postman/**/*.postman_environment.json
 observability/alertmanager/smtp-password
 observability/alertmanager/slack-webhook
 __pycache__/
+
+# Donnees de routage Valhalla (geo) : extraits OSM + tuiles baties, plusieurs Go,
+# specifiques a la machine. Le dossier reste suivi via son .gitkeep.
+docker/valhalla/custom_files/*
+!docker/valhalla/custom_files/.gitkeep
