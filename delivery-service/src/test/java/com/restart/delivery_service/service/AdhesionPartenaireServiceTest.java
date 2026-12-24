@@ -1,5 +1,6 @@
 package com.restart.delivery_service.service;
 
+import com.restart.delivery_service.client.ClientMarket;
 import com.restart.delivery_service.client.ClientMedia;
 import com.restart.delivery_service.client.ClientMedia.PiecesVerdict;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionApprobation;
@@ -35,13 +36,15 @@ class AdhesionPartenaireServiceTest {
 
     private PartenaireRepository partenaires;
     private ClientMedia media;
+    private ClientMarket market;
     private AdhesionPartenaireService service;
 
     @BeforeEach
     void init() {
         partenaires = mock(PartenaireRepository.class);
         media = mock(ClientMedia.class);
-        service = new AdhesionPartenaireService(partenaires, media, "RCCM,NIF");
+        market = mock(ClientMarket.class);
+        service = new AdhesionPartenaireService(partenaires, media, market, "RCCM,NIF");
     }
 
     private DemandeAdhesion demande() {
@@ -65,6 +68,7 @@ class AdhesionPartenaireServiceTest {
     @DisplayName("une demande neuve naît EN ATTENTE, inactive, rattachée au compte")
     void demandeNeuve() {
         when(partenaires.existsByAuthUserId("u-neuf")).thenReturn(Mono.just(false));
+        when(market.possedeBoutique("u-neuf")).thenReturn(Mono.just(false));
         when(partenaires.save(any())).thenAnswer(inv -> {
             Partenaire p = inv.getArgument(0);
             p.setId(UUID.randomUUID());
@@ -79,6 +83,20 @@ class AdhesionPartenaireServiceTest {
                     assertThat(a.nom()).isEqualTo("Rapido SARL");
                 })
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("un compte qui tient une boutique est refusé (409) et rien n'est écrit")
+    void adhesionRefuseeSiBoutique() {
+        when(partenaires.existsByAuthUserId("u-vendeur")).thenReturn(Mono.just(false));
+        when(market.possedeBoutique("u-vendeur")).thenReturn(Mono.just(true));
+
+        StepVerifier.create(service.deposerDemande("u-vendeur", demande()))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
+                .verify();
+
+        verify(partenaires, never()).save(any());
     }
 
     @Test

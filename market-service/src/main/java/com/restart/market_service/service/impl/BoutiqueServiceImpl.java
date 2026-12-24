@@ -1,6 +1,7 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientDelivery;
 import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.client.ClientProfilUtilisateur;
 import com.restart.market_service.dto.request.CreationBoutiqueRequest;
@@ -59,6 +60,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
     private final ProduitRepository produits;
     private final ClientProfilUtilisateur profils;
     private final ClientMedia media;
+    private final ClientDelivery delivery;
     private final CacheDePortee cache;
     private final PublicateurDeNotificationMarket notifications;
     private final com.restart.market_service.repository.BoutiqueImageRepository galerie;
@@ -68,6 +70,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                                ProduitRepository produits,
                                ClientProfilUtilisateur profils,
                                ClientMedia media,
+                               ClientDelivery delivery,
                                CacheDePortee cache,
                                PublicateurDeNotificationMarket notifications,
                                com.restart.market_service.repository.BoutiqueImageRepository galerie) {
@@ -76,6 +79,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
         this.produits = produits;
         this.profils = profils;
         this.media = media;
+        this.delivery = delivery;
         this.cache = cache;
         this.notifications = notifications;
         this.galerie = galerie;
@@ -102,6 +106,19 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                     "Vous devez lire et accepter les Conditions generales de vente et la "
                             + "politique de SanKadi pour ouvrir une boutique."));
         }
+        // GARDE-FOU BIDIRECTIONNEL : un partenaire logistique n'ouvre pas de
+        // boutique (et le symétrique — un compte boutique ne devient pas
+        // partenaire — est gardé par delivery au dépôt d'adhésion). L'autorité est
+        // le serveur : on demande à delivery si ce compte tient déjà une adhésion
+        // partenaire vivante. delivery injoignable → 503 (fail-closed, cf.
+        // ClientDelivery) ; delivery non configuré → garde-fou inactif (ne bloque
+        // pas l'ouverture).
+        return delivery.estPartenaireLogistique(authUserId).flatMap(estPartenaire -> {
+            if (Boolean.TRUE.equals(estPartenaire)) {
+                return Mono.<BoutiqueResponse>error(RefusExplique.etatIncompatible(
+                        "Ce compte est un partenaire logistique. Un partenaire logistique ne "
+                                + "peut pas ouvrir de boutique."));
+            }
         // PIÈCES OBLIGATOIRES : on n'ouvre pas une boutique tant que les pièces
         // exigées pour devenir vendeur (NIF, RCCM, et toute pièce marquée
         // obligatoire pour MERCHANT) ne sont pas DÉPOSÉES. La liste vient de
@@ -156,6 +173,7 @@ public class BoutiqueServiceImpl implements IBoutiqueService {
                                 java.util.Map.of("boutique", creee.getNom() == null ? "" : creee.getNom()))
                         .thenReturn(creee))
                 .map(MarketMapper::versReponse);
+        });
         });
     }
 

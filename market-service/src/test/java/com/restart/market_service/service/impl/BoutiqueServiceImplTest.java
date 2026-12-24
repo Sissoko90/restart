@@ -1,6 +1,7 @@
 package com.restart.market_service.service.impl;
 
 import com.restart.market_service.cache.CacheDePortee;
+import com.restart.market_service.client.ClientDelivery;
 import com.restart.market_service.client.ClientMedia;
 import com.restart.market_service.client.ClientProfilUtilisateur;
 import com.restart.market_service.dto.request.CreationBoutiqueRequest;
@@ -50,6 +51,7 @@ class BoutiqueServiceImplTest {
     private ProduitRepository produits;
     private ClientProfilUtilisateur profils;
     private ClientMedia media;
+    private ClientDelivery delivery;
     private CacheDePortee cache;
     private PublicateurDeNotificationMarket notifications;
     private BoutiqueServiceImpl service;
@@ -76,6 +78,10 @@ class BoutiqueServiceImplTest {
         // peut re-stubber pret=false pour verifier le refus.
         when(media.statutVendeur(anyString())).thenReturn(
                 Mono.just(new ClientMedia.StatutVendeur(true, java.util.List.of())));
+        // Par defaut le compte n'est PAS partenaire logistique : l'ouverture passe
+        // le garde-fou bidirectionnel. Un test dedie re-stubbe a true.
+        delivery = mock(ClientDelivery.class);
+        when(delivery.estPartenaireLogistique(anyString())).thenReturn(Mono.just(false));
         cache = mock(CacheDePortee.class);
         when(cache.evincer(anyString())).thenReturn(Mono.empty());
         when(boutiques.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
@@ -86,7 +92,7 @@ class BoutiqueServiceImplTest {
         var galerie = mock(com.restart.market_service.repository.BoutiqueImageRepository.class);
         when(galerie.findByBoutiqueIdOrderByOrdreAsc(any()))
                 .thenReturn(reactor.core.publisher.Flux.empty());
-        service = new BoutiqueServiceImpl(boutiques, pieces, produits, profils, media, cache,
+        service = new BoutiqueServiceImpl(boutiques, pieces, produits, profils, media, delivery, cache,
                 notifications, galerie);
     }
 
@@ -167,6 +173,20 @@ class BoutiqueServiceImplTest {
                     .expectErrorSatisfies(erreur -> assertThat(erreur)
                             .isInstanceOf(RefusExplique.class)
                             .hasMessageContaining("deja une boutique"))
+                    .verify();
+            verify(boutiques, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("refuse un partenaire logistique, et n'ecrit rien (garde-fou bidirectionnel)")
+        void refusePartenaireLogistique() {
+            when(boutiques.findByAuthUserId(MOI)).thenReturn(Mono.empty());
+            when(delivery.estPartenaireLogistique(MOI)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(service.ouvrir(MOI, demande("R1", "N1")))
+                    .expectErrorSatisfies(erreur -> assertThat(erreur)
+                            .isInstanceOf(RefusExplique.class)
+                            .hasMessageContaining("partenaire logistique"))
                     .verify();
             verify(boutiques, never()).save(any());
         }

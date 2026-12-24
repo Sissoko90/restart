@@ -24,6 +24,24 @@ public interface PartenaireRepository extends ReactiveCrudRepository<Partenaire,
     /** Un compte ne porte qu'UNE adhésion : garde l'unicité au dépôt. */
     Mono<Boolean> existsByAuthUserId(String authUserId);
 
+    /**
+     * Ce compte a-t-il une adhésion VIVANTE (EN_ATTENTE ou APPROUVE, non effacée) ?
+     *
+     * <p>Lecture interne pour le garde-fou bidirectionnel : market interroge
+     * delivery avant d'ouvrir une boutique — un partenaire logistique (même en
+     * attente de validation) ne peut pas tenir une boutique. Un dossier REFUSE ou
+     * un compte effacé ({@code anonymise_le}) ne compte pas : le compte est de
+     * nouveau libre d'ouvrir une boutique.
+     */
+    @Query("""
+            SELECT EXISTS(
+                SELECT 1 FROM partenaire
+                 WHERE auth_user_id = :authUserId
+                   AND statut <> 'REFUSE'
+                   AND anonymise_le IS NULL)
+            """)
+    Mono<Boolean> existeAdhesionVivante(String authUserId);
+
     /** Toutes les adhésions, page par page (plus récentes d'abord). */
     Flux<Partenaire> findAllByOrderByCreatedAtDesc(Pageable pageable);
 

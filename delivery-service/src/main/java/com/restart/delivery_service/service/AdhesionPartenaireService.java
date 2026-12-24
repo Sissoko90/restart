@@ -4,6 +4,7 @@ import com.restart.delivery_service.dto.request.AdhesionRequests.ConditionsParte
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionApprobation;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionRefus;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DemandeAdhesion;
+import com.restart.delivery_service.client.ClientMarket;
 import com.restart.delivery_service.client.ClientMedia;
 import com.restart.delivery_service.dto.response.PartenaireResponses.MonAdhesion;
 import com.restart.delivery_service.dto.response.PartenaireResponses.PartenaireDetail;
@@ -52,6 +53,7 @@ public class AdhesionPartenaireService {
 
     private final PartenaireRepository partenaires;
     private final ClientMedia media;
+    private final ClientMarket market;
 
     /**
      * Les codes de pièces exigées d'un partenaire avant approbation (RCCM, NIF par
@@ -63,9 +65,11 @@ public class AdhesionPartenaireService {
     public AdhesionPartenaireService(
             PartenaireRepository partenaires,
             ClientMedia media,
+            ClientMarket market,
             @Value("${delivery.partenaire.pieces-obligatoires:RCCM,NIF}") String piecesCsv) {
         this.partenaires = partenaires;
         this.media = media;
+        this.market = market;
         this.piecesObligatoires = (piecesCsv == null || piecesCsv.isBlank())
                 ? List.of()
                 : Arrays.stream(piecesCsv.split(",")).map(String::trim)
@@ -76,14 +80,25 @@ public class AdhesionPartenaireService {
     // Demandeur
     // ------------------------------------------------------------------
 
-    /** Dépose une demande d'adhésion. 409 si le compte a déjà une adhésion. */
+    /**
+     * Dépose une demande d'adhésion. 409 si le compte a déjà une adhésion, OU s'il
+     * tient une boutique (règle bidirectionnelle : un compte boutique ne crée pas
+     * d'espace logistique — l'inverse est gardé par market à l'ouverture d'une
+     * boutique). L'unicité (local) est vérifiée d'abord ; la boutique (appel à
+     * market) seulement si le compte est libre, pour ne pas appeler market quand on
+     * refuse déjà. market injoignable → 503 (fail-closed, cf. {@link ClientMarket}).
+     */
     @Transactional
     public Mono<MonAdhesion> deposerDemande(String sub, DemandeAdhesion req) {
         return partenaires.existsByAuthUserId(sub)
                 .flatMap(existe -> Boolean.TRUE.equals(existe)
                         ? Mono.<Partenaire>error(new RefusExplique(HttpStatus.CONFLICT,
                                 "Vous avez déjà une demande d'adhésion partenaire"))
-                        : Mono.defer(() -> {
+                        : market.possedeBoutique(sub).flatMap(aBoutique -> Boolean.TRUE.equals(aBoutique)
+                            ? Mono.<Partenaire>error(new RefusExplique(HttpStatus.CONFLICT,
+                                "Ce compte tient une boutique. Un compte vendeur ne peut pas "
+                                        + "ouvrir d'espace partenaire logistique."))
+                            : Mono.defer(() -> {
                             Partenaire p = new Partenaire();
                             p.setAuthUserId(sub);
                             p.setNom(req.nom());
@@ -94,7 +109,7 @@ public class AdhesionPartenaireService {
                             p.setActif(false);
                             p.preparerAvantEcriture();
                             return partenaires.save(p);
-                        }))
+                        })))
                 .onErrorResume(DataIntegrityViolationException.class, e ->
                         Mono.error(new RefusExplique(HttpStatus.CONFLICT,
                                 "Vous avez déjà une demande d'adhésion partenaire")))
