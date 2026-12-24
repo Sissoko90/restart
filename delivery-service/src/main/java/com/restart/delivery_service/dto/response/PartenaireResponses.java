@@ -78,6 +78,25 @@ public final class PartenaireResponses {
             LocalDateTime createdAt) {
     }
 
+    /**
+     * La config de rappel après écriture, AVEC le secret de signature : l'admin
+     * le transmet au partenaire pour qu'il vérifie les webhooks reçus. Secret
+     * récupérable par nature (il sert à SIGNER), voir {@code PartenaireWebhook}.
+     */
+    public record WebhookConfigEmis(
+            String url,
+            boolean actif,
+            String signingSecret) {
+    }
+
+    /** La config de rappel en lecture (admin) : l'URL et l'état, SANS le secret. */
+    public record WebhookConfigResume(
+            String url,
+            boolean actif,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+    }
+
     /** Vue du demandeur sur SA propre adhésion. */
     public record MonAdhesion(
             UUID id,

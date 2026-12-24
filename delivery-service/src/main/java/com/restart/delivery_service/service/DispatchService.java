@@ -83,6 +83,7 @@ public class DispatchService {
     private final MachineDeLivraison machine;
     private final PositionLivreurService positions;
     private final ClientGeo geo;
+    private final WebhookPartenaireService webhooks;
 
     private final long offreTtlSecondes;
     private final int broadcastMax;
@@ -97,7 +98,7 @@ public class DispatchService {
                            LivreurRepository livreurs, VehiculeRepository vehicules,
                            PartenaireRepository partenaires, ColisRepository colis,
                            MachineDeLivraison machine, PositionLivreurService positions,
-                           ClientGeo geo,
+                           ClientGeo geo, WebhookPartenaireService webhooks,
                            @Value("${delivery.dispatch.offre-ttl-secondes:900}") long offreTtlSecondes,
                            @Value("${delivery.dispatch.broadcast-max:5}") int broadcastMax,
                            @Value("${delivery.dispatch.poids-zone:100}") double poidsZone,
@@ -115,6 +116,7 @@ public class DispatchService {
         this.machine = machine;
         this.positions = positions;
         this.geo = geo;
+        this.webhooks = webhooks;
         this.offreTtlSecondes = offreTtlSecondes;
         this.broadcastMax = broadcastMax;
         this.poidsZone = poidsZone;
@@ -155,7 +157,14 @@ public class DispatchService {
                         return Mono.error(DeliveryException.conflit("Partenaire inactif"));
                     }
                     return enregistrerOffre(deliveryId, TypePrestation.PARTNER_MANAGED,
-                            null, p.getId(), null, null, parQui);
+                            null, p.getId(), null, null, parQui)
+                            .flatMap(offre -> webhooks.enfiler(p.getId(), "offre.creee",
+                                            java.util.Map.of(
+                                                    "evenement", "offre.creee",
+                                                    "offreId", offre.getId(),
+                                                    "deliveryId", deliveryId,
+                                                    "expireLe", String.valueOf(offre.getExpireLe())))
+                                    .thenReturn(offre));
                 });
     }
 

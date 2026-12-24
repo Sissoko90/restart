@@ -59,6 +59,15 @@ public final class AdhesionRequests {
             @Size(max = 120) String libelle) {
     }
 
+    /**
+     * Définition de l'URL de rappel (webhook) d'un partenaire (admin). L'URL est
+     * validée anti-SSRF (https + cible publique) par le service ; ici seul le
+     * format/longueur est contrôlé.
+     */
+    public record ConfigWebhook(
+            @NotBlank @Size(max = 2048) String url) {
+    }
+
     /** Édition des conditions d'un partenaire (admin). */
     public record ConditionsPartenaire(
             @NotBlank @Size(max = 200) String nom,

@@ -1,14 +1,18 @@
 package com.restart.delivery_service.web;
 
 import com.restart.delivery_service.dto.request.AdhesionRequests.ConditionsPartenaire;
+import com.restart.delivery_service.dto.request.AdhesionRequests.ConfigWebhook;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionApprobation;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionRefus;
 import com.restart.delivery_service.dto.request.AdhesionRequests.EmissionCleApi;
 import com.restart.delivery_service.dto.response.PartenaireResponses.CleApiEmise;
 import com.restart.delivery_service.dto.response.PartenaireResponses.CleApiResume;
 import com.restart.delivery_service.dto.response.PartenaireResponses.PartenaireDetail;
+import com.restart.delivery_service.dto.response.PartenaireResponses.WebhookConfigEmis;
+import com.restart.delivery_service.dto.response.PartenaireResponses.WebhookConfigResume;
 import com.restart.delivery_service.service.AdhesionPartenaireService;
 import com.restart.delivery_service.service.PartenaireApiAdminService;
+import com.restart.delivery_service.service.WebhookPartenaireService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -44,11 +48,14 @@ public class AdminPartenaireController {
 
     private final AdhesionPartenaireService adhesions;
     private final PartenaireApiAdminService clesApi;
+    private final WebhookPartenaireService webhooks;
 
     public AdminPartenaireController(AdhesionPartenaireService adhesions,
-                                     PartenaireApiAdminService clesApi) {
+                                     PartenaireApiAdminService clesApi,
+                                     WebhookPartenaireService webhooks) {
         this.adhesions = adhesions;
         this.clesApi = clesApi;
+        this.webhooks = webhooks;
     }
 
     /** La file des adhésions, filtrable par statut (ex. EN_ATTENTE), paginée. */
@@ -123,5 +130,37 @@ public class AdminPartenaireController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> revoquerCle(@PathVariable UUID id, @PathVariable UUID cleId) {
         return clesApi.revoquer(id, cleId);
+    }
+
+    // --- Webhooks sortants du partenaire ---
+
+    /**
+     * Définir (ou mettre à jour) l'URL de rappel du partenaire. L'URL est validée
+     * anti-SSRF (https + cible publique) ; 400 sinon. Rend le secret de signature
+     * à transmettre au partenaire (il sert à vérifier les webhooks reçus).
+     */
+    @PutMapping("/{id}/webhook")
+    public Mono<WebhookConfigEmis> definirWebhook(@PathVariable UUID id,
+                                                  @Valid @RequestBody ConfigWebhook req) {
+        return webhooks.definir(id, req.url());
+    }
+
+    /** Renouveler le secret de signature des webhooks. 404 si aucune config. */
+    @PostMapping("/{id}/webhook/roter")
+    public Mono<WebhookConfigEmis> roterWebhook(@PathVariable UUID id) {
+        return webhooks.roter(id);
+    }
+
+    /** Lire la config de rappel (URL + état), SANS le secret. 404 si aucune. */
+    @GetMapping("/{id}/webhook")
+    public Mono<WebhookConfigResume> voirWebhook(@PathVariable UUID id) {
+        return webhooks.voir(id);
+    }
+
+    /** Désactiver les rappels du partenaire. 204 ; 404 si aucune config. */
+    @DeleteMapping("/{id}/webhook")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> desactiverWebhook(@PathVariable UUID id) {
+        return webhooks.desactiver(id);
     }
 }

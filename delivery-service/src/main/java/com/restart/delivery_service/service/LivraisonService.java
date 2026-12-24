@@ -66,13 +66,15 @@ public class LivraisonService {
     private final ClientGeo geo;
     private final DetecteurDeProximite proximite;
     private final PositionLivreurService positionsLivreur;
+    private final WebhookPartenaireService webhooks;
 
     public LivraisonService(LivraisonRepository livraisons, AffectationRepository affectations,
                             ReglementLigneRepository reglements, LivreurRepository livreurs,
                             MachineDeLivraison machine, DispatchService dispatch,
                             PreuveService preuves, ReglementService reglement, SuiviService suivi,
                             ClientGeo geo, DetecteurDeProximite proximite,
-                            PositionLivreurService positionsLivreur) {
+                            PositionLivreurService positionsLivreur,
+                            WebhookPartenaireService webhooks) {
         this.livraisons = livraisons;
         this.affectations = affectations;
         this.reglements = reglements;
@@ -85,6 +87,7 @@ public class LivraisonService {
         this.geo = geo;
         this.proximite = proximite;
         this.positionsLivreur = positionsLivreur;
+        this.webhooks = webhooks;
     }
 
     // ================================================================
@@ -430,11 +433,19 @@ public class LivraisonService {
     }
 
     public Mono<LivraisonResponse> annuler(UUID id, String parQui, String motif) {
+        String raison = motif == null || motif.isBlank() ? "Annulée par l'administration" : motif;
         return livraisons.findById(id)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.ANNULEE,
-                        parQui, RoleDeTransition.ADMIN,
-                        motif == null || motif.isBlank() ? "Annulée par l'administration" : motif))
+                        parQui, RoleDeTransition.ADMIN, raison))
+                // Si la mission était confiée à un partenaire, on l'en avertit
+                // (enfiler ignore un partenaireId nul). Best-effort.
+                .flatMap(annulee -> webhooks.enfiler(annulee.getPartenaireId(), "mission.annulee",
+                                java.util.Map.of(
+                                        "evenement", "mission.annulee",
+                                        "deliveryId", annulee.getId(),
+                                        "motif", raison))
+                        .thenReturn(annulee))
                 .map(LivraisonService::versLivraison);
     }
 
