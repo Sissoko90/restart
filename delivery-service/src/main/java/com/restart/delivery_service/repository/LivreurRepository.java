@@ -1,6 +1,7 @@
 package com.restart.delivery_service.repository;
 
 import com.restart.delivery_service.entities.Livreur;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
@@ -14,6 +15,15 @@ import java.util.UUID;
 public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID> {
 
     Mono<Livreur> findByAuthUserId(String authUserId);
+
+    /** Un compte n'est rattaché qu'à UN livreur : garde l'unicité à la création. */
+    Mono<Boolean> existsByAuthUserId(String authUserId);
+
+    /** La flotte, page par page (plus récents d'abord). */
+    Flux<Livreur> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    /** La flotte filtrée par activité (actifs seuls, ou désactivés seuls). */
+    Flux<Livreur> findByActifOrderByCreatedAtDesc(boolean actif, Pageable pageable);
 
     /** Candidats au dispatch : actifs et pas au-delà de leur capacité. */
     @Query("""
