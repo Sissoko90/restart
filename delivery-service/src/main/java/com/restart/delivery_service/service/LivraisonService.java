@@ -3,6 +3,7 @@ package com.restart.delivery_service.service;
 import com.restart.delivery_service.client.ClientGeo;
 import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.response.AffectationResponse;
+import com.restart.delivery_service.dto.response.ApercuMissionResponse;
 import com.restart.delivery_service.dto.response.EtaResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PositionResponse;
@@ -191,17 +192,35 @@ public class LivraisonService {
     }
 
     /**
-     * Les offres encore ouvertes du livreur connecté, chacune avec sa mission.
-     * 404 si l'appelant n'est pas un livreur ; liste vide (200) s'il n'a aucune
-     * offre en cours. {@code concatMap} garde l'ordre (les plus récentes d'abord).
+     * Les offres encore ouvertes du livreur connecté, chacune avec un APERÇU
+     * grossier de sa mission (sans donnée personnelle de l'acheteur : l'offre est
+     * diffusée à plusieurs candidats qui n'ont pas encore pris la course). 404 si
+     * l'appelant n'est pas un livreur ; liste vide (200) s'il n'a aucune offre en
+     * cours. {@code concatMap} garde l'ordre (les plus récentes d'abord).
+     *
+     * <p>Trois garde-fous ici :
+     * <ul>
+     *   <li>un livreur DÉSACTIVÉ ne reçoit aucune offre (liste vide, pas d'erreur) :
+     *       il n'est de toute façon pas candidat au dispatch ;</li>
+     *   <li>on ne projette qu'un APERÇU ({@link ApercuMissionResponse}) — adresse,
+     *       destinataire, téléphone et coordonnées restent cachés jusqu'à
+     *       l'acceptation ;</li>
+     *   <li>défense en profondeur : seule une mission ENCORE {@code PRETE_RETRAIT}
+     *       est proposée. Une offre {@code OFFERTE} dont la mission est déjà partie
+     *       (acceptée ailleurs, annulée) — si le balayage des offres sœurs a raté —
+     *       n'apparaît pas comme acceptable.</li>
+     * </ul>
      */
     public Flux<OffreLivreurResponse> mesOffres(String sub) {
         return livreurs.findByAuthUserId(sub)
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMapMany(l -> affectations.offresEnCoursDuLivreur(l.getId())
-                        .concatMap(offre -> livraisons.findById(offre.getDeliveryId())
-                                .map(mission -> new OffreLivreurResponse(
-                                        versAffectation(offre), versLivraison(mission)))));
+                .flatMapMany(l -> Boolean.FALSE.equals(l.getActif())
+                        ? Flux.empty()
+                        : affectations.offresEnCoursDuLivreur(l.getId())
+                                .concatMap(offre -> livraisons.findById(offre.getDeliveryId())
+                                        .filter(mission -> mission.getStatut() == StatutLivraison.PRETE_RETRAIT)
+                                        .map(mission -> new OffreLivreurResponse(
+                                                versAffectation(offre), versApercu(mission)))));
     }
 
     /**
@@ -487,6 +506,24 @@ public class LivraisonService {
                 new LivraisonResponse.Horodatages(l.getConfirmeeLe(), l.getPreteLe(),
                         l.getAffecteeLe(), l.getCollecteeLe(), l.getEnLivraisonLe(), l.getLivreeLe(),
                         l.getClotureeLe(), l.getAnnuleeLe(), l.getEchoueeLe(), l.getRetourLe()));
+    }
+
+    /**
+     * L'aperçu grossier d'une mission pour une offre : d'où vers quelle
+     * ville/commune, distance et rémunération — SANS destinataire, téléphone,
+     * adresse exacte, coordonnées ni identité de l'acheteur. C'est la projection
+     * servie AVANT acceptation (voir {@link ApercuMissionResponse}).
+     */
+    static ApercuMissionResponse versApercu(Livraison l) {
+        return new ApercuMissionResponse(
+                l.getId(), l.getReferenceUnique(),
+                l.getStatut() == null ? null : l.getStatut().name(),
+                l.getTypePrestation() == null ? null : l.getTypePrestation().name(),
+                l.getPriorite() == null ? 0 : l.getPriorite(),
+                new ApercuMissionResponse.Collecte(l.getCollectePays(), l.getCollecteVille()),
+                new ApercuMissionResponse.Destination(l.getDestPays(), l.getDestVille(), l.getDestCommune()),
+                l.getDistanceEstimeeM(), l.getDureeEstimeeS(),
+                l.getRemunerationPartenaire(), l.getDevise());
     }
 
     static AffectationResponse versAffectation(Affectation a) {

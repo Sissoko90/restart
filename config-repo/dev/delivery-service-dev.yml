@@ -123,11 +123,14 @@ delivery:
     poids-zone: ${DELIVERY_DISPATCH_POIDS_ZONE:100}
     poids-charge: ${DELIVERY_DISPATCH_POIDS_CHARGE:50}
     # Proximité : bonus plein pour un livreur sur le point de collecte, décroissant
-    # jusqu'à zéro au rayon (vol d'oiseau). Un livreur sans position fraîche n'a pas
-    # ce bonus mais reste candidat. La position du livreur vit en Redis le temps
-    # indiqué — absente, le livreur est considéré hors ligne pour le classement.
+    # jusqu'à zéro au rayon. La mesure est le TEMPS ROUTIER réel (matrice geo) quand
+    # geo répond — rayon en MINUTES ; sinon on retombe sur le vol d'oiseau — rayon
+    # en MÈTRES. Un livreur sans position fraîche n'a pas ce bonus mais reste
+    # candidat. La position du livreur vit en Redis le temps indiqué — absente, le
+    # livreur est considéré hors ligne pour le classement.
     poids-proximite: ${DELIVERY_DISPATCH_POIDS_PROXIMITE:120}
     proximite-rayon-metres: ${DELIVERY_DISPATCH_PROXIMITE_RAYON:5000}
+    proximite-rayon-minutes: ${DELIVERY_DISPATCH_PROXIMITE_RAYON_MIN:20}
     position-fraicheur-secondes: ${DELIVERY_DISPATCH_POSITION_FRAICHEUR:120}
     version: ${DELIVERY_DISPATCH_VERSION:v1}
     balayage-ms: ${DELIVERY_DISPATCH_BALAYAGE_MS:60000}

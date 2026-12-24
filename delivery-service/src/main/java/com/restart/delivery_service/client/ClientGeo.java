@@ -134,6 +134,44 @@ public class ClientGeo {
     }
 
     /**
+     * Les trajets routiers de PLUSIEURS origines (positions des livreurs candidats)
+     * vers UNE destination (le point de collecte) : une matrice N×1. Sert à classer
+     * le dispatch par TEMPS ROUTIER réel plutôt qu'à vol d'oiseau. Rend un
+     * {@link EstimationTrajet} par origine, dans le MÊME ordre que {@code origines}
+     * (cellule {@code [i][0]}), {@code null} là où geo n'a pas su calculer.
+     *
+     * <p>Best-effort : liste VIDE si geo est injoignable, mal configuré, ou si la
+     * liste d'origines est vide. L'appelant retombe alors sur la distance directe —
+     * un dispatch sans temps routier reste un dispatch, pas un échec.
+     */
+    public Mono<java.util.List<EstimationTrajet>> trajetsVers(java.util.List<double[]> origines,
+                                                              double destLat, double destLng) {
+        if (urlDuService.isBlank() || origines == null || origines.isEmpty()) {
+            return Mono.just(java.util.List.of());
+        }
+
+        java.util.List<Point> pts = origines.stream()
+                .map(o -> new Point(o[0], o[1]))
+                .toList();
+        MatriceRequete corps = new MatriceRequete(pts, java.util.List.of(new Point(destLat, destLng)));
+
+        Mono<java.util.List<EstimationTrajet>> appel = webClient.post()
+                .uri(urlDuService + CHEMIN_MATRICE)
+                .header(EN_TETE_SECRET, secretInterne)
+                .bodyValue(corps)
+                .retrieve()
+                .bodyToMono(MatriceReponse.class)
+                .map(MatriceReponse::premiereColonne);
+
+        return disjoncteur.proteger(DISJONCTEUR_MATRICE, appel.timeout(delaiMaximal))
+                .onErrorResume(erreur -> {
+                    log.warn("geo-service indisponible ({}) : temps routier non estimé pour le dispatch",
+                            erreur.getClass().getSimpleName());
+                    return Mono.just(java.util.List.of());
+                });
+    }
+
+    /**
      * L'itinéraire routier d'un point d'origine (position du livreur) vers la
      * destination : distance, durée, source ET le TRACÉ à dessiner. C'est ce que
      * la carte de suivi affiche comme « route à suivre ». Best-effort : vide si geo
@@ -220,6 +258,25 @@ public class ClientGeo {
             }
             Cellule c = trajets.get(0).get(0);
             return c == null ? null : new EstimationTrajet(c.distanceKm(), c.dureeMinutes(), c.source());
+        }
+
+        /**
+         * La première COLONNE : une estimation par ligne (origine), lue en
+         * {@code [i][0]}. Alignée sur l'ordre des origines envoyées ; {@code null}
+         * pour une ligne absente ou vide. Rend une liste vide si geo n'a rien
+         * renvoyé — l'appelant retombe sur le vol d'oiseau.
+         */
+        java.util.List<EstimationTrajet> premiereColonne() {
+            if (trajets == null || trajets.isEmpty()) {
+                return java.util.List.of();
+            }
+            java.util.List<EstimationTrajet> colonne = new java.util.ArrayList<>(trajets.size());
+            for (java.util.List<Cellule> ligne : trajets) {
+                Cellule c = (ligne == null || ligne.isEmpty()) ? null : ligne.get(0);
+                colonne.add(c == null ? null
+                        : new EstimationTrajet(c.distanceKm(), c.dureeMinutes(), c.source()));
+            }
+            return colonne;
         }
     }
 

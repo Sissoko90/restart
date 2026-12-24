@@ -1,6 +1,5 @@
 package com.restart.delivery_service.service;
 
-import com.restart.delivery_service.util.Distance;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +35,8 @@ import java.util.UUID;
  * (absente = livreur hors ligne, aucun bonus) et s'efface d'elle-même. Les
  * candidats au dispatch sont déjà filtrés en base (actif, capacité, type) : on
  * n'a pas besoin d'un index spatial pour les retrouver, seulement de leur
- * distance au point de collecte, calculée localement (haversine, {@link Distance}).
+ * position courante — c'est le dispatch qui en tire la proximité (temps routier
+ * via geo, ou vol d'oiseau en repli).
  *
  * <h2>Portée vérifiée AILLEURS</h2>
  *
@@ -72,25 +72,24 @@ public class PositionLivreurService {
     }
 
     /**
-     * Les distances (mètres, à vol d'oiseau) du point de collecte à chaque livreur
-     * dont la position est FRAÎCHE. Un livreur sans position récente est absent de
-     * la carte rendue — l'appelant le traite alors comme « proximité inconnue »
-     * (pas de bonus), jamais comme exclu. Les positions illisibles sont ignorées.
+     * Les positions FRAÎCHES {@code [lat, lng]} des livreurs demandés, par
+     * identifiant. Un livreur sans position récente (clé expirée = hors ligne) est
+     * absent de la carte rendue — l'appelant le traite alors comme « proximité
+     * inconnue » (pas de bonus), jamais comme exclu. Les positions illisibles sont
+     * ignorées.
+     *
+     * <p>On rend les COORDONNÉES brutes, pas une distance : c'est le dispatch qui
+     * décide de la mesure de proximité (temps routier via geo, ou vol d'oiseau en
+     * repli). Ce service reste un simple dépôt de positions.
      */
-    public Mono<Map<UUID, Double>> distancesDepuis(double collecteLat, double collecteLng,
-                                                   Collection<UUID> livreurIds) {
+    public Mono<Map<UUID, double[]>> positionsFraiches(Collection<UUID> livreurIds) {
         if (livreurIds.isEmpty()) {
             return Mono.just(Map.of());
         }
         return Flux.fromIterable(livreurIds)
                 .flatMap(id -> redis.opsForValue().get(cle(id))
                         .mapNotNull(this::coordonnees)
-                        .map(c -> Distance.haversineMetres(collecteLat, collecteLng, c[0], c[1]))
-                        // Une distance non finie (coordonnée aberrante) est écartée
-                        // ici : elle ne doit pas entrer dans le classement et le
-                        // fausser. Le livreur est alors « proximité inconnue ».
-                        .filter(Double::isFinite)
-                        .map(distance -> Map.entry(id, distance)))
+                        .map(c -> Map.entry(id, c)))
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue);
     }
 

@@ -104,4 +104,25 @@ class DispatchServiceTest {
         double loin = DispatchService.bonusProximite(3_000d, RAYON, POIDS);
         assertTrue(proche > loin, "500 m doit primer 3000 m");
     }
+
+    @Nested
+    @DisplayName("Le même barème sert le temps routier (minutes)")
+    class TempsRoutier {
+
+        private static final double RAYON_MIN = 20d;
+
+        @Test
+        @DisplayName("à mi-rayon de temps : la moitié du bonus")
+        void aMiTemps() {
+            assertEquals(POIDS / 2d, DispatchService.bonusProximite(RAYON_MIN / 2d, RAYON_MIN, POIDS), EPS);
+        }
+
+        @Test
+        @DisplayName("un livreur à moins de minutes de route prime celui qui est plus loin")
+        void plusCourtTempsPrime() {
+            double court = DispatchService.bonusProximite(5d, RAYON_MIN, POIDS);
+            double long_ = DispatchService.bonusProximite(15d, RAYON_MIN, POIDS);
+            assertTrue(court > long_, "5 min de route doit primer 15 min");
+        }
+    }
 }

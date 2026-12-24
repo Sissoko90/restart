@@ -1,5 +1,6 @@
 package com.restart.delivery_service.service;
 
+import com.restart.delivery_service.client.ClientGeo;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
 import com.restart.delivery_service.entities.Livreur;
@@ -14,6 +15,7 @@ import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
 import com.restart.delivery_service.repository.VehiculeRepository;
+import com.restart.delivery_service.util.Distance;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,13 +52,14 @@ import java.util.stream.Collectors;
  * Le classement s'appuie sur ce que delivery SAIT : rattachement de zone,
  * capacité disponible, et — depuis que l'appli livreur transmet sa position
  * ({@link PositionLivreurService}) — la PROXIMITÉ du livreur au point de
- * collecte. La proximité est à vol d'oiseau (haversine local), pas en temps
- * routier réel : le temps routier (matrice geo) reste différé — il traverse
- * geo-service et pondérerait plus justement, mais la distance directe suffit à
- * préférer un livreur proche d'un livreur à l'autre bout de la ville. Un livreur
- * sans position fraîche n'a pas de bonus de proximité, mais reste candidat : la
- * proximité est un INDICE de plus, pas une barrière. Tout est pondéré par une
- * règle VERSIONNÉE (poids + version en configuration).
+ * collecte. La proximité se mesure en TEMPS ROUTIER réel (matrice geo,
+ * {@code POST /internal/geo/matrice}) : préférer le livreur à 5 min de route
+ * plutôt que celui à 2 km à vol d'oiseau mais bloqué de l'autre côté du fleuve.
+ * Quand geo est injoignable ou ne couvre pas un candidat, on RETOMBE sur le vol
+ * d'oiseau (haversine local) : un dispatch sans temps routier reste un dispatch.
+ * Un livreur sans position fraîche n'a pas de bonus de proximité, mais reste
+ * candidat : la proximité est un INDICE de plus, pas une barrière. Tout est
+ * pondéré par une règle VERSIONNÉE (poids + rayons + version en configuration).
  *
  * <h2>Zone = indice, pas barrière (flotte interne)</h2>
  *
@@ -79,6 +82,7 @@ public class DispatchService {
     private final ColisRepository colis;
     private final MachineDeLivraison machine;
     private final PositionLivreurService positions;
+    private final ClientGeo geo;
 
     private final long offreTtlSecondes;
     private final int broadcastMax;
@@ -86,18 +90,21 @@ public class DispatchService {
     private final double poidsCharge;
     private final double poidsProximite;
     private final double proximiteRayonMetres;
+    private final double proximiteRayonMinutes;
     private final String versionRegle;
 
     public DispatchService(LivraisonRepository livraisons, AffectationRepository affectations,
                            LivreurRepository livreurs, VehiculeRepository vehicules,
                            PartenaireRepository partenaires, ColisRepository colis,
                            MachineDeLivraison machine, PositionLivreurService positions,
+                           ClientGeo geo,
                            @Value("${delivery.dispatch.offre-ttl-secondes:900}") long offreTtlSecondes,
                            @Value("${delivery.dispatch.broadcast-max:5}") int broadcastMax,
                            @Value("${delivery.dispatch.poids-zone:100}") double poidsZone,
                            @Value("${delivery.dispatch.poids-charge:50}") double poidsCharge,
                            @Value("${delivery.dispatch.poids-proximite:120}") double poidsProximite,
                            @Value("${delivery.dispatch.proximite-rayon-metres:5000}") double proximiteRayonMetres,
+                           @Value("${delivery.dispatch.proximite-rayon-minutes:20}") double proximiteRayonMinutes,
                            @Value("${delivery.dispatch.version:v1}") String versionRegle) {
         this.livraisons = livraisons;
         this.affectations = affectations;
@@ -107,12 +114,14 @@ public class DispatchService {
         this.colis = colis;
         this.machine = machine;
         this.positions = positions;
+        this.geo = geo;
         this.offreTtlSecondes = offreTtlSecondes;
         this.broadcastMax = broadcastMax;
         this.poidsZone = poidsZone;
         this.poidsCharge = poidsCharge;
         this.poidsProximite = poidsProximite;
         this.proximiteRayonMetres = proximiteRayonMetres;
+        this.proximiteRayonMinutes = proximiteRayonMinutes;
         this.versionRegle = versionRegle;
     }
 
@@ -171,34 +180,74 @@ public class DispatchService {
                                         .flatMap(c -> estCompatible(c, poids)
                                                 .flatMap(ok -> ok ? Mono.just(c) : Mono.empty()))
                                         .collectList()
-                                        .flatMap(candidats -> distancesDepuisCollecte(mission, candidats)
-                                                .flatMap(distances -> creerOffresClassees(
-                                                        mission, candidats, distances, parQui))))));
+                                        .flatMap(candidats -> proximitesDepuisCollecte(mission, candidats)
+                                                .flatMap(proximites -> creerOffresClassees(
+                                                        mission, candidats, proximites, parQui))))));
     }
 
     /**
-     * Les distances des candidats au point de collecte, ou une carte vide quand
-     * la mission n'a pas de coordonnées de collecte (boutique sans pin) : sans
-     * elles, la proximité ne joue pour personne, le reste du score départage.
+     * La proximité de chaque candidat au point de collecte — TEMPS ROUTIER réel
+     * quand geo répond (matrice {@code POST /internal/geo/matrice}), vol d'oiseau
+     * en repli pour les candidats que geo n'a pas couverts. Carte vide quand la
+     * mission n'a pas de coordonnées de collecte (boutique sans pin) ou qu'aucun
+     * candidat n'a de position fraîche : la proximité ne joue alors pour personne,
+     * le reste du score départage.
+     *
+     * <p>Une seule lecture Redis des positions, puis un seul appel geo pour tout le
+     * vivier. Chaque {@link Proximite} porte son propre rayon d'échelle (minutes ou
+     * mètres), si bien que le barème compare des bonus homogènes dans {@code [0,
+     * poids]} même quand le vivier mêle candidats « temps routier » et candidats
+     * « vol d'oiseau ».
      */
-    private Mono<java.util.Map<UUID, Double>> distancesDepuisCollecte(Livraison mission,
-                                                                      List<Livreur> candidats) {
+    private Mono<java.util.Map<UUID, Proximite>> proximitesDepuisCollecte(Livraison mission,
+                                                                          List<Livreur> candidats) {
         if (mission.getCollecteLatitude() == null || mission.getCollecteLongitude() == null) {
             return Mono.just(java.util.Map.of());
         }
-        return positions.distancesDepuis(mission.getCollecteLatitude(), mission.getCollecteLongitude(),
-                candidats.stream().map(Livreur::getId).toList());
+        double collLat = mission.getCollecteLatitude();
+        double collLng = mission.getCollecteLongitude();
+        List<UUID> ids = candidats.stream().map(Livreur::getId).toList();
+
+        return positions.positionsFraiches(ids).flatMap(posParId -> {
+            if (posParId.isEmpty()) {
+                return Mono.just(java.util.Map.of());
+            }
+            // Ordre figé : on aligne la réponse geo (par index) sur ces origines.
+            List<UUID> ordre = new ArrayList<>(posParId.keySet());
+            List<double[]> origines = ordre.stream().map(posParId::get).toList();
+
+            return geo.trajetsVers(origines, collLat, collLng).map(trajets -> {
+                java.util.Map<UUID, Proximite> proximites = new java.util.HashMap<>();
+                boolean aligne = trajets.size() == ordre.size();
+                for (int i = 0; i < ordre.size(); i++) {
+                    UUID id = ordre.get(i);
+                    ClientGeo.EstimationTrajet t = aligne ? trajets.get(i) : null;
+                    if (t != null && Double.isFinite(t.dureeMinutes())) {
+                        // Temps routier réel : le meilleur signal de proximité.
+                        proximites.put(id, new Proximite(t.dureeMinutes(), proximiteRayonMinutes));
+                    } else {
+                        // Repli vol d'oiseau quand geo n'a pas couvert ce candidat.
+                        double[] c = posParId.get(id);
+                        double d = Distance.haversineMetres(collLat, collLng, c[0], c[1]);
+                        if (Double.isFinite(d)) {
+                            proximites.put(id, new Proximite(d, proximiteRayonMetres));
+                        }
+                    }
+                }
+                return proximites;
+            });
+        });
     }
 
     private Mono<List<Affectation>> creerOffresClassees(Livraison mission, List<Livreur> candidats,
-                                                        java.util.Map<UUID, Double> distances, String parQui) {
+                                                        java.util.Map<UUID, Proximite> proximites, String parQui) {
         if (candidats.isEmpty()) {
             log.info("Dispatch auto : aucun candidat pour la mission {} — reste dispatchable",
                     mission.getReferenceUnique());
             return Mono.just(List.of());
         }
         List<Livreur> classes = candidats.stream()
-                .sorted(Comparator.comparingDouble((Livreur l) -> score(mission, l, distances.get(l.getId())))
+                .sorted(Comparator.comparingDouble((Livreur l) -> score(mission, l, proximites.get(l.getId())))
                         .reversed()
                         // Départage déterministe : à score égal, un ordre stable
                         // évite qu'un même vivier produise des diffusions
@@ -211,7 +260,7 @@ public class DispatchService {
         for (int i = 0; i < classes.size(); i++) {
             Livreur l = classes.get(i);
             offres.add(enregistrerOffre(mission.getId(), TypePrestation.INTERNAL_FLEET,
-                    l.getId(), null, BigDecimal.valueOf(score(mission, l, distances.get(l.getId()))),
+                    l.getId(), null, BigDecimal.valueOf(score(mission, l, proximites.get(l.getId()))),
                     i + 1, parQui));
         }
         return Flux.concat(offres).collectList();
@@ -329,10 +378,12 @@ public class DispatchService {
 
     /**
      * Le score versionné : zone (bonus) + capacité disponible + proximité. Plus
-     * haut = mieux. {@code distanceMetres} est la distance du livreur au point de
-     * collecte (null s'il n'a pas de position fraîche — proximité inconnue).
+     * haut = mieux. {@code prox} est la proximité du livreur au point de collecte
+     * (null s'il n'a pas de position fraîche — proximité inconnue, aucun bonus),
+     * chacune portant son rayon d'échelle (temps routier en minutes, ou vol
+     * d'oiseau en mètres).
      */
-    private double score(Livraison mission, Livreur livreur, Double distanceMetres) {
+    private double score(Livraison mission, Livreur livreur, Proximite prox) {
         double s = 0d;
         if (mission.getZoneId() != null && mission.getZoneId().equals(livreur.getZoneBaseId())) {
             s += poidsZone;
@@ -346,8 +397,18 @@ public class DispatchService {
             // Capacité non plafonnée / inconnue : terme neutre, ni favorisé ni pénalisé.
             s += poidsCharge * 0.5d;
         }
-        s += bonusProximite(distanceMetres, proximiteRayonMetres, poidsProximite);
+        s += prox == null ? 0d : bonusProximite(prox.mesure(), prox.rayon(), poidsProximite);
         return s;
+    }
+
+    /**
+     * La proximité d'un candidat au point de collecte, avec SON rayon d'échelle :
+     * temps routier (minutes, rayon en minutes) quand geo répond, sinon vol
+     * d'oiseau (mètres, rayon en mètres). En portant son rayon, chaque mesure se
+     * présente au barème {@link #bonusProximite} comme un bonus déjà normalisé dans
+     * {@code [0, poids]} — ce dernier n'a pas à savoir laquelle il reçoit.
+     */
+    private record Proximite(double mesure, double rayon) {
     }
 
     /**
