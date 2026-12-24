@@ -84,8 +84,16 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                                   UUID zoneBaseId, Integer capaciteMax, UUID vehiculeId);
 
     /**
-     * Active ou désactive un livreur en une écriture ciblée. Gardé sur
+     * (Dés)activation ADMINISTRATIVE d'un livreur. Gardée sur
      * {@code anonymise_le IS NULL} : un compte effacé ne se réactive pas.
+     *
+     * <h3>La décision admin est autoritaire</h3>
+     *
+     * Elle pose {@code suspendu_par_admin} à l'inverse de {@code actif} :
+     * désactiver = suspendre (marqueur à TRUE), réactiver = lever (FALSE). Ce
+     * marqueur n'est écrit QUE par ce chemin admin ; le portail partenaire ne peut
+     * ni le lire ni l'effacer, si bien qu'une suspension admin n'est pas
+     * contournable depuis le libre-service (voir {@link #definirActifDuPartenaire}).
      *
      * @return le nombre de lignes modifiées (0 ou 1).
      */
@@ -93,11 +101,63 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     @Query("""
             UPDATE livreur
                SET actif = :actif,
+                   suspendu_par_admin = NOT :actif,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND anonymise_le IS NULL
             """)
     Mono<Integer> definirActif(UUID id, boolean actif);
+
+    /**
+     * Variante PORTÉE PARTENAIRE de {@link #majExploitation}. Le périmètre est
+     * imposé DANS la requête ({@code partenaire_id = :partenaireId}) : un
+     * partenaire ne modifie que SES livreurs, sans fenêtre entre un contrôle et
+     * l'écriture (IDOR-safe atomique). {@code type_prestation} n'est PAS touché —
+     * il reste {@code PARTNER_MANAGED}, un partenaire ne peut pas le changer. Zéro
+     * ligne = pas le sien (ou effacé) → 404 opaque.
+     *
+     * @return le nombre de lignes modifiées (0 ou 1).
+     */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET nom = :nom,
+                   telephone = :telephone,
+                   zone_base_id = :zoneBaseId,
+                   capacite_max = :capaciteMax,
+                   vehicule_id = :vehiculeId,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND partenaire_id = :partenaireId
+               AND anonymise_le IS NULL
+            """)
+    Mono<Integer> majExploitationDuPartenaire(UUID id, UUID partenaireId, String nom,
+                                              String telephone, UUID zoneBaseId,
+                                              Integer capaciteMax, UUID vehiculeId);
+
+    /**
+     * (Dés)active un livreur depuis le PORTAIL PARTENAIRE. Périmètre imposé dans la
+     * requête ({@code partenaire_id = :partenaireId}). C'est un interrupteur
+     * d'EXPLOITATION : il n'écrit jamais {@code suspendu_par_admin}.
+     *
+     * <h3>Une suspension admin n'est pas contournable</h3>
+     *
+     * La réactivation ({@code :actif = TRUE}) n'aboutit que si le livreur n'est pas
+     * suspendu par un admin ({@code suspendu_par_admin = FALSE}) : sinon {@code 0}
+     * ligne → 404 opaque. La désactivation reste toujours permise. Zéro ligne =
+     * pas le sien, effacé, ou suspendu par l'admin.
+     */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET actif = :actif,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND partenaire_id = :partenaireId
+               AND anonymise_le IS NULL
+               AND (:actif = FALSE OR suspendu_par_admin = FALSE)
+            """)
+    Mono<Integer> definirActifDuPartenaire(UUID id, UUID partenaireId, boolean actif);
 
     /**
      * Efface (RGPD art. 17) l'identité d'un livreur : nom et téléphone. La ligne

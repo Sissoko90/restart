@@ -202,7 +202,7 @@ public class FleetService {
                 l.getVehiculeId(), l.getCreatedAt(), l.getUpdatedAt());
     }
 
-    private static Vehicule versVehicule(com.restart.delivery_service.entities.Vehicule v) {
+    static Vehicule versVehicule(com.restart.delivery_service.entities.Vehicule v) {
         return new Vehicule(
                 v.getId(), v.getLivreurId(), v.getPartenaireId(), v.getType(),
                 v.getImmatriculation(), v.getCapacitePoidsGrammes(),
