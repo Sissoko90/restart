@@ -2,6 +2,7 @@ package com.restart.delivery_service.erasure;
 
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
+import com.restart.delivery_service.repository.PartenaireRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,9 @@ import reactor.core.publisher.Mono;
  *   <li><b>un livreur</b> — son profil porte nom et téléphone. On les
  *       <b>anonymise</b> et on le désactive (voir
  *       {@link LivreurRepository#anonymiserPour}).</li>
+ *   <li><b>un partenaire</b> — son adhésion porte un nom de société et des
+ *       coordonnées de contact. On les <b>anonymise</b> et on le désactive
+ *       (voir {@link PartenaireRepository#anonymiserPour}).</li>
  * </ul>
  *
  * <h2>Les lignes RESTENT (effacer n'est pas supprimer)</h2>
@@ -46,16 +50,18 @@ public class DeliveryErasureService {
 
     private final LivraisonRepository livraisons;
     private final LivreurRepository livreurs;
+    private final PartenaireRepository partenaires;
 
     /**
-     * @return le nombre d'enregistrements anonymisés (missions + profil livreur),
-     *         pour le registre de preuve RGPD.
+     * @return le nombre d'enregistrements anonymisés (missions + profil livreur +
+     *         adhésion partenaire), pour le registre de preuve RGPD.
      */
     public Mono<Integer> erase(String subjectId) {
         return Mono.zip(
                         livraisons.anonymiserDestinationPour(subjectId),
-                        livreurs.anonymiserPour(subjectId))
-                .map(t -> t.getT1() + t.getT2())
+                        livreurs.anonymiserPour(subjectId),
+                        partenaires.anonymiserPour(subjectId))
+                .map(t -> t.getT1() + t.getT2() + t.getT3())
                 .doOnSuccess(n -> log.info("{} enregistrement(s) anonymisé(s) pour {}", n, subjectId));
     }
 }

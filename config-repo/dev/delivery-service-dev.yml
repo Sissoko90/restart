@@ -103,6 +103,12 @@ notification-service:
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
   timeout-seconds: 5
 
+# Coffre à documents : contrôle des pièces obligatoires du partenaire à
+# l'approbation. Appel FAIL-CLOSED (une panne refuse l'approbation).
+media-service:
+  url: ${MEDIA_SERVICE_URL:http://localhost:8087}
+  timeout-seconds: 3
+
 # ==========================================
 # Paramètres métier delivery
 # ==========================================
@@ -114,6 +120,11 @@ delivery:
     part-pourcent: ${DELIVERY_REMU_PART:80}
     forfait-minimum: ${DELIVERY_REMU_FORFAIT_MIN:0}
     version: ${DELIVERY_REMU_VERSION:v1}
+  # Adhésion partenaire : pièces (codes de documents media) exigées avant qu'un
+  # admin puisse approuver une demande. La POLITIQUE vit ici ; media n'est que le
+  # coffre. Vide = aucune pièce exigée (contrôle désactivé).
+  partenaire:
+    pieces-obligatoires: ${DELIVERY_PARTENAIRE_PIECES:RCCM,NIF}
   # Dispatch : offres expirables + score auto VERSIONNÉ (zone + capacité ; le
   # temps routier réel attend les positions livreur — suivi temps réel, P3).
   dispatch:

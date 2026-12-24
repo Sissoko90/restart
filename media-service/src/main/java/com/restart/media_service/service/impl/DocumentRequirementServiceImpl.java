@@ -1,5 +1,6 @@
 package com.restart.media_service.service.impl;
 
+import com.restart.media_service.dto.response.PiecesCompletesResponse;
 import com.restart.media_service.dto.response.StatutVendeurResponse;
 import com.restart.media_service.dto.response.UserDocumentStatusResponse;
 import com.restart.media_service.entity.DocumentTypeConfig;
@@ -81,6 +82,27 @@ public class DocumentRequirementServiceImpl implements DocumentRequirementServic
                         .map(pieces -> new StatutVendeurResponse(
                             pieces.stream().allMatch(StatutVendeurResponse.PieceVendeur::soumise), pieces));
                 }));
+    }
+
+    @Override
+    public Mono<PiecesCompletesResponse> piecesCompletes(String userId, List<String> typesCodes) {
+        if (typesCodes == null || typesCodes.isEmpty()) {
+            // Aucune pièce exigée = rien ne manque. L'appelant porte la liste ;
+            // une liste vide est une politique valide (pas une erreur).
+            return Mono.just(new PiecesCompletesResponse(true, List.of()));
+        }
+        List<String> demandes = typesCodes.stream().distinct().toList();
+        return mediaFileRepository.findByUserId(userId).collectList()
+            .map(fichiers -> {
+                Set<String> codesSoumis = fichiers.stream()
+                    .filter(f -> f.getStatus() != null && SOUMISE.contains(f.getStatus()))
+                    .map(MediaFile::getDocumentTypeCode)
+                    .collect(Collectors.toSet());
+                List<String> manquantes = demandes.stream()
+                    .filter(code -> !codesSoumis.contains(code))
+                    .toList();
+                return new PiecesCompletesResponse(manquantes.isEmpty(), manquantes);
+            });
     }
 
     @Override

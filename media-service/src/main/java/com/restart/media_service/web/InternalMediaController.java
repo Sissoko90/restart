@@ -113,6 +113,17 @@ public class InternalMediaController {
                 .collectMap(Lien::documentId, Lien::url);
     }
 
+    @PostMapping("/pieces-completes")
+    @Operation(summary = "Un utilisateur a-t-il déposé une liste de types de documents ?",
+            description = "Appel de service a service. L'appelant interne porte la "
+                    + "liste des types qu'il exige (ex. delivery-service : RCCM, NIF "
+                    + "pour l'adhésion d'un partenaire). media dit lesquels manquent. "
+                    + "Il reste le coffre : la politique vit chez l'appelant.")
+    public Mono<com.restart.media_service.dto.response.PiecesCompletesResponse> piecesCompletes(
+            @Valid @RequestBody RequetePieces requete) {
+        return exigences.piecesCompletes(requete.userId(), requete.types());
+    }
+
     /**
      * Signe un document, ou rend vide.
      *
@@ -148,6 +159,17 @@ public class InternalMediaController {
      */
     public record Demande(@NotEmpty(message = "Au moins un identifiant est requis")
                           List<String> documentIds) {
+    }
+
+    /**
+     * La demande d'état de dépôt : l'appelant interne porte le compte visé et la
+     * liste des types qu'il exige.
+     */
+    public record RequetePieces(
+            @jakarta.validation.constraints.NotBlank(message = "Le compte est requis")
+            String userId,
+            @NotEmpty(message = "Au moins un type de document est requis")
+            List<String> types) {
     }
 
     /** Paire interne, pour que {@code collectMap} ait deux champs a lire. */

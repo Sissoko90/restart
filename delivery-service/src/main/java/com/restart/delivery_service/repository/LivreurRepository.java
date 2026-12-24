@@ -25,6 +25,12 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     /** La flotte filtrée par activité (actifs seuls, ou désactivés seuls). */
     Flux<Livreur> findByActifOrderByCreatedAtDesc(boolean actif, Pageable pageable);
 
+    /** Les livreurs rattachés à un partenaire (son portail), plus récents d'abord. */
+    Flux<Livreur> findByPartenaireIdOrderByCreatedAtDesc(UUID partenaireId);
+
+    /** Nombre de livreurs rattachés à un partenaire (stats). */
+    Mono<Long> countByPartenaireId(UUID partenaireId);
+
     /** Candidats au dispatch : actifs et pas au-delà de leur capacité. */
     @Query("""
             SELECT * FROM livreur
@@ -45,6 +51,55 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     Mono<Integer> ajusterCharge(UUID id, int delta);
 
     /**
+     * Met à jour les champs d'exploitation d'un livreur en UNE écriture ciblée
+     * (jamais de read-modify-save : voir {@code FleetService}). N'écrit ni le
+     * compte ({@code auth_user_id}, posé à la création), ni la charge courante
+     * (gérée par {@link #ajusterCharge(UUID, int)}).
+     *
+     * <h3>Gardé sur {@code anonymise_le IS NULL}</h3>
+     *
+     * Un livreur dont l'identité a été effacée (RGPD) n'est plus modifiable :
+     * la condition empêche qu'un nom ou un téléphone soit réécrit sur une ligne
+     * anonymisée. {@code 0} ligne touchée = soit introuvable, soit effacée —
+     * c'est l'appelant qui tranche en relisant.
+     *
+     * @return le nombre de lignes modifiées (0 ou 1).
+     */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET nom = :nom,
+                   telephone = :telephone,
+                   type_prestation = :typePrestation,
+                   partenaire_id = :partenaireId,
+                   zone_base_id = :zoneBaseId,
+                   capacite_max = :capaciteMax,
+                   vehicule_id = :vehiculeId,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND anonymise_le IS NULL
+            """)
+    Mono<Integer> majExploitation(UUID id, String nom, String telephone,
+                                  String typePrestation, UUID partenaireId,
+                                  UUID zoneBaseId, Integer capaciteMax, UUID vehiculeId);
+
+    /**
+     * Active ou désactive un livreur en une écriture ciblée. Gardé sur
+     * {@code anonymise_le IS NULL} : un compte effacé ne se réactive pas.
+     *
+     * @return le nombre de lignes modifiées (0 ou 1).
+     */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET actif = :actif,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND anonymise_le IS NULL
+            """)
+    Mono<Integer> definirActif(UUID id, boolean actif);
+
+    /**
      * Efface (RGPD art. 17) l'identité d'un livreur : nom et téléphone. La ligne
      * est CONSERVÉE — elle est référencée par des missions et des lignes de
      * règlement (écritures à conserver) — mais passée {@code actif = FALSE} : un
@@ -63,6 +118,7 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                SET nom = NULL,
                    telephone = NULL,
                    actif = FALSE,
+                   anonymise_le = COALESCE(anonymise_le, CURRENT_TIMESTAMP),
                    updated_at = CURRENT_TIMESTAMP
              WHERE auth_user_id = :subjectId
             """)

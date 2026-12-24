@@ -50,4 +50,12 @@ public class Livreur extends BaseEntity {
 
     @Column("vehicule_id")
     private UUID vehiculeId;
+
+    /**
+     * Horodatage d'effacement RGPD (nul tant que l'identité est intacte). Posé par
+     * {@code anonymiserPour} ; une fois non nul, l'administration ne peut plus ni
+     * réécrire ni réactiver ce livreur (les UPDATE sont gardés sur sa nullité).
+     */
+    @Column("anonymise_le")
+    private java.time.LocalDateTime anonymiseLe;
 }

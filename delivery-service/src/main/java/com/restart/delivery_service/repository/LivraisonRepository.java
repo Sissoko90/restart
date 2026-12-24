@@ -43,6 +43,23 @@ public interface LivraisonRepository extends ReactiveCrudRepository<Livraison, U
 
     Mono<Long> countByStatut(StatutLivraison statut);
 
+    /** Les missions d'un partenaire (portail partenaire), plus récentes d'abord. */
+    Flux<Livraison> findByPartenaireIdOrderByCreatedAtDesc(UUID partenaireId, Pageable pageable);
+
+    /** Total des missions confiées à un partenaire (stats). */
+    Mono<Long> countByPartenaireId(UUID partenaireId);
+
+    /** Missions livrées d'un partenaire (stats). */
+    Mono<Long> countByPartenaireIdAndStatut(UUID partenaireId, StatutLivraison statut);
+
+    /** Missions en cours d'un partenaire : affectée, collectée, en livraison (stats). */
+    @Query("""
+            SELECT COUNT(*) FROM delivery
+             WHERE partenaire_id = :partenaireId
+               AND statut IN ('AFFECTEE', 'COLLECTEE', 'EN_LIVRAISON')
+            """)
+    Mono<Long> compterEnCoursDuPartenaire(UUID partenaireId);
+
     /**
      * La transition d'état, en UNE instruction conditionnelle. {@code WHERE
      * statut = :attendu} est le verrou optimiste : deux appels concurrents se

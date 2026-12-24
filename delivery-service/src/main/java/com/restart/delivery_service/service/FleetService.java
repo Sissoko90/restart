@@ -98,36 +98,41 @@ public class FleetService {
                 .map(FleetService::versLivreurDetail);
     }
 
-    /** Modifie un livreur. Ne touche NI au compte, NI à la charge (gérée par le dispatch). */
+    /**
+     * Modifie un livreur par une écriture ciblée. Ne touche NI au compte, NI à la
+     * charge (gérée par le dispatch). Refuse (409) un livreur dont l'identité a été
+     * effacée (RGPD) — l'UPDATE est gardé sur {@code anonymise_le IS NULL}.
+     */
     @Transactional
     public Mono<LivreurDetail> modifierLivreur(UUID id, LivreurUpdate req) {
-        return livreurs.findById(id)
-                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMap(l -> {
-                    l.setNom(req.nom());
-                    l.setTelephone(req.telephone());
-                    l.setTypePrestation(req.typePrestation());
-                    l.setPartenaireId(req.partenaireId());
-                    l.setZoneBaseId(req.zoneBaseId());
-                    l.setCapaciteMax(req.capaciteMax());
-                    l.setVehiculeId(req.vehiculeId());
-                    l.preparerAvantEcriture();
-                    return livreurs.save(l);
-                })
-                .map(FleetService::versLivreurDetail);
+        return livreurs.majExploitation(id, req.nom(), req.telephone(),
+                        req.typePrestation().name(), req.partenaireId(),
+                        req.zoneBaseId(), req.capaciteMax(), req.vehiculeId())
+                .flatMap(lignes -> lignes > 0 ? voirLivreur(id) : refusEcritureLivreur(id));
     }
 
-    /** Active ou désactive un livreur (un inactif n'est plus candidat au dispatch). */
+    /**
+     * Active ou désactive un livreur (un inactif n'est plus candidat au dispatch).
+     * Un compte effacé ne se réactive pas : l'UPDATE est gardé sur
+     * {@code anonymise_le IS NULL}.
+     */
     @Transactional
     public Mono<LivreurDetail> definirActifLivreur(UUID id, boolean actif) {
+        return livreurs.definirActif(id, actif)
+                .flatMap(lignes -> lignes > 0 ? voirLivreur(id) : refusEcritureLivreur(id));
+    }
+
+    /**
+     * Zéro ligne touchée par un UPDATE de livreur : on relit pour distinguer
+     * l'introuvable (404) du compte effacé, désormais inerte à l'édition (409).
+     * Le cas effacé est rare — l'écriture gardée est le chemin normal ; cette
+     * relecture n'arrive que sur son échec.
+     */
+    private Mono<LivreurDetail> refusEcritureLivreur(UUID id) {
         return livreurs.findById(id)
-                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMap(l -> {
-                    l.setActif(actif);
-                    l.preparerAvantEcriture();
-                    return livreurs.save(l);
-                })
-                .map(FleetService::versLivreurDetail);
+                .flatMap(l -> Mono.<LivreurDetail>error(
+                        DeliveryException.conflit("Ce livreur a été effacé (RGPD) et n'est plus modifiable")))
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
     }
 
     // ------------------------------------------------------------------
@@ -164,29 +169,19 @@ public class FleetService {
 
     @Transactional
     public Mono<Vehicule> modifierVehicule(UUID id, VehiculeUpdate req) {
-        return vehicules.findById(id)
-                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMap(v -> {
-                    v.setType(req.type());
-                    v.setImmatriculation(req.immatriculation());
-                    v.setCapacitePoidsGrammes(req.capacitePoidsGrammes());
-                    v.setLivreurId(req.livreurId());
-                    v.preparerAvantEcriture();
-                    return vehicules.save(v);
-                })
-                .map(FleetService::versVehicule);
+        return vehicules.majExploitation(id, req.type(), req.immatriculation(),
+                        req.capacitePoidsGrammes(), req.livreurId())
+                .flatMap(lignes -> lignes > 0
+                        ? voirVehicule(id)
+                        : Mono.error(DeliveryException.introuvable()));
     }
 
     @Transactional
     public Mono<Vehicule> definirActifVehicule(UUID id, boolean actif) {
-        return vehicules.findById(id)
-                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
-                .flatMap(v -> {
-                    v.setActif(actif);
-                    v.preparerAvantEcriture();
-                    return vehicules.save(v);
-                })
-                .map(FleetService::versVehicule);
+        return vehicules.definirActif(id, actif)
+                .flatMap(lignes -> lignes > 0
+                        ? voirVehicule(id)
+                        : Mono.error(DeliveryException.introuvable()));
     }
 
     // ------------------------------------------------------------------
@@ -197,7 +192,7 @@ public class FleetService {
         return Math.max(1, Math.min(TAILLE_MAX, taille));
     }
 
-    private static LivreurDetail versLivreurDetail(Livreur l) {
+    static LivreurDetail versLivreurDetail(Livreur l) {
         return new LivreurDetail(
                 l.getId(), l.getAuthUserId(), l.getNom(), l.getTelephone(),
                 !Boolean.FALSE.equals(l.getActif()),

@@ -84,6 +84,8 @@ class FleetServiceTest {
     @DisplayName("modifier un livreur absent répond 404")
     void modifierAbsent() {
         UUID id = UUID.randomUUID();
+        when(livreurs.majExploitation(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Mono.just(0));
         when(livreurs.findById(id)).thenReturn(Mono.empty());
 
         LivreurUpdate maj = new LivreurUpdate("Awa", null,
@@ -92,6 +94,30 @@ class FleetServiceTest {
         StepVerifier.create(service.modifierLivreur(id, maj))
                 .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())
                         .isEqualTo(HttpStatus.NOT_FOUND))
+                .verify();
+
+        verify(livreurs, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("un livreur effacé (RGPD) ne se modifie plus : 409, pas de réécriture")
+    void modifierEfface() {
+        UUID id = UUID.randomUUID();
+        // L'UPDATE gardé (anonymise_le IS NULL) ne touche aucune ligne,
+        // mais la ligne existe encore (conservée pour la comptabilité).
+        when(livreurs.majExploitation(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Mono.just(0));
+        Livreur efface = new Livreur();
+        efface.setId(id);
+        efface.setAuthUserId("u-efface");
+        when(livreurs.findById(id)).thenReturn(Mono.just(efface));
+
+        LivreurUpdate maj = new LivreurUpdate("Nom réécrit", "+22399999999",
+                TypePrestation.INTERNAL_FLEET, null, null, null, null);
+
+        StepVerifier.create(service.modifierLivreur(id, maj))
+                .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
 
         verify(livreurs, never()).save(any());

@@ -2,6 +2,7 @@ package com.restart.delivery_service.erasure;
 
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
+import com.restart.delivery_service.repository.PartenaireRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,34 +24,38 @@ import static org.mockito.Mockito.when;
  * Un service qui ne détient rien doit accuser avec 0, pas rester muet : la
  * somme des deux anonymisations doit donc TOUJOURS émettre, même nulle.
  */
-@DisplayName("DeliveryErasureService — anonymise et compte (acheteur + livreur)")
+@DisplayName("DeliveryErasureService — anonymise et compte (acheteur + livreur + partenaire)")
 class DeliveryErasureServiceTest {
 
     private static final String SUJET = "sub-a-effacer";
 
     private LivraisonRepository livraisons;
     private LivreurRepository livreurs;
+    private PartenaireRepository partenaires;
     private DeliveryErasureService service;
 
     @BeforeEach
     void preparer() {
         livraisons = mock(LivraisonRepository.class);
         livreurs = mock(LivreurRepository.class);
-        service = new DeliveryErasureService(livraisons, livreurs);
+        partenaires = mock(PartenaireRepository.class);
+        service = new DeliveryErasureService(livraisons, livreurs, partenaires);
     }
 
     @Test
-    @DisplayName("additionne missions anonymisées et profil livreur, et appelle les deux")
-    void additionneLesDeux() {
+    @DisplayName("additionne missions, profil livreur et adhésion partenaire, et appelle les trois")
+    void additionneLesTrois() {
         when(livraisons.anonymiserDestinationPour(eq(SUJET))).thenReturn(Mono.just(3));
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
+        when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(1));
 
         StepVerifier.create(service.erase(SUJET))
-                .expectNext(4)
+                .expectNext(5)
                 .verifyComplete();
 
         verify(livraisons).anonymiserDestinationPour(SUJET);
         verify(livreurs).anonymiserPour(SUJET);
+        verify(partenaires).anonymiserPour(SUJET);
     }
 
     /**
@@ -63,6 +68,7 @@ class DeliveryErasureServiceTest {
     void rienAEffacerRendZero() {
         when(livraisons.anonymiserDestinationPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(livreurs.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
+        when(partenaires.anonymiserPour(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))
                 .expectNext(0)
