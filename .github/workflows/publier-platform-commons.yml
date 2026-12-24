@@ -1,0 +1,64 @@
+# ==========================================================
+# Publier platform-commons sur GitHub Packages
+# ==========================================================
+# platform-commons est le « SDK » du socle reutilisable : le contrat partage
+# (chemins publics, cles Redis, signature HMAC, lecture d'IP, lecteur de claims
+# JWT, contrats d'evenements RGPD). Le publier en artefact VERSIONNE permet a un
+# autre projet d'en dependre sans copier le code — premiere brique de la
+# reutilisation du socle sur d'autres micro-services.
+#
+# On publie DEUX artefacts : le POM parent (restart-platform), dont
+# platform-commons herite, et platform-commons lui-meme. Sans le parent, un
+# consommateur ne pourrait pas resoudre le POM de platform-commons.
+#
+# Authentification : le GITHUB_TOKEN integre suffit a ecrire dans les Packages
+# de CE depot (packages: write). Aucun secret a gerer.
+#
+# Declenchement : manuel (workflow_dispatch) ou a chaque push sur main touchant
+# platform-commons ou le POM parent. Depot d'accueil actuel : Sissoko90/restart ;
+# il suivra platform-commons vers restart-platform lors de l'extraction.
+name: Publier platform-commons
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'platform-commons/**'
+      - 'pom.xml'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publier:
+    name: Publier sur GitHub Packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          # Genere ~/.m2/settings.xml avec un serveur `github` dont les
+          # identifiants viennent des variables d'environnement ci-dessous.
+          server-id: github
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+
+      - name: Deployer le POM parent (restart-platform)
+        env:
+          MAVEN_USERNAME: ${{ github.actor }}
+          MAVEN_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        # -N : non recursif, ne publie QUE le POM parent (pas les 13 modules).
+        run: mvn -B -ntp -N deploy
+
+      - name: Deployer platform-commons
+        env:
+          MAVEN_USERNAME: ${{ github.actor }}
+          MAVEN_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        # -pl platform-commons : ce module seul. Tests passes a la CI principale,
+        # ignores ici (la publication n'est pas le lieu de les rejouer).
+        run: mvn -B -ntp -pl platform-commons -DskipTests deploy

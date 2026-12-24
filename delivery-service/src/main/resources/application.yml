@@ -1,0 +1,72 @@
+# ==========================================
+# DELIVERY SERVICE - Bootstrap Configuration
+# ==========================================
+# Ne porte que le démarrage : la config métier vit dans
+# config-repo/dev/delivery-service-dev.yml.
+# ==========================================
+
+spring:
+  application:
+    name: delivery-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+  cloud:
+    config:
+      enabled: true
+      fail-fast: false
+      retry:
+        max-attempts: 3
+        initial-interval: 1000
+        max-interval: 2000
+    consul:
+      host: ${CONSUL_HOST:localhost}
+      port: ${CONSUL_PORT:8500}
+      discovery:
+        enabled: true
+        prefer-ip-address: true
+        # instance-id STABLE (nom:port) : `${random.value}` empilait des
+        # instances fantômes dans Consul à chaque redémarrage.
+        instance-id: ${spring.application.name}:${server.port:8095}
+        health-check-path: /actuator/health
+        health-check-interval: 10s
+        register: true
+        service-name: ${spring.application.name}
+
+server:
+  port: 8095
+
+netty:
+  server:
+    worker-threads: ${NETTY_WORKER_THREADS:0}
+    connection-timeout: ${NETTY_CONNECTION_TIMEOUT:10000}
+    idle-timeout: ${NETTY_IDLE_TIMEOUT:60}
+    read-timeout: ${NETTY_READ_TIMEOUT:60}
+    write-timeout: ${NETTY_WRITE_TIMEOUT:60}
+    backlog: ${NETTY_BACKLOG:1024}
+    receive-buffer: ${NETTY_RECEIVE_BUFFER:262144}
+    send-buffer: ${NETTY_SEND_BUFFER:262144}
+    tcp-nodelay: ${NETTY_TCP_NODELAY:true}
+    keep-alive: ${NETTY_KEEP_ALIVE:true}
+    compression: ${NETTY_COMPRESSION:true}
+
+# ==========================================
+# FALLBACK (si config-server indisponible)
+# ==========================================
+spring.r2dbc:
+  url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_DELIVERY:delivery_service_db}
+  username: ${DB_USERNAME:postgres}
+  password: ${DB_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  health:
+    consul:
+      enabled: true

@@ -42,3 +42,21 @@ CREATE DATABASE notification_service_db;
 -- lecon est la meme — un module peut etre tout vert et incapable de demarrer.
 CREATE DATABASE market_service_db;
 CREATE DATABASE order_service_db;
+
+-- Base du paiement.
+--
+-- Ajoutee avec payment-service (service de BASE, commun au socle et aux
+-- projets). Meme garde-fou, meme lecon : chaqueBaseEstCreee a refuse le build
+-- tant que payment_service_db, nommee dans payment-service-dev.yml, manquait
+-- ici — Flyway aurait echoue au demarrage sur « database does not exist ».
+CREATE DATABASE payment_service_db;
+
+-- Base de la livraison.
+--
+-- Ajoutee avec delivery-service (P2 : une commande payee produit une livraison).
+-- Meme garde-fou, meme lecon : chaqueBaseEstCreee refuse le build tant que
+-- delivery_service_db, nommee dans delivery-service-dev.yml, manque ici — Flyway
+-- echouerait au demarrage sur « database does not exist ». PAS de PostGIS :
+-- delivery stocke des instantanes + numeriques, geo reste proprietaire de la
+-- geometrie, sur son conteneur dedie.
+CREATE DATABASE delivery_service_db;

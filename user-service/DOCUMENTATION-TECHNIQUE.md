@@ -764,7 +764,7 @@ JWT_PUBLIC_KEY_PATH=classpath:keys/public_key.pem
 
 ### 9.1 Prérequis
 
-- Java 17+
+- Java 21+
 - PostgreSQL 14+
 - Kafka 3.0+
 - Redis 6+

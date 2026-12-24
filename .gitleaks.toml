@@ -53,6 +53,21 @@ paths = [
     # Gabarit d'environnement : 191 variables declarees, 4 renseignees, et ce
     # sont `false`, `localhost` et deux URL locales.
     '''^\.env\.example$''',
+    # Documentation d'API et de mise en place : curl d'exemple et blocs .env
+    # illustratifs. Les valeurs y sont des PLACEHOLDERS — « YOUR_ACCESS_TOKEN »,
+    # « ADMIN_ACCESS_TOKEN », en-tetes JWT tronques « eyJhbGciOiJSUzI1Ni... »,
+    # « admin:admin », « gw_secret_key_xyz789 », « api_key_abc123 » — destines a
+    # etre remplaces par le lecteur. Verifiees une a une (gitleaks detect sur
+    # l'historique complet) : 47 detections, 0 secret reel. Meme categorie que
+    # .env.example et les collections Postman deja autorisees. Les motifs de
+    # fournisseurs (AWS/Stripe/Twilio/Google...) restent actifs sur le reste du
+    # depot, et la push-protection GitHub analyse chaque poussee quoi qu'il
+    # arrive. A retirer si ces fichiers cessent de ne contenir que des exemples.
+    '''^auth-service/API-ENDPOINTS\.md$''',
+    '''^auth-service/AUTH-SERVICE\.md$''',
+    '''^gateway-service/GATEWAY-SERVICE\.md$''',
+    '''^media-service/TEST_CURL_COMMANDS\.md$''',
+    '''^observability/.*\.md$''',
 ]
 
 regexes = [

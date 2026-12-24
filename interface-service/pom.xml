@@ -4,13 +4,13 @@
 	<modelVersion>4.0.0</modelVersion>
 	
 	<parent>
-		<groupId>com.abdatytch</groupId>
+		<groupId>com.restart</groupId>
 		<artifactId>restart-platform</artifactId>
 		<version>0.0.1-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 	
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>interface-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>Interface Service</name>
@@ -33,7 +33,7 @@
 
 		<!-- Socle sécurité partagé : JWKS, HMAC Gateway, comparaison de secrets -->
 		<dependency>
-			<groupId>com.abdatytch</groupId>
+			<groupId>com.restart</groupId>
 			<artifactId>platform-commons</artifactId>
 			<version>${project.version}</version>
 		</dependency>
@@ -297,13 +297,13 @@
 			<version>2.7.0</version>
 		</dependency>
 		
-		<!-- Dev Tools -->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-devtools</artifactId>
-			<scope>runtime</scope>
-			<optional>true</optional>
-		</dependency>
+		<!--
+		  spring-boot-devtools RETIRE (2026-12-16). Outil de rechargement a chaud
+		  reserve au developpement, sans valeur dans une archi config-server/Consul.
+		  OWASP le signalait (CVE-2022-31691, faux positif visant Spring Tools 4
+		  IDE) ; le retirer est plus propre qu'une suppression.
+		-->
+
 		
 		<!-- Test -->
 		<dependency>

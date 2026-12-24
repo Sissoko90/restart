@@ -280,6 +280,48 @@ notification-service:
   # sont atteintes que lorsque le fournisseur est fige.
   timeout-seconds: ${NOTIFICATION_SERVICE_TIMEOUT_SECONDS:12}
 
+# user-service : pour CONSIGNER au journal d'audit les changements de role
+# (POST /internal/users/audit). Appel interne direct, hors passerelle.
+user-service:
+  url: ${USER_SERVICE_URL:http://localhost:8083}
+  timeout-seconds: ${USER_SERVICE_TIMEOUT_SECONDS:3}
+
+# media-service : pour DEPOSER l'archive d'export RGPD et en obtenir un lien
+# signe (POST /internal/media/export/**). Appel interne direct, hors passerelle.
+media-service:
+  url: ${MEDIA_SERVICE_URL:http://localhost:8087}
+  timeout-seconds: ${MEDIA_SERVICE_TIMEOUT_SECONDS:10}
+
+# ==========================================
+# EXPORT RGPD (droit d'acces, art. 15)
+# ==========================================
+# Les services sources dont AccountExportService tire un fragment via
+# GET /internal/export/{subjectId}, puis assemble en une archive. Ajouter un
+# service a l'export = une entree ici + l'endpoint /internal/export dans ce
+# service ; l'orchestrateur n'a pas a changer (voir ExportProperties).
+# Toutes les sources sont branchees. security reste EXCLU (antifraude). Chaque
+# source expose GET /internal/export/{subjectId} (lecture seule). payment :
+# export partiel possible (utilisateur_id nullable).
+export:
+  timeout-seconds: ${EXPORT_TIMEOUT_SECONDS:20}
+  sources:
+    - name: user-service
+      url: ${USER_SERVICE_URL:http://localhost:8083}
+    - name: order-service
+      url: ${ORDER_SERVICE_URL:http://localhost:8093}
+    - name: market-service
+      url: ${MARKET_SERVICE_URL:http://localhost:8092}
+    - name: setting-service
+      url: ${SETTING_SERVICE_URL:http://localhost:8090}
+    - name: quotas-service
+      url: ${QUOTAS_SERVICE_URL:http://localhost:8089}
+    - name: notification-service
+      url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+    - name: media-service
+      url: ${MEDIA_SERVICE_URL:http://localhost:8087}
+    - name: payment-service
+      url: ${PAYMENT_SERVICE_URL:http://localhost:8094}
+
 # ==========================================
 # EMAIL CONFIGURATION (SMTP)
 # ==========================================
@@ -295,7 +337,7 @@ resilience4j:
       default:
         ignoreExceptions:
           - java.lang.IllegalArgumentException
-          - com.abdatytch.auth_service.exception.AuthException
+          - com.restart.auth_service.exception.AuthException
 
 # ==========================================
 # RATE LIMITING SPÉCIFIQUE AUTH
@@ -435,3 +477,42 @@ webauthn:
 # faisait rediriger la connexion OAuth2 vers localhost en production.
 app:
   frontend-url: ${FRONTEND_BASE_URL}
+  # Base DEDIEE au lien « ce n'est pas moi » des courriels de securite.
+  #
+  # Distincte de `frontend-url` a dessein : Safari epingle `localhost` en HTTPS
+  # obligatoire (HSTS, par hote et tous ports), ce qui empeche d'ouvrir le lien
+  # servi par Vite:5173 en clair. On pointe donc ce lien sur `127.0.0.1`, un
+  # hote non epingle. On ne touche PAS `frontend-url` : il gouverne le retour
+  # OAuth2 et la session, et basculer tout le frontend sur 127.0.0.1 ferait
+  # diverger l'origine WebAuthn (rp-id=localhost) et le stockage de session.
+  # En production, SECURITE_LIEN_BASE n'est pas pose : on retombe sur le
+  # domaine https du frontend, ou le probleme HSTS ne se pose pas.
+  securite-lien-base: ${SECURITE_LIEN_BASE:http://127.0.0.1:5173}
+
+# Parametres des comptes provisionnes « par invitation » (sans mot de passe :
+# un lien de definition est envoye).
+compte:
+  definir-mdp:
+    # Validite du lien de definition de mot de passe, en heures. LA MEME valeur
+    # sert de TTL au jeton Redis du lien ET d'echeance du marqueur de
+    # suppression invitation_expires_at : le compte devient supprimable
+    # exactement quand le lien cesse de fonctionner. Defaut 48 h.
+    validity-hours: ${COMPTE_DEFINIR_MDP_VALIDITY_HOURS:48}
+  invitation:
+    # Intervalle du balayage qui supprime les comptes dont l'invitation a expire
+    # sans avoir ete honoree (NettoyageInvitationsExpirees). En millisecondes.
+    # Defaut 900000 ms = 15 min. Le balayage ne touche QUE les comptes dont
+    # invitation_expires_at est non nul et echu : un compte normal est hors de
+    # portee par construction.
+    nettoyage-intervalle-ms: ${COMPTE_INVITATION_NETTOYAGE_INTERVALLE_MS:900000}
+
+# Parametres du geste « ce n'est pas moi ».
+securite:
+  pas-moi:
+    # Duree du verrou pose quand une personne desavoue une connexion ou une
+    # activation. Externalisee ici pour etre reglable par variable
+    # d'environnement SECURITE_PASMOI_VERROU_MINUTES, et rechargeable A CHAUD :
+    # le bean ParametresDePasMoi est @RefreshScope, donc un POST /actuator/refresh
+    # applique une nouvelle valeur sans redemarrer le service.
+    # Defaut 10080 minutes = 7 jours.
+    verrou-minutes: ${SECURITE_PASMOI_VERROU_MINUTES:10080}

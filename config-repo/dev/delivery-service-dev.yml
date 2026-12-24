@@ -1,0 +1,216 @@
+# ==========================================
+# DELIVERY SERVICE - Configuration DEV
+# ==========================================
+# Le moteur de livraison de la marketplace : une commande payée (order.paid)
+# produit une livraison. Base PostgreSQL dédiée sur le conteneur postgres
+# PRINCIPAL (comme order/market) — PAS de PostGIS : delivery stocke des
+# instantanés + numériques, geo reste propriétaire de la géométrie.
+# ==========================================
+
+server:
+  port: 8095
+
+spring:
+  application:
+    name: delivery-service
+  cloud:
+    consul:
+      discovery:
+        health-check-path: /actuator/health
+
+  # ==========================================
+  # BASE — PostgreSQL via R2DBC (réactif, non-bloquant)
+  # ==========================================
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_DELIVERY:delivery_service_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      validation-query: SELECT 1
+
+  # ==========================================
+  # SCHÉMA — Flyway (JDBC, au démarrage seulement, jamais sur le chemin requête)
+  # ==========================================
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_DELIVERY:delivery_service_db}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+  # Kafka : consomme order.paid et user.erasure.requested ; publie via outbox.
+  kafka:
+    consumer:
+      group-id: delivery-service-group-dev
+
+  # ==========================================
+  # REDIS — position courante du livreur (suivi temps réel P3)
+  # ==========================================
+  # Base DÉDIÉE (database 5 ; 0=gateway, 3=interface/security déjà pris). Les
+  # clés sont de surcroît préfixées `delivery:suivi:*`. La position est
+  # ÉPHÉMÈRE (TTL), jamais en base : un point GPS n'est pas une écriture
+  # durable, et le stocker en R2DBC par point serait coûteux et inutile.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${DELIVERY_REDIS_DB:5}
+      timeout: 2s
+
+  # OAuth2 Resource Server — autorité JWT = interface-service (JWKS)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URL:http://localhost:8088/dev/.well-known/jwks.json}
+
+# ==========================================
+# JWT — validation (émetteur + audience propres à delivery-service)
+# Le minteur (interface-service) pose delivery-service dans l'aud ; ici on exige
+# NOTRE nom précis, pas la liste partagée héritée de application-dev.yml.
+# ==========================================
+jwt:
+  issuer: interface-service
+  audience: delivery-service
+
+# ==========================================
+# Sécurité de passerelle (signature HMAC, provenance passerelle)
+# ==========================================
+gateway:
+  secret:
+    key: ${GATEWAY_SECRET_KEY}
+
+# `security.internal-secret` vient de application-dev.yml : il est partagé par
+# tous les services, et le déclarer ici en ferait un second détenteur.
+
+# ==========================================
+# Les services dont celui-ci dépend (appels sortants /internal + disjoncteur)
+# ==========================================
+geo-service:
+  url: ${GEO_SERVICE_URL:http://localhost:8084}
+  timeout-seconds: 3
+
+market-service:
+  url: ${MARKET_SERVICE_URL:http://localhost:8092}
+  timeout-seconds: 3
+
+notification-service:
+  url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+  timeout-seconds: 5
+
+# Coffre à documents : contrôle des pièces obligatoires du partenaire à
+# l'approbation. Appel FAIL-CLOSED (une panne refuse l'approbation).
+media-service:
+  url: ${MEDIA_SERVICE_URL:http://localhost:8087}
+  timeout-seconds: 3
+
+# ==========================================
+# Paramètres métier delivery
+# ==========================================
+delivery:
+  # Rémunération du prestataire : part du tarif client, bornée par un plancher.
+  # Règle VERSIONNÉE (figée sur la mission) — un changement ne réécrit pas une
+  # livraison déjà devisée.
+  remuneration:
+    part-pourcent: ${DELIVERY_REMU_PART:80}
+    forfait-minimum: ${DELIVERY_REMU_FORFAIT_MIN:0}
+    version: ${DELIVERY_REMU_VERSION:v1}
+  # Adhésion partenaire : pièces (codes de documents media) exigées avant qu'un
+  # admin puisse approuver une demande. La POLITIQUE vit ici ; media n'est que le
+  # coffre. Vide = aucune pièce exigée (contrôle désactivé).
+  partenaire:
+    pieces-obligatoires: ${DELIVERY_PARTENAIRE_PIECES:RCCM,NIF}
+  # Dispatch : offres expirables + score auto VERSIONNÉ (zone + capacité ; le
+  # temps routier réel attend les positions livreur — suivi temps réel, P3).
+  dispatch:
+    offre-ttl-secondes: ${DELIVERY_OFFRE_TTL:900}
+    plafond-candidats: ${DELIVERY_DISPATCH_PLAFOND:20}
+    broadcast-max: ${DELIVERY_DISPATCH_BROADCAST:5}
+    poids-zone: ${DELIVERY_DISPATCH_POIDS_ZONE:100}
+    poids-charge: ${DELIVERY_DISPATCH_POIDS_CHARGE:50}
+    # Proximité : bonus plein pour un livreur sur le point de collecte, décroissant
+    # jusqu'à zéro au rayon. La mesure est le TEMPS ROUTIER réel (matrice geo) quand
+    # geo répond — rayon en MINUTES ; sinon on retombe sur le vol d'oiseau — rayon
+    # en MÈTRES. Un livreur sans position fraîche n'a pas ce bonus mais reste
+    # candidat. La position du livreur vit en Redis le temps indiqué — absente, le
+    # livreur est considéré hors ligne pour le classement.
+    poids-proximite: ${DELIVERY_DISPATCH_POIDS_PROXIMITE:120}
+    proximite-rayon-metres: ${DELIVERY_DISPATCH_PROXIMITE_RAYON:5000}
+    proximite-rayon-minutes: ${DELIVERY_DISPATCH_PROXIMITE_RAYON_MIN:20}
+    position-fraicheur-secondes: ${DELIVERY_DISPATCH_POSITION_FRAICHEUR:120}
+    version: ${DELIVERY_DISPATCH_VERSION:v1}
+    balayage-ms: ${DELIVERY_DISPATCH_BALAYAGE_MS:60000}
+  # Preuve OTP : longueur et durée de vie du code de remise.
+  otp:
+    longueur: ${DELIVERY_OTP_LONGUEUR:6}
+    ttl-minutes: ${DELIVERY_OTP_TTL:120}
+    tentatives-max: ${DELIVERY_OTP_TENTATIVES:5}
+  # Clôture : délai après livraison avant de figer le règlement (A_REGLER).
+  # Laisse une fenêtre pour un retour / litige avant d'arrêter la dette.
+  cloture:
+    apres-livraison-minutes: ${DELIVERY_CLOTURE_DELAI:60}
+    balayage-ms: ${DELIVERY_CLOTURE_BALAYAGE_MS:3600000}
+    plafond: ${DELIVERY_CLOTURE_PLAFOND:200}
+  # Suivi temps réel (P3) : durée de vie de la position en Redis, et intervalle
+  # minimal entre deux enregistrements (anti-flood ; en deçà, l'écriture est
+  # ignorée en silence — la position suivante arrive de toute façon vite).
+  suivi:
+    ttl-minutes: ${DELIVERY_SUIVI_TTL:15}
+    intervalle-min-secondes: ${DELIVERY_SUIVI_INTERVALLE:2}
+    # Piste de pain (breadcrumb) : le chemin parcouru, tracé sur la carte. Cadence
+    # PROPRE (plus espacée que la position courante) et file bornée — trace-max
+    # points espacés de trace-intervalle couvrent la dernière demi-heure environ,
+    # sans accumuler des milliers de points. La file partage le TTL de la position.
+    trace-max: ${DELIVERY_SUIVI_TRACE_MAX:60}
+    trace-intervalle-secondes: ${DELIVERY_SUIVI_TRACE_INTERVALLE:30}
+    # « Livreur proche » : sous ce rayon (vol d'oiseau, calculé localement pour ne
+    # pas appeler geo à chaque relevé), l'acheteur est prévenu UNE fois. Le drapeau
+    # anti-rejeu vit en Redis le temps indiqué — assez long pour couvrir la fin de
+    # course, assez court pour ne pas survivre à la mission.
+    proche-metres: ${DELIVERY_SUIVI_PROCHE_METRES:800}
+    proche-ttl-minutes: ${DELIVERY_SUIVI_PROCHE_TTL:60}
+
+# ==========================================
+# Résilience des appels sortants (disjoncteur posé au point d'appel)
+# ==========================================
+resilience:
+  sortant:
+    taux-echec-pourcent: 50
+    fenetre-appels: 10
+    appels-minimum: 5
+    attente-ouvert-secondes: 30
+
+logging:
+  level:
+    com.restart.delivery_service: DEBUG
+
+management:
+  server:
+    port: 18095
+  endpoints:
+    web:
+      exposure:
+        include: health,info,refresh,prometheus
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: diskSpace,r2dbc
+        liveness:
+          include: ping
+  health:
+    r2dbc:
+      enabled: true
+
+cors:
+  allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:8081,http://localhost:4200,http://localhost:5173
+  allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
+  allowed-headers: Authorization,Content-Type,Accept,X-Requested-With,X-XSRF-TOKEN,X-Secret-Key
+  exposed-headers: Authorization,X-Total-Count
+  allow-credentials: true
+  max-age: 3600

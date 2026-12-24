@@ -54,8 +54,15 @@ netty:
     max-messages-per-read: 16
     auto-read: true
   # Configuration de compression
+  # DESACTIVEE : la reponse compressee d'un service, en transit par la passerelle,
+  # arrivait au navigateur avec un en-tete Content-Encoding sur un corps devenu
+  # indecodable (ERR_CONTENT_DECODING_FAILED) -> ecrans bloques en shimmer sur
+  # toute reponse non vide (Parametres, files de moderation, pieces). La
+  # compression client se fait, au besoin, a la frontiere (passerelle), pas entre
+  # la passerelle et les services. Le WebClient de la passerelle est aussi passe
+  # a .compress(false) (voir NettyConfig).
   compression:
-    enabled: ${NETTY_COMPRESSION:true}
+    enabled: false
     level: 6
     window-bits: 15
     mem-level: 8
@@ -146,13 +153,82 @@ spring:
   # ==========================================
   # Note: consul.host et consul.port sont chargés depuis .env via DotenvConfig
   cloud:
+    # NE PAS desactiver l'enregistrement du management ici
+    # (`service-registry.auto-registration.register-management`). L'entree
+    # "xxx-service-management" porte le CHECK de sante sur le port de management
+    # (181xx), seul port ou l'actuator est expose. Avec `query-passing: true`
+    # (plus bas), ce check DECIDE du routage : sans lui, Consul sonde le port
+    # principal (pas d'actuator -> 404/500 -> critical), tout passe rouge et le
+    # gateway ne route plus (503). Les 2 entrees Consul par service sont donc
+    # fonctionnelles, pas cosmetiques.
     consul:
       discovery:
         enabled: true
+
+        # L'ADRESSE ANNONCEE EST UN INSTANTANE PRIS AU DEMARRAGE.
+        #
+        # `prefer-ip-address: true` fait annoncer a chaque service l'adresse IP
+        # de la machine, LUE UNE SEULE FOIS au demarrage. Consul sonde ensuite
+        # cette adresse toutes les 10 secondes, pendant toute la vie du service.
+        #
+        # CONSEQUENCE OPERATOIRE : un changement de reseau — autre wifi, veille,
+        # VPN, bail DHCP renouvele — rend l'adresse annoncee fausse, et le
+        # service devient injoignable SANS S'ARRETER. Il faut le redemarrer.
+        #
+        # Constat mesure du 2026-11-16. Les onze services s'etaient enregistres
+        # avec 10.128.52.202 ; la machine portait desormais 192.168.9.9.
+        #
+        #   localhost:8082/actuator/health      -> 200 en 6 ms
+        #   10.128.52.202:8082/actuator/health  -> timeout a 30 s
+        #
+        # Les instances sont passees `critical`, `query-passing: true` ci-dessous
+        # les a — correctement — retirees de l'equilibreur, et la passerelle
+        # rendait « No servers available for service: auth-service ». Plus aucune
+        # connexion n'aboutissait, et le symptome visible etait un 503 qui ne
+        # nommait pas la cause.
+        #
+        # A noter : les 401 des chemins authentifies ne venaient PAS des
+        # services. La passerelle valide le jeton elle-meme et refuse avant de
+        # router — ces appels n'ont jamais atteint personne, ce qui donnait
+        # l'illusion que seul auth-service etait touche.
+        #
+        # DEUX CORRECTIONS ONT ETE ESSAYEES ET ECARTEES, car il n'existe pas de
+        # nom d'hote que les deux sondeurs resolvent de la meme facon :
+        #
+        #   - `hostname: localhost` — Consul tourne EN CONTENEUR, donc
+        #     `localhost` y designe son propre conteneur. Mesure depuis le
+        #     conteneur : `localhost:8082` injoignable.
+        #   - `hostname: host.docker.internal` — resolu dans le conteneur, mais
+        #     la PASSERELLE tourne sur l'hote et n'en sait rien. Mesure :
+        #     `DnsErrorCauseException: Query failed with NXDOMAIN`, et la
+        #     connexion rendait 500.
+        #
+        # L'adresse IP est donc la seule valeur que Consul (en conteneur) ET la
+        # passerelle (sur l'hote) atteignent tous les deux — les deux ont ete
+        # mesurees joignables sur 192.168.9.9:8082. `true` reste la bonne valeur ;
+        # ce qu'il faut retenir est la regle d'exploitation ci-dessus.
         prefer-ip-address: true
+
         health-check-interval: 10s
         health-check-path: /actuator/health
-        instance-id: ${spring.application.name}:${random.value}
+        # ID STABLE, et non ${random.value}.
+        #
+        # LE DEFAUT CORRIGE — il remplissait Consul de fantomes. Avec
+        # ${random.value}, CHAQUE demarrage forgeait un nouvel identifiant
+        # d'instance. En dev, les services se font tuer par la pression memoire
+        # (SIGKILL, donc aucun arret propre, donc aucune desinscription) puis
+        # relancer par le superviseur. Chaque cycle laissait l'ancien
+        # enregistrement derriere lui. Comme tous pointent vers le MEME ip:port
+        # vivant, leur controle de sante reste « passing » : ils ne partent
+        # jamais. Mesure du 2026-12-03 : 11 enregistrements d'auth-service,
+        # 5 d'user-service, 7 de gateway-service, pour UN seul processus chacun.
+        #
+        # ${spring.application.name}:${server.port} est stable par hote+port :
+        # un redemarrage REUTILISE le meme identifiant, et Consul ECRASE
+        # l'enregistrement au lieu d'en empiler un second. En dev (un seul hote,
+        # une instance par port) il est aussi unique. Pour un vrai deploiement
+        # multi-hotes, ajouter l'hote : ${spring.application.name}:${spring.cloud.client.hostname}:${server.port}.
+        instance-id: ${spring.application.name}:${server.port}
         register: true
         fail-fast: false
 
@@ -212,6 +288,38 @@ spring:
 # MANAGEMENT & ACTUATOR
 # ==========================================
 management:
+  # ==========================================
+  # PORT DE MANAGEMENT SEPARE (actuator hors chaine JWT)
+  # ==========================================
+  # /actuator/prometheus a ete RETIRE des chemins publics (durcissement). Sur le
+  # port principal, l'actuator passe donc par la chaine de securite JWT et le
+  # scrute de Prometheus recoit 401. On deplace tout l'actuator sur un port de
+  # management DEDIE, derive du port principal : 8081 -> 18081, 8082 -> 18082,
+  # etc. Ce port n'est route par AUCUNE passerelle et n'est pas protege par JWT.
+  #
+  # `"1${server.port}"` : le litteral `1` est concatene au port principal du
+  # service. Spring resout le placeholder puis convertit la chaine `"18082"` en
+  # entier (liaison souple). `server.port` est defini par chaque service, donc
+  # chaque module obtient son propre port de management (meme mecanique que
+  # l'instance-id Consul ci-dessus, deja en ${server.port}).
+  #
+  # `management.server.address` n'est VOLONTAIREMENT pas fixe (reste 0.0.0.0) :
+  # le conteneur Prometheus atteint le port via host.docker.internal:181xx.
+  #
+  # ATTENTION PRODUCTION : le port de management (181xx) sert l'actuator SANS
+  # jeton (prometheus, health, info, metrics, refresh...). En production il DOIT
+  # etre restreint au reseau de supervision par pare-feu — il ne doit jamais
+  # etre joignable depuis l'exterieur.
+  #
+  # CONSUL : il n'existe PAS de clef `spring.cloud.consul.discovery.health-check-port`
+  # dans Spring Cloud Consul 5.0.x (ConsulDiscoveryProperties n'a pas ce champ).
+  # Fixer `management.server.port` SUFFIT : avec register-management actif (defaut),
+  # ConsulAutoRegistration.setCheck() detecte que le port de management differe du
+  # port principal et enregistre le controle de sante du service sur le port de
+  # management. Le controle vise donc 181xx/actuator/health, la ou l'actuator est
+  # desormais servi, et non le port principal (ou il a migre hors de portee).
+  server:
+    port: "1${server.port}"
   endpoints:
     web:
       exposure:
@@ -256,6 +364,18 @@ management:
         # `refresh` au passage serait silencieux, et c'est pourquoi un garde-fou
         # verifie chaque surcharge.
         include: health,info,metrics,prometheus,circuitbreakers,refresh
+        # DURCISSEMENT (securite par port) : ces endpoints ne sont servis par
+        # AUCUN port, meme avec un jeton ADMIN, et meme si un module les
+        # redeclare dans son propre `include` — `exclude` PRIME sur `include`
+        # (regle Spring Boot). Le port de management (181xx) se limite donc a :
+        #   lecture   -> health, info, prometheus, metrics, circuitbreakers
+        #   ADMIN     -> refresh (rechargement a chaud, break-glass authentifie)
+        # env fuit la cartographie de configuration ; loggers est modifiable par
+        # POST (DEBUG = fuite, OFF = aveuglement) ; httptrace rend les derniers
+        # echanges (en-tetes, jetons) ; heapdump/threaddump/beans/configprops
+        # vident la memoire et l'etat interne. Aucun n'a sa place sur le port de
+        # scrute. Un besoin reel se traite en retirant deliberement l'entree ici.
+        exclude: env,loggers,httptrace,heapdump,threaddump,beans,configprops
       base-path: /actuator
   endpoint:
     health:
@@ -410,7 +530,13 @@ resilience4j:
 # CORS CONFIGURATION
 # ==========================================
 cors:
-  allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:4200
+  # LE FRONTEND EST VITE (5173, previsualisation 4173), en localhost ET 127.0.0.1
+  # (Safari epingle localhost en HTTPS, le frontend bascule alors sur 127.0.0.1).
+  # Ce defaut GLOBAL doit lister ces origines : quand une config de service ne
+  # surcharge pas `cors.allowed-origins`, c'est cette valeur qui s'applique, et
+  # sans :5173 le preflight du navigateur est refuse en 403 sans en-tete CORS
+  # (le navigateur n'y lit qu'une panne reseau). Aligne sur gateway-service-dev.yml.
+  allowed-origins: http://localhost:5173,http://localhost:4173,http://localhost:3000,http://localhost:4200,http://localhost:8080,http://127.0.0.1:5173,http://127.0.0.1:4173
   allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
   allowed-headers: "*"
   exposed-headers: Authorization,X-Auth-User-Id,X-Service-Token
@@ -423,7 +549,7 @@ cors:
 logging:
   level:
     root: INFO
-    com.abdatytch: DEBUG
+    com.restart: DEBUG
     org.springframework.web: INFO
     org.springframework.security: INFO
 
@@ -454,8 +580,25 @@ logging:
 # ==========================================
 jwt:
   expiration: 86400000  # 24 heures en millisecondes
+  # TTL du jeton d'ACCES des utilisateurs finaux (signe par interface-service,
+  # via jwt.dev.expiration). Ramene de 1 h a 15 min : plus le jeton est court,
+  # plus la fenetre pendant laquelle un appareil ferme reste actif est courte.
+  # C'est la defense de profondeur du cote « revocation immediate » : la
+  # fermeture revoque le refresh token (plus de renouvellement), et ce TTL borne
+  # la survie du jeton d'acces deja emis. 7 jours de refresh inchanges : la
+  # session persiste, le client renouvelle en silence toutes les 15 min.
+  dev:
+    expiration: 900000  # 15 minutes
+    # Audience des tokens emis par interface-service (DevJwtServiceImpl lit
+    # `jwt.dev.audience`). DOIT lister TOUS les services dont le nom d'audience
+    # est exige a la validation — geo/payment/security/quotas/setting/delivery
+    # verifient LEUR nom precis (pas la liste partagee), donc un token qui ne
+    # porte que `restart-developers` y recoit un 401. On relie ici la variable
+    # d'environnement JWT_DEV_AUDIENCE (qui liste deja tous les services), avec
+    # repli sur la liste complete si elle est absente.
+    audience: ${JWT_DEV_AUDIENCE:restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service,payment-service,geo-service,delivery-service}
   issuer: interface-service
-  audience: restart-developers,quotas-service,setting-service,media-service,user-service,gateway-service
+  audience: restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,market-service,order-service,notification-service,payment-service,geo-service,delivery-service
   refresh-expiration: 604800000  # 7 jours (en millisecondes)
   # JWKS - Récupération des clés publiques depuis interface-service (développeurs)
   jwks:
@@ -613,6 +756,13 @@ auth:
     max-attempts: 5  # Nombre max de tentatives échouées
     duration-minutes: 30  # Durée du verrouillage en minutes
     attempt-window-minutes: 15  # Fenêtre de temps pour comptabiliser les tentatives
+  sessions:
+    # Nombre maximum de sessions ACTIVES par compte. Au-delà, la session la plus
+    # ANCIENNE est révoquée pour laisser entrer le nouvel appareil (fenêtre
+    # glissante — une connexion ne doit jamais être refusée pour ce motif).
+    # <= 0 désactive le plafond. Lu par ParametresDeSession (@RefreshScope) :
+    # modifiable à chaud via POST /actuator/refresh sur auth-service.
+    max-per-account: ${AUTH_SESSIONS_MAX_PER_ACCOUNT:5}
 
 # Configuration Loki (via logback-spring.xml)
 loki:

@@ -1062,7 +1062,7 @@ management:
 
 logging:
   level:
-    com.abdatytch.gateway_service: DEBUG
+    com.restart.gateway_service: DEBUG
     org.springframework.cloud: INFO
     io.github.resilience4j: DEBUG
 ```
@@ -1398,7 +1398,7 @@ logging:
 
 ### Prérequis
 
-1. **Java 17+**
+1. **Java 21+**
 2. **Maven 3.9+**
 3. **Redis** (localhost:6379)
 4. **Consul** (localhost:8500)

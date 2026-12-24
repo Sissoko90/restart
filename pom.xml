@@ -20,7 +20,18 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
 		<!--
-		  4.0.1 -> 4.0.6 : montee de CORRECTIF, decidee sur le rapport de Trivy.
+		  4.0.1 -> 4.0.6 -> 4.0.10 : montees de CORRECTIF, decidees sur les
+		  rapports de Trivy et d'OWASP Dependency-Check.
+
+		  Le pas 4.0.6 -> 4.0.10 (2026-12-16) ferme quatre CVE signalees par
+		  OWASP sur des dependances du socle, toutes portees par la BOM :
+		    CVE-2026-41001/40992  spring-boot (repertoire temp previsible ;
+		                          verification du nom d'hote SSL mail)
+		    CVE-2026-47874        reactor-netty (epuisement memoire, -> 1.3.9)
+		    CVE-2026-49844        log4j-api (MapMessage.asJson, -> 2.25.5)
+		  La cinquieme (CVE-2026-53914, kotlin-stdlib) n'est corrigee par aucun
+		  Boot 4.0.x : voir la propriete kotlin.version plus bas.
+
 
 		  Elle ferme des vulnerabilites qui touchent precisement le metier de
 		  cette plateforme :
@@ -43,11 +54,11 @@
 		  contournements d'authentification dans un service d'authentification ne
 		  se laissent pas en attente.
 		-->
-		<version>4.0.6</version>
+		<version>4.0.10</version>
 		<relativePath/>
 	</parent>
 
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>restart-platform</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>pom</packaging>
@@ -90,15 +101,30 @@
 		-->
 		<module>market-service</module>
 		<module>order-service</module>
+		<module>payment-service</module>
+		<module>geo-service</module>
+		<module>delivery-service</module>
 	</modules>
 
 	<properties>
-		<java.version>17</java.version>
+		<java.version>21</java.version>
 
 		<!-- Spring Cloud : doit rester compatible avec la version de Spring Boot ci-dessus -->
 		<spring-cloud.version>2025.1.4</spring-cloud.version>
 
 		<!-- Bibliothèques transverses -->
+		<!--
+		  jjwt 0.13.0. L'avis GHSA « JWT vulnerable to memory exhaustion through
+		  unbounded JWE decompression » (≤ 0.13.0, 7 alertes Dependabot) NE
+		  S'APPLIQUE PAS ici : le chemin vulnérable est la décompression d'un jeton
+		  CHIFFRÉ (JWE, DEFLATE), que nous ne lisons jamais. Tous les services ne
+		  valident que des JWS SIGNÉS (parseSignedClaims / verifyWith via JWKS) ;
+		  aucune occurrence de parseEncryptedClaims / JweHeader / compressWith /
+		  CompressionCodec dans le dépôt. L'avis ne publie AUCUNE version corrigée
+		  (first_patched_version = n/a) : il n'y a donc rien à monter. Alertes
+		  écartées (motif « not_used », 2026-12-24). Si jjwt publie une 0.14+,
+		  monter la version ICI (épinglage centralisé) la propage à tous les modules.
+		-->
 		<jjwt.version>0.13.0</jjwt.version>
 		<springdoc.version>2.7.0</springdoc.version>
 		<!--
@@ -179,14 +205,15 @@
 		  PostgreSQL 42.7.10, alors que les correctifs publies sont au-dela. Les
 		  trois lignes ci-dessous comblent l'ecart.
 
-		  Ce sont des montees de CORRECTIF dans la meme version mineure. Elles
-		  depassent ce que Boot 4.0.6 a valide, ce qui est le compromis assume
-		  face a trois vulnerabilites CRITIQUES — dont un contournement de
-		  politique de securite dans spring-webflux. Les 2512 tests verifient
-		  l'absence de regression.
+		  Ce sont des montees de CORRECTIF dans la meme version mineure. Depuis
+		  le passage a Boot 4.0.10, elles s'alignent sur la BOM (qui porte
+		  desormais spring-framework 7.0.11 et spring-security 7.0.9) : SANS ces
+		  lignes, la BOM gouvernerait deja ces versions. On les conserve pour
+		  documenter les CVE visees et se premunir d'un futur recul de la BOM.
+		  Les 2512 tests verifient l'absence de regression.
 		-->
 		<!-- CVE-2026-47890 (CRITIQUE), 47892, 41850, 41842 : webflux et framework -->
-		<spring-framework.version>7.0.9</spring-framework.version>
+		<spring-framework.version>7.0.11</spring-framework.version>
 		<!-- CVE-2026-41695, 41716 : spring-data-commons en 4.0.6 -->
 		<spring-data-bom.version>2025.1.6</spring-data-bom.version>
 		<!-- CVE-2026-42198, 54291 : pilote JDBC PostgreSQL -->
@@ -208,7 +235,7 @@
 		  C'est la bibliotheque qui porte TOUTES les chaines d'autorisation de
 		  la plateforme : une faille y vaut pour les dix modules a la fois.
 		-->
-		<spring-security.version>7.0.8</spring-security.version>
+		<spring-security.version>7.0.9</spring-security.version>
 
 		<!--
 		  Les trois suivantes ferment des vulnerabilites TRANSITIVES, invisibles
@@ -236,9 +263,45 @@
 		     version de Boot 4.0.6 ; le correctif est en 4.2.17. -->
 		<netty.version>4.2.20.Final</netty.version>
 		<!-- CVE-2026-40983, 40984 (ELEVEES) : micrometer-core, sur le chemin de
-		     chaque metrique. Correctif en 1.16.6. -->
-		<micrometer.version>1.16.8</micrometer.version>
+		     chaque metrique. Correctif en 1.16.6 ; aligne sur la BOM 4.0.10. -->
+		<micrometer.version>1.16.9</micrometer.version>
 		<testcontainers.version>1.21.4</testcontainers.version>
+		<!--
+		  CVE-2026-53914 (CWE-502, desérialisation non sure) : kotlin-stdlib.
+		  Aucun Boot 4.0.x ne la corrige (tous restent en 2.2.21). C'est une RCE
+		  de l'ENVIRONNEMENT DE COMPILATION Kotlin (metadonnees forgees au build) ;
+		  ce depot est Java 21 pur, sans source ni plugin Kotlin — kotlin-stdlib
+		  n'arrive que transitivement au runtime, donc la faille n'est pas
+		  atteignable ici. On ferme malgre tout le gate OWASP en forcant la
+		  premiere version corrigee, plutot qu'une suppression qui masquerait la
+		  CVE. Propriete exposee par la BOM Spring Boot. -->
+		<kotlin.version>2.4.20</kotlin.version>
+		<!--
+		  Apache HttpComponents, amenes par config-service (serveur Spring Cloud
+		  Config). CVE revelees seulement apres le bump Boot 4.0.10 : tant que
+		  platform-commons echouait sur ses propres CVE, l'analyse OWASP n'allait
+		  jamais jusqu'a config-service. La BOM 4.0.10 epingle httpclient5 5.5.2
+		  et httpcore5 5.3.6, toutes deux vulnerables :
+		    CVE-2026-71290 (9.1) httpclient5 : verification du nom d'hote TLS
+		      silencieusement desactivee sur le transport async -> fixe en 5.6.4
+		    CVE-2026-64607      httpclient5 : fuite de connexion -> fixe en 5.6.3
+		    CVE-2026-54399 (7.5) httpcore5   : en-tetes HTTP/1 non bornes (DoS)
+		    CVE-2026-54428 (7.5) httpcore5-h2: HPACK non borne (DoS) -> 5.4.3
+		  httpcore5.version gouverne aussi httpcore5-h2. On vise les derniers
+		  correctifs alignes : httpclient5 5.6.5 declare httpcore5 5.4.4. -->
+		<httpclient5.version>5.6.5</httpclient5.version>
+		<httpcore5.version>5.4.4</httpcore5.version>
+		<!--
+		  mongodb-driver, amene par media-service (MongoDB reactif). Revele par
+		  l'analyse OWASP full-reactor : la BOM 4.0.10 epingle 5.6.5, vulnerable.
+		    CVE-2026-129932 (9.1) : conflit d'interpretation BSON
+		    CVE-2026-18710  (8.2) : fuite d'identifiants proxy SOCKS5 dans les logs
+		    CVE-2026-88032  (8.2) : reactivestreams / mongodb-crypt
+		  La note officielle MongoDB indique que le pilote Java 5.15 inclut les
+		  correctifs 129931/129932/129933 ; 5.15.0 est donc le minimum sur. Saut
+		  au-dela de ce que Boot 4.0.10 a valide (meme ligne 5.x, API compatible) :
+		  suite media-service + Testcontainers MongoDB verifies apres le bump. -->
+		<mongodb.version>5.15.0</mongodb.version>
 		<!--
 		  Etait declare dans deux modules (media et user) et dans aucun
 		  pluginManagement : les huit autres prenaient la version du parent
@@ -269,6 +332,31 @@
 				<artifactId>snappy-java</artifactId>
 				<version>1.1.10.9</version>
 			</dependency>
+
+			<!--
+			  guava : CVE-2023-2976 (7.1), fichiers temp lisibles par tous dans
+			  FileBackedOutputStream, corrigee en 32.0.0-jre (ferme aussi
+			  CVE-2020-8908, <7). La BOM Spring Boot n'expose PAS de
+			  `guava.version` (verifie : absente du BOM) — epinglage explicite
+			  ICI, sinon ignore. N'entre plus dans gateway (sanitizer retire) ;
+			  seuls les autres modules le tirent, en 33.x via google-cloud.
+			-->
+			<dependency>
+				<groupId>com.google.guava</groupId>
+				<artifactId>guava</artifactId>
+				<version>33.8.0-jre</version>
+			</dependency>
+
+			<!--
+			  kotlin-stdlib-common : CVE-2026-53914 (9.8) reste sur la 1.9.10
+			  transitive (okhttp -> okio). On NE peut PAS l'epingler : en Kotlin
+			  2.x cet artefact n'a plus de JAR (metadonnees seules ; 2.4.20 rend
+			  404 sur le JAR), le code est passe dans kotlin-stdlib — lui bien
+			  monte en 2.4.20 via kotlin.version. La CVE est une RCE de
+			  l'environnement de COMPILATION Kotlin, non atteignable au runtime
+			  d'un projet Java pur -> traitee par suppression motivee (voir
+			  dependency-check-suppressions.xml), seule option sans JAR corrige. -->
+
 
 			<!--
 			  BouncyCastle : CVE CRITIQUE sur bcprov-jdk18on, en 1.81.
@@ -804,4 +892,26 @@
 			</dependencies>
 		</profile>
 	</profiles>
+
+	<!--
+	  Publication de platform-commons (le « SDK » du socle) sur GitHub Packages,
+	  pour qu'un autre projet en depende sans copier le code. SEUL platform-commons
+	  (et ce POM parent, dont il herite) est publie : le workflow
+	  publier-platform-commons.yml cible explicitement ces deux artefacts. Depot
+	  d'accueil actuel : Sissoko90/restart ; il suivra platform-commons vers
+	  restart-platform lors de l'extraction. N'affecte ni la compilation ni les
+	  tests — seulement `mvn deploy`.
+	-->
+	<distributionManagement>
+		<repository>
+			<id>github</id>
+			<name>GitHub Packages Sissoko90/restart</name>
+			<url>https://maven.pkg.github.com/Sissoko90/restart</url>
+		</repository>
+		<snapshotRepository>
+			<id>github</id>
+			<name>GitHub Packages Sissoko90/restart</name>
+			<url>https://maven.pkg.github.com/Sissoko90/restart</url>
+		</snapshotRepository>
+	</distributionManagement>
 </project>

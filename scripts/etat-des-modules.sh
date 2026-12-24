@@ -57,7 +57,7 @@ set -euo pipefail
 RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RACINE"
 
-CHEMIN_CIBLE="gateway-service/src/main/java/com/abdatytch/gateway_service/routing/CheminCible.java"
+CHEMIN_CIBLE="gateway-service/src/main/java/com/restart/gateway_service/routing/CheminCible.java"
 
 # Les modules declares au build, lus dans le POM parent.
 # Deux substitutions explicites, et non `s|</\?module>||g` : le quantificateur

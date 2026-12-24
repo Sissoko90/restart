@@ -1,0 +1,11 @@
+-- ---------------------------------------------------------------------------
+-- V2 : marqueur d'effacement RGPD sur le livreur.
+-- ---------------------------------------------------------------------------
+-- Une fois l'identite d'un livreur anonymisee (RGPD art. 17, voir
+-- LivreurRepository.anonymiserPour), aucune administration ne doit la
+-- ressusciter : ni reecriture du nom/telephone, ni reactivation. Les UPDATE
+-- d'administration (FleetService) sont desormais conditionnes a
+-- anonymise_le IS NULL, et anonymiserPour pose cet horodatage. Une ligne deja
+-- effacee devient donc inerte a l'edition (409), sans etre supprimee : elle
+-- reste referencee par des missions et des lignes de reglement.
+ALTER TABLE livreur ADD COLUMN anonymise_le TIMESTAMP;
