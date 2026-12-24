@@ -22,24 +22,32 @@ public interface TraceLivraisonRepository extends ReactiveCrudRepository<TraceLi
 
     /**
      * Ajoute un point à la piste durable — SAUF si la mission a été marquée
-     * effacée (RGPD). La garde est dans le {@code WHERE EXISTS} de l'INSERT, pas
-     * dans un contrôle applicatif préalable : sans quoi un point arrivé entre la
-     * vérification et l'écriture passerait (course TOCTOU). Une mission dont
-     * {@code trace_effacee_le} est posé n'enregistre plus jamais de piste, même
-     * si le livreur continue d'envoyer sa position.
+     * effacée (RGPD). La garde est dans l'INSERT lui-même, pas dans un contrôle
+     * applicatif préalable qui laisserait passer un point arrivé entre la
+     * vérification et l'écriture.
      *
-     * <p>{@code created_at}/{@code updated_at} sont posés par la base (comme les
-     * autres lignes de piste), d'où l'absence de l'entité ici : on insère des
-     * valeurs, pas un agrégat.
+     * <h3>{@code FOR SHARE OF d} : fermer la course avec l'effacement</h3>
+     *
+     * Un simple {@code WHERE … IS NULL} ne suffit pas : sous {@code READ COMMITTED},
+     * un INSERT en vol qui ne s'est pas encore validé est INVISIBLE au {@code DELETE}
+     * de l'effacement, et son point SURVIVRAIT à l'effacement. En verrouillant la
+     * ligne {@code delivery} en partage, on sérialise les deux : l'UPDATE du
+     * marqueur (verrou exclusif) ATTEND que les INSERT en vol se valident — après
+     * quoi le {@code DELETE} suivant les voit et les retire ; et un INSERT postérieur
+     * au marquage réévalue la condition, ne retient aucune ligne, et n'insère rien.
+     *
+     * <p>{@code created_at}/{@code updated_at} sont posés par la base, d'où l'absence
+     * de l'entité ici : on insère des valeurs, pas un agrégat.
      *
      * @return 1 si le point a été inséré, 0 si la mission est effacée (ou absente).
      */
     @Modifying
     @Query("""
             INSERT INTO delivery_trace (delivery_id, latitude, longitude, releve_le, created_at, updated_at)
-            SELECT :deliveryId, :latitude, :longitude, :releveLe, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-             WHERE EXISTS (SELECT 1 FROM delivery d
-                            WHERE d.id = :deliveryId AND d.trace_effacee_le IS NULL)
+            SELECT d.id, :latitude, :longitude, :releveLe, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+              FROM delivery d
+             WHERE d.id = :deliveryId AND d.trace_effacee_le IS NULL
+               FOR SHARE OF d
             """)
     Mono<Integer> ajouterSiNonEfface(UUID deliveryId, double latitude, double longitude,
                                      LocalDateTime releveLe);
