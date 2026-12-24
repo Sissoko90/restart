@@ -43,10 +43,15 @@ import reactor.core.publisher.Mono;
  * <p>La ligne de règlement n'est pas touchée ici : elle ne porte aucune donnée
  * nominative en propre (montants + référence au livreur, lui-même anonymisé).
  *
- * <p>Pas de transaction englobante (comme market-service) : les deux
- * anonymisations sont indépendantes et idempotentes ; un échec partiel laisse
- * l'événement non acquitté, donc rejoué — ré-écrire des NULL déjà posés est sans
- * effet.
+ * <p>Pas de transaction englobante (comme market-service) : les anonymisations
+ * sont indépendantes et idempotentes ; un échec partiel laisse l'événement non
+ * acquitté, donc rejoué — ré-écrire des valeurs déjà posées est sans effet.
+ *
+ * <p><b>{@code zipDelayError} et non {@code zip}</b> : si une anonymisation
+ * échoue, les autres doivent tout de même s'exécuter (ne pas laisser PLUS de PII
+ * que nécessaire), tout en faisant échouer l'ensemble pour que l'événement soit
+ * rejoué jusqu'à succès complet. Un {@code zip} simple annulerait les frères dès
+ * la première erreur.
  */
 @Service
 @RequiredArgsConstructor
@@ -63,7 +68,7 @@ public class DeliveryErasureService {
      *         adhésion partenaire + invitations), pour le registre de preuve RGPD.
      */
     public Mono<Integer> erase(String subjectId) {
-        return Mono.zip(
+        return Mono.zipDelayError(
                         livraisons.anonymiserDestinationPour(subjectId),
                         livreurs.anonymiserPour(subjectId),
                         partenaires.anonymiserPour(subjectId),

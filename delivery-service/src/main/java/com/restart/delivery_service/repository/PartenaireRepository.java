@@ -131,12 +131,22 @@ public interface PartenaireRepository extends ReactiveCrudRepository<Partenaire,
      * {@code anonymise_le} — après quoi aucune administration ne la réécrit ni ne
      * la réactive. Idempotent ({@code COALESCE} garde le premier horodatage).
      *
+     * <h3>{@code nom} reçoit un marqueur, PAS {@code NULL}</h3>
+     *
+     * La colonne {@code partenaire.nom} est {@code NOT NULL} (contrainte posée à
+     * la création) et le DTO admin la lit comme une chaîne non nulle. Y écrire
+     * {@code NULL} ferait ÉCHOUER l'UPDATE : l'effacement entier serait rejeté,
+     * l'événement Kafka jamais acquitté, donc rejoué sans fin — la PII resterait
+     * en base (échec ouvert RGPD). On écrit donc un marqueur neutre, non nominatif :
+     * l'identité disparaît, la contrainte et le typage tiennent. Les coordonnées,
+     * elles, sont nullables → {@code NULL}.
+     *
      * @return le nombre de partenaires anonymisés (0 ou 1 : {@code auth_user_id} est unique).
      */
     @Modifying
     @Query("""
             UPDATE partenaire
-               SET nom = NULL,
+               SET nom = '(anonymisé)',
                    contact_email = NULL,
                    contact_telephone = NULL,
                    actif = FALSE,
