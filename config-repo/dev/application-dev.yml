@@ -815,13 +815,18 @@ data-retention:
 # données personnelles : un oubli marquerait les demandes terminées à tort.
 erasure:
   # La liste DOIT recenser tout service qui accuse un effacement (tout service
-  # portant un ErasureRequestListener qui émet user.erasure.completed). La
-  # clôture se déclenche quand le nombre d'accusés reçus atteint la TAILLE de
-  # cette liste : trop court, la demande est marquée terminée avant que tous
-  # aient effacé ; trop long (un service listé mais sans listener), elle ne se
-  # clôt jamais. order/market/delivery accusaient déjà sans y figurer (clôture
-  # prématurée) ; geo rejoint le fan-out RGPD. security reste EXCLU (antifraude).
-  expected-services: user-service,media-service,quotas-service,setting-service,interface-service,order-service,market-service,geo-service,delivery-service
+  # portant un écouteur qui émet user.erasure.completed). La clôture compare
+  # désormais l'ENSEMBLE des noms ayant accusé à cette liste (voir
+  # ErasureAcknowledgementListener) : elle n'advient que si TOUS les noms
+  # attendus sont présents. Un service qui accuse sans être listé n'avance donc
+  # plus la clôture (c'était l'ancien défaut : le comptage laissait un service
+  # hors liste combler le rang d'un attendu en retard) ; un service listé mais
+  # sans écouteur maintiendrait la demande ouverte indéfiniment.
+  #
+  # notification-service porte EcouteurDEffacement et accuse : il DOIT figurer
+  # ici. order/market/delivery accusaient déjà ; geo a rejoint le fan-out.
+  # security reste EXCLU (antifraude : il ne doit pas effacer sur simple demande).
+  expected-services: user-service,media-service,quotas-service,setting-service,interface-service,order-service,market-service,geo-service,delivery-service,notification-service
 
 # L'envoi de SMS est-il actif. UNE seule declaration, pour DEUX lecteurs :
 #

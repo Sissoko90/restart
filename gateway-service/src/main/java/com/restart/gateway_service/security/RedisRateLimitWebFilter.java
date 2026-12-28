@@ -427,7 +427,16 @@ public class RedisRateLimitWebFilter implements WebFilter {
         // controle de chemin qui designe moins large que son intention. Le
         // commentaire ci-dessus annoncait « tout l'espace d'authentification
         // anonyme », et il en manquait la moitie.
-        if (path.startsWith("/api/v1/auth/") || path.startsWith("/api/v1/auth-sdk/")) {
+        // /api/v1/oauth2/ (flot machine client_credentials) rejoint cet espace :
+        // POST /oauth2/token s'authentifie par client_id + client_secret en
+        // ANONYME. C'est exactement une cible de bourrage de secret — meme
+        // famille que login. Sans cette ligne, le chemin tombait dans le plafond
+        // laxe final (limiteProtegee). Il porte un secret en clair dans le corps,
+        // jamais de Bearer, donc porteJeton() y est faux : il retombe sur
+        // limitePublique() (5/min), le plafond strict voulu.
+        if (path.startsWith("/api/v1/auth/")
+                || path.startsWith("/api/v1/auth-sdk/")
+                || path.startsWith("/api/v1/oauth2/")) {
             // UNE METHODE SANS EFFET N'EST PAS SOUMISE AU PLAFOND ANONYME.
             //
             // Les 5/min existent contre le bourrage de mots de passe et de

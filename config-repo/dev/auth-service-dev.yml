@@ -406,15 +406,18 @@ oauth2:
   # ------------------------------------------------------------------
   # Sous-cle du bloc oauth2 ci-dessus (NE PAS recreer un second oauth2:
   # racine : SnakeYAML rejette les cles dupliquees et tout le fichier
-  # cesserait de se charger). Amorce par OAuthDemoClientSeeder, UNIQUEMENT
-  # en DEV : ce bloc n'existe que dans config-repo/dev. En prod, ces cles
-  # sont absentes et aucun client demo n'est cree (le seeder ne cree rien
-  # sans client-id ET secret). Le secret vit ici, en configuration dev, et
-  # JAMAIS dans une migration Flyway qui s'executerait aussi en prod.
+  # cesserait de se charger). Amorce par OAuthDemoClientSeeder.
+  #
+  # Le SECRET n'a PAS de valeur par defaut : meme principe que super-admin.
+  # Sans OAUTH2_DEMO_CLIENT_SECRET dans l'environnement (.env, non suivi),
+  # estConfigure() rend faux et AUCUN client demo n'est cree. Un secret en
+  # clair, versionne dans ce fichier, serait un identifiant connu de tous —
+  # inutile en dev, dangereux s'il fuyait vers un environnement reel. Le
+  # secret de dev vit donc dans .env : voir .env.example / OAUTH2_DEMO_CLIENT_SECRET.
   #   client_id : demo-market-reader ; scopes : market:read
   demo-client:
     client-id: ${OAUTH2_DEMO_CLIENT_ID:demo-market-reader}
-    secret: ${OAUTH2_DEMO_CLIENT_SECRET:demo-market-reader-secret-2026}
+    secret: ${OAUTH2_DEMO_CLIENT_SECRET:}
     scopes: ${OAUTH2_DEMO_CLIENT_SCOPES:market:read}
     nom: Client de démonstration — lecture catalogue
 
