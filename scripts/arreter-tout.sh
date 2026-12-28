@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Arrete les services applicatifs de la plateforme Restart (les 12 jars).
+# Arrete TOUS les services applicatifs de la plateforme Restart (les 14 jars,
+# geo-service et delivery-service compris) : le motif pgrep ci-dessous attrape
+# n'importe quel jar `-0.0.1-SNAPSHOT.jar`, donc tout nouveau service est pris
+# en charge sans modification.
 #
 # N'arrete PAS l'infrastructure Docker (PostgreSQL, Consul, Kafka...) ni le
 # serveur de developpement frontend : ceux-la se gerent a part.

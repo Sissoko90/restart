@@ -26,16 +26,31 @@ LOGDIR="${SUPERVISEUR_LOGDIR:-/tmp/restart-logs}"
 mkdir -p "$LOGDIR"
 INTERVALLE="${SUPERVISEUR_INTERVALLE:-30}"
 
+# Java 21 OBLIGATOIRE. Les jars sont compiles en 21 (classe 65.0) ; relances
+# avec un java 17 (ce que /usr/bin/java est souvent), ils echouent par
+# UnsupportedClassVersionError avant tout log. On resout Java 21 explicitement.
+JAVA21_HOME="${JAVA21_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}"
+JAVA_BIN="$JAVA21_HOME/bin/java"
+[ -x "$JAVA_BIN" ] || JAVA_BIN="$(command -v java)"
+
 # service:port — l'ordre vaut pour un démarrage à froid (config d'abord, le
 # gateway en dernier). Pour un redémarrage isolé, l'ordre est sans effet.
+#
+# Ce superviseur surveille la VIE DU PROCESSUS (le port écoute-t-il ?), ce qui
+# est distinct de la MAINTENANCE déclarée depuis l'interface admin : celle-ci ne
+# tue pas le processus (la passerelle répond 503, le jar tourne). Les deux ne se
+# contredisent donc jamais — relancer un processus tombé ne lève pas une
+# maintenance, et poser une maintenance ne fait pas « tomber » le port.
 SERVICES=(
   "config-service:8888"
   "interface-service:8088"
   "auth-service:8082"
   "user-service:8083"
   "notification-service:8086"
+  "geo-service:8084"
   "market-service:8092"
   "order-service:8093"
+  "delivery-service:8095"
   "gateway-service:8081"
 )
 
@@ -60,7 +75,7 @@ while true; do
     fi
 
     journal "$nom (:$port) à l'arrêt — relance"
-    nohup /usr/bin/java -jar "$jar" > "$LOGDIR/$nom.log" 2>&1 &
+    nohup "$JAVA_BIN" -jar "$jar" > "$LOGDIR/$nom.log" 2>&1 &
     disown
   done
   sleep "$INTERVALLE"

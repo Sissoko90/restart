@@ -6,10 +6,17 @@
 # tourner. Si elle est dans Docker :
 #     docker compose -f docker-compose-minimal.yml up -d
 #
-# Ce script ne lance QUE les services applicatifs (les 12 jars Spring Boot),
+# Ce script ne lance QUE les services applicatifs (les 14 jars Spring Boot),
 # dans l'ordre : config-service d'abord (les autres lisent leur configuration
-# chez lui), puis les services metier, puis le gateway en dernier (il route
-# vers les services, autant qu'ils soient la).
+# chez lui), puis les services metier (dont geo-service 8084 et delivery-service
+# 8095), puis le gateway en dernier (il route vers les services, autant qu'ils
+# soient la).
+#
+# NOTE : un service peut etre mis EN MAINTENANCE depuis l'interface admin
+# (SUPER_ADMIN, security-service). Ce n'est PAS un arret de processus : le jar
+# tourne, mais la passerelle repond 503 pour ses chemins jusqu'a la levee. Un
+# service fraichement demarre qui renvoie 503 au gateway n'est donc pas en panne
+# — verifier d'abord les fenetres de maintenance avant de le relancer.
 #
 # Les journaux vont dans logs/<service>.log. Arret : scripts/arreter-tout.sh
 # ============================================================================
@@ -46,6 +53,24 @@ export MINIO_SECRET_KEY=minioadmin
 # les ecrans restent en shimmer. La compression cliente, si besoin, se fait au
 # niveau de la passerelle, pas des services derriere elle.
 export NETTY_COMPRESSION=false
+
+# --- Java 21 OBLIGATOIRE ----------------------------------------------------
+# Les jars sont compiles en Java 21 (version de classe 65.0). Lances avec le
+# `java` 17 du PATH, ils echouent par UnsupportedClassVersionError AVANT le
+# moindre log applicatif (JarLauncher, pas Spring) : symptome opaque. On fige
+# donc Java 21 ici, independamment du PATH de la session, et on echoue vite avec
+# un message clair s'il manque.
+JAVA21_HOME="${JAVA21_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}"
+if [ -x "$JAVA21_HOME/bin/java" ]; then
+  export JAVA_HOME="$JAVA21_HOME"
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+if ! java -version 2>&1 | grep -q 'version "21'; then
+  echo "[!] Java 21 introuvable (JAVA21_HOME=$JAVA21_HOME)."
+  echo "    Les jars sont compiles en 21 ; un java 17 les refuse au lancement."
+  echo "    Installer : brew install openjdk@21  — ou exporter JAVA21_HOME."
+  exit 1
+fi
 
 demarrer() {
   local nom="$1" port="$2"
@@ -93,9 +118,11 @@ demarrer notification-service 8086
 demarrer quotas-service 8089
 demarrer setting-service 8090
 demarrer security-service 8091
+demarrer geo-service 8084
 demarrer market-service 8092
 demarrer order-service 8093
 demarrer payment-service 8094
+demarrer delivery-service 8095
 
 echo "=== 3/3  gateway (la seule porte, port 8081) ==="
 demarrer gateway-service 8081
@@ -105,7 +132,8 @@ echo "Attente de la sante des services cles (jusqu'a 2 min)..."
 attendre_sante gateway-service 8081 90
 for s in auth-service:8082 interface-service:8088 setting-service:8090 \
          market-service:8092 order-service:8093 user-service:8083 \
-         media-service:8087 security-service:8091 payment-service:8094; do
+         media-service:8087 security-service:8091 payment-service:8094 \
+         geo-service:8084 delivery-service:8095; do
   attendre_sante "${s%%:*}" "${s##*:}" 45
 done
 
