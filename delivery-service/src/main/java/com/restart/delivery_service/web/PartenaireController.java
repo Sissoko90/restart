@@ -12,6 +12,7 @@ import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PartenaireResponses.MonAdhesion;
 import com.restart.delivery_service.dto.response.PartenaireResponses.StatsPartenaire;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
+import com.restart.delivery_service.dto.response.SuiviActifResponse;
 import com.restart.delivery_service.service.AdhesionPartenaireService;
 import com.restart.delivery_service.service.InvitationLivreurService;
 import com.restart.delivery_service.service.PartenaireDashboardService;
@@ -19,6 +20,7 @@ import com.restart.delivery_service.service.PartenaireFlotteService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,10 +75,20 @@ public class PartenaireController {
         return AppelantDelivery.identifiant().flatMap(sub -> adhesions.deposerDemande(sub, req));
     }
 
-    /** Mon adhésion et son état (statut, conditions, motif d'un refus). 404 sinon. */
+    /**
+     * Mon adhésion et son état (statut, conditions, motif d'un refus).
+     *
+     * <p>Pas de dossier → <b>204 No Content</b> (et non 404) : l'absence d'adhésion
+     * est un état normal pour un compte qui n'a jamais candidaté, pas une erreur.
+     * Le frontend sonde cet endroit au chargement ; un 404 y ferait aboyer la
+     * console du navigateur sans que rien ne soit cassé.
+     */
     @GetMapping("/moi")
-    public Mono<MonAdhesion> monAdhesion() {
-        return AppelantDelivery.identifiant().flatMap(adhesions::monAdhesion);
+    public Mono<ResponseEntity<MonAdhesion>> monAdhesion() {
+        return AppelantDelivery.identifiant()
+                .flatMap(adhesions::monAdhesion)
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.noContent().build());
     }
 
     // --- Tableau de bord (porté par mon partenaire) ---
@@ -107,6 +119,15 @@ public class PartenaireController {
     @GetMapping("/moi/stats")
     public Mono<StatsPartenaire> mesStats() {
         return AppelantDelivery.identifiant().flatMap(dashboard::mesStats);
+    }
+
+    /**
+     * La carte live de MES missions : celles en cours de livraison confiées à mon
+     * partenaire, avec leur dernière position. {@code GET /deliveries/partenaires/moi/suivi/actifs}
+     */
+    @GetMapping("/moi/suivi/actifs")
+    public Flux<SuiviActifResponse> mesSuivisActifs() {
+        return AppelantDelivery.identifiant().flatMapMany(dashboard::mesSuivisActifs);
     }
 
     // --- Flotte en libre-service (mes livreurs / mes véhicules) ---

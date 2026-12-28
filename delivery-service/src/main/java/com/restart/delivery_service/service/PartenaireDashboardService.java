@@ -4,6 +4,9 @@ import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PartenaireResponses.StatsPartenaire;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
+import com.restart.delivery_service.dto.response.SuiviActifResponse;
+import com.restart.delivery_service.dto.response.SuiviResponse;
+import com.restart.delivery_service.entities.Livraison;
 import com.restart.delivery_service.entities.Partenaire;
 import com.restart.delivery_service.enums.StatutLivraison;
 import com.restart.delivery_service.enums.StatutPartenaire;
@@ -33,19 +36,25 @@ public class PartenaireDashboardService {
 
     private static final int TAILLE_MAX = 200;
 
+    /** Plafond de la carte live du partenaire : un écran, pas un export. */
+    private static final int PLAFOND_SUIVI_ACTIFS = 200;
+
     private final PartenaireRepository partenaires;
     private final LivraisonRepository livraisons;
     private final ReglementLigneRepository reglements;
     private final LivreurRepository livreurs;
+    private final SuiviService suivi;
 
     public PartenaireDashboardService(PartenaireRepository partenaires,
                                       LivraisonRepository livraisons,
                                       ReglementLigneRepository reglements,
-                                      LivreurRepository livreurs) {
+                                      LivreurRepository livreurs,
+                                      SuiviService suivi) {
         this.partenaires = partenaires;
         this.livraisons = livraisons;
         this.reglements = reglements;
         this.livreurs = livreurs;
+        this.suivi = suivi;
     }
 
     /** Mes missions (PARTNER_MANAGED confiées à mon partenaire), paginées. */
@@ -71,6 +80,30 @@ public class PartenaireDashboardService {
         return resoudreActif(sub).flatMapMany(p ->
                 livreurs.findByPartenaireIdOrderByCreatedAtDesc(p.getId()))
                 .map(FleetService::versLivreurDetail);
+    }
+
+    /**
+     * La carte live de MES missions : celles dans la fenêtre de suivi confiées à
+     * mon partenaire, avec leur dernière position et leur destination. Exige un
+     * partenaire ACTIF (comme les missions : elles portent les PII de l'acheteur).
+     * Positions lues en parallèle borné ; mission sans relevé = position nulle.
+     */
+    public Flux<SuiviActifResponse> mesSuivisActifs(String sub) {
+        return resoudreActif(sub).flatMapMany(p ->
+                livraisons.missionsEnSuiviDuPartenaire(p.getId(), PLAFOND_SUIVI_ACTIFS)
+                        .flatMap(mission -> suivi.derniere(mission.getId())
+                                .map(pos -> versSuiviActif(mission, pos))
+                                .defaultIfEmpty(versSuiviActif(mission, null)), 8));
+    }
+
+    private static SuiviActifResponse versSuiviActif(Livraison mission,
+                                                     com.restart.delivery_service.dto.response.PositionResponse pos) {
+        SuiviResponse.Destination dest =
+                (mission.getDestLatitude() != null && mission.getDestLongitude() != null)
+                        ? new SuiviResponse.Destination(mission.getDestLatitude(), mission.getDestLongitude())
+                        : null;
+        return new SuiviActifResponse(mission.getId(), mission.getReferenceUnique(),
+                mission.getStatut(), pos, dest, mission.getLivreurId());
     }
 
     /** Mes indicateurs agrégés. */

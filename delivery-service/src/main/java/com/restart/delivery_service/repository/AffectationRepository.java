@@ -100,4 +100,21 @@ public interface AffectationRepository extends ReactiveCrudRepository<Affectatio
              WHERE delivery_id = :deliveryId AND statut = 'OFFERTE' AND id <> :sauf
             """)
     Mono<Integer> expirerAutresOffres(UUID deliveryId, UUID sauf);
+
+    /**
+     * Révoque TOUTES les affectations encore vives d'une mission — l'offre acceptée
+     * comme les offres en attente — lors d'une RÉAFFECTATION. Nécessaire pour libérer
+     * l'index unique partiel (une seule {@code ACCEPTEE} par mission) : sans cela, une
+     * nouvelle acceptation entrerait en collision avec l'ancienne. Les lignes closes
+     * restent au registre (historique d'affectation).
+     *
+     * @return le nombre d'affectations révoquées.
+     */
+    @Modifying
+    @Query("""
+            UPDATE affectation
+               SET statut = 'EXPIREE', updated_at = CURRENT_TIMESTAMP
+             WHERE delivery_id = :deliveryId AND statut IN ('OFFERTE', 'ACCEPTEE')
+            """)
+    Mono<Integer> revoquerActives(UUID deliveryId);
 }

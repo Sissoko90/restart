@@ -142,7 +142,11 @@ delivery:
     poids-proximite: ${DELIVERY_DISPATCH_POIDS_PROXIMITE:120}
     proximite-rayon-metres: ${DELIVERY_DISPATCH_PROXIMITE_RAYON:5000}
     proximite-rayon-minutes: ${DELIVERY_DISPATCH_PROXIMITE_RAYON_MIN:20}
-    position-fraicheur-secondes: ${DELIVERY_DISPATCH_POSITION_FRAICHEUR:120}
+    # Fraîcheur des positions (TTL Redis). En PROD, court (la position sert au
+    # routage : une position périmée ne doit pas router). En DEV/démo, allongé —
+    # sans flux GPS continu, un TTL de 120 s faisait disparaître les livreurs de
+    # la carte au bout de 2 min. Repasser à ~120 en prod via la variable d'env.
+    position-fraicheur-secondes: ${DELIVERY_DISPATCH_POSITION_FRAICHEUR:86400}
     version: ${DELIVERY_DISPATCH_VERSION:v1}
     balayage-ms: ${DELIVERY_DISPATCH_BALAYAGE_MS:60000}
   # Preuve OTP : longueur et durée de vie du code de remise.

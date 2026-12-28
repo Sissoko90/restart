@@ -1,11 +1,15 @@
 package com.restart.delivery_service.web;
 
 import com.restart.delivery_service.dto.response.AffectationResponse;
+import com.restart.delivery_service.dto.response.DispatchLivreurResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
 import com.restart.delivery_service.dto.response.StatistiquesLivraison;
+import com.restart.delivery_service.dto.response.SuiviActifResponse;
+import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.enums.StatutLivraison;
 import com.restart.delivery_service.exception.DeliveryException;
+import com.restart.delivery_service.service.DispatchConsoleService;
 import com.restart.delivery_service.service.LivraisonService;
 import com.restart.delivery_service.service.StatistiquesLivraisonService;
 import com.restart.delivery_service.util.AppelantDelivery;
@@ -37,11 +41,14 @@ public class AdminDeliveryController {
 
     private final LivraisonService livraisons;
     private final StatistiquesLivraisonService statistiques;
+    private final DispatchConsoleService dispatchConsole;
 
     public AdminDeliveryController(LivraisonService livraisons,
-                                   StatistiquesLivraisonService statistiques) {
+                                   StatistiquesLivraisonService statistiques,
+                                   DispatchConsoleService dispatchConsole) {
         this.livraisons = livraisons;
         this.statistiques = statistiques;
+        this.dispatchConsole = dispatchConsole;
     }
 
     /** Liste filtrable par statut, paginée (plus récente d'abord). */
@@ -68,10 +75,42 @@ public class AdminDeliveryController {
         return statistiques.tableauDeBord(fenetre);
     }
 
+    /**
+     * La carte « toutes missions » : les missions dans la fenêtre de suivi, avec
+     * leur dernière position et leur destination, en UN appel. Pour la vue
+     * d'ensemble temps réel de la console. {@code GET /admin/deliveries/suivi/actifs}
+     */
+    @GetMapping("/suivi/actifs")
+    public Flux<SuiviActifResponse> suiviActifs() {
+        return livraisons.suiviActifs();
+    }
+
+    /**
+     * La carte des LIVREURS de la console de dispatch : tous les livreurs actifs
+     * (flotte interne et partenaires), avec leur statut libre/occupé, le type de
+     * leur véhicule (pour le filtre moto/voiture) et leur dernière position.
+     * {@code GET /admin/deliveries/dispatch/livreurs}
+     */
+    @GetMapping("/dispatch/livreurs")
+    public Flux<DispatchLivreurResponse> carteLivreurs() {
+        return dispatchConsole.carteLivreurs();
+    }
+
     /** Détail d'une mission (sans restriction de portée : vue admin). */
     @GetMapping("/{id}")
     public Mono<LivraisonResponse> detail(@PathVariable UUID id) {
         return livraisons.voirAdmin(id);
+    }
+
+    /**
+     * Le suivi en direct pour la carte de la console : statut, dernière position
+     * du livreur, ETA, destination et piste parcourue. Vue admin — pas de contrôle
+     * de portée (l'admin supervise toutes les missions). Hors fenêtre de course :
+     * statut + destination seuls. {@code GET /admin/deliveries/{id}/suivi}
+     */
+    @GetMapping("/{id}/suivi")
+    public Mono<SuiviResponse> suivi(@PathVariable UUID id) {
+        return livraisons.suiviAdmin(id);
     }
 
     /** Les offres d'affectation d'une mission. */
@@ -113,6 +152,18 @@ public class AdminDeliveryController {
     @PostMapping("/{id}/dispatch-auto")
     public Mono<List<AffectationResponse>> dispatchAuto(@PathVariable UUID id) {
         return AppelantDelivery.identifiant().flatMap(parQui -> livraisons.dispatchAuto(id, parQui));
+    }
+
+    /**
+     * RÉAFFECTER : reprendre une mission AFFECTEE à son livreur et la remettre au
+     * vivier (redispatchable). Pour le dispatcheur en cas de panne / accident /
+     * retard. {@code POST /admin/deliveries/{id}/reaffecter?motif=}
+     */
+    @PostMapping("/{id}/reaffecter")
+    public Mono<LivraisonResponse> reaffecter(
+            @PathVariable UUID id,
+            @RequestParam(required = false) @Size(max = 300) String motif) {
+        return AppelantDelivery.identifiant().flatMap(parQui -> livraisons.reaffecter(id, parQui, motif));
     }
 
     /** Clôturer une mission livrée : pose la ligne de règlement (à régler). */

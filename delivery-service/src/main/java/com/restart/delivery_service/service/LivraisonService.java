@@ -12,6 +12,7 @@ import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.LivreurResponse;
 import com.restart.delivery_service.dto.response.OffreLivreurResponse;
 import com.restart.delivery_service.dto.response.PointTrace;
+import com.restart.delivery_service.dto.response.SuiviActifResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
 import com.restart.delivery_service.entities.Affectation;
 import com.restart.delivery_service.entities.Livraison;
@@ -186,8 +187,9 @@ public class LivraisonService {
      * enregistré — c'est ce que le portail interroge pour savoir s'il a lieu d'être.
      */
     public Mono<LivreurResponse> monProfilLivreur(String sub) {
+        // Mono VIDE si l'appelant n'est pas livreur : le contrôleur en fait un 204
+        // (sonde de chargement, absence normale), et non un 404.
         return livreurs.findByAuthUserId(sub)
-                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .map(l -> new LivreurResponse(l.getId(), l.getNom(),
                         !Boolean.FALSE.equals(l.getActif()),
                         l.getTypePrestation() == null ? null : l.getTypePrestation().name()));
@@ -394,6 +396,55 @@ public class LivraisonService {
                 .map(LivraisonService::versLivraison);
     }
 
+    /**
+     * Le suivi en direct vu de la console d'exploitation : même agrégat que
+     * {@link #suivi(UUID, String)} (statut, position, ETA, destination, piste),
+     * mais SANS le contrôle de périmètre IDOR — l'admin n'est ni l'acheteur ni le
+     * livreur affecté, il supervise toutes les missions. 404 si la mission
+     * n'existe pas. Hors fenêtre de suivi : statut + destination seuls, ni
+     * position ni ETA ni piste (purgés à la sortie de course), comme côté acheteur.
+     */
+    public Mono<SuiviResponse> suiviAdmin(UUID id) {
+        return livraisons.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> {
+                    StatutLivraison statut = mission.getStatut();
+                    SuiviResponse.Destination destination = destinationDe(mission);
+                    if (!statut.suiviPertinent()) {
+                        return Mono.just(new SuiviResponse(statut, false, null, null, destination, List.of()));
+                    }
+                    return suivi.trace(mission.getId()).flatMap(trace ->
+                            suivi.derniere(mission.getId())
+                                    .flatMap(pos -> etaDepuis(mission, pos)
+                                            .map(eta -> new SuiviResponse(statut, true, pos, eta, destination, trace))
+                                            .defaultIfEmpty(new SuiviResponse(statut, true, pos, null, destination, trace)))
+                                    .defaultIfEmpty(new SuiviResponse(statut, true, null, null, destination, trace)));
+                });
+    }
+
+    /**
+     * La carte « toutes missions » de la console : chaque mission dans la fenêtre
+     * de suivi, avec sa dernière position (lue en Redis) et sa destination. Vue
+     * d'ensemble — ni ETA ni piste par mission (trop coûteux pour un écran qui
+     * n'affiche que des pastilles ; le détail reste à un clic). Les positions sont
+     * lues en parallèle borné ; une mission sans relevé sort avec une position
+     * nulle (la carte ne la situe pas, mais elle reste comptée).
+     */
+    public Flux<SuiviActifResponse> suiviActifs() {
+        return livraisons.missionsEnSuivi(PLAFOND_SUIVI_ACTIFS)
+                .flatMap(mission -> suivi.derniere(mission.getId())
+                        .map(pos -> versSuiviActif(mission, pos))
+                        .defaultIfEmpty(versSuiviActif(mission, null)), 8);
+    }
+
+    private static SuiviActifResponse versSuiviActif(Livraison mission, PositionResponse pos) {
+        return new SuiviActifResponse(mission.getId(), mission.getReferenceUnique(),
+                mission.getStatut(), pos, destinationDe(mission), mission.getLivreurId());
+    }
+
+    /** Plafond de la carte d'ensemble : un écran d'exploitation, pas un export. */
+    private static final int PLAFOND_SUIVI_ACTIFS = 200;
+
     public Flux<LivraisonResponse> lister(StatutLivraison statut, int page, int taille) {
         PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(200, taille)));
         Flux<Livraison> source = (statut == null)
@@ -423,6 +474,14 @@ public class LivraisonService {
     public Mono<List<AffectationResponse>> dispatchAuto(UUID id, String parQui) {
         return dispatch.dispatcherAuto(id, parQui)
                 .map(offres -> offres.stream().map(LivraisonService::versAffectation).toList());
+    }
+
+    /**
+     * Réaffecte une mission AFFECTEE : la reprend à son livreur et la remet au
+     * vivier (redispatchable). Délègue au moteur de dispatch, projette l'état remis.
+     */
+    public Mono<LivraisonResponse> reaffecter(UUID id, String parQui, String motif) {
+        return dispatch.reaffecter(id, parQui, motif).map(LivraisonService::versLivraison);
     }
 
     public Mono<LivraisonResponse> cloturer(UUID id, String parQui) {

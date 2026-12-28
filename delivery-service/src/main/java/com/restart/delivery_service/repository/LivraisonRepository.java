@@ -35,6 +35,19 @@ public interface LivraisonRepository extends ReactiveCrudRepository<Livraison, U
             """)
     Flux<Livraison> missionsActivesDuLivreur(UUID livreurId);
 
+    /**
+     * Les identifiants de livreurs qui portent une mission ACTIVE en ce moment
+     * (affectée, collectée, en livraison) — une ligne par mission. La console de
+     * dispatch les agrège (comptage par livreur) pour cercler « occupé » celui qui
+     * livre et « libre » celui qui ne livre pas. Un seul passage, pas de N+1.
+     */
+    @Query("""
+            SELECT livreur_id FROM delivery
+             WHERE livreur_id IS NOT NULL
+               AND statut IN ('AFFECTEE', 'COLLECTEE', 'EN_LIVRAISON')
+            """)
+    Flux<UUID> livreursEnMission();
+
     Flux<Livraison> findByBoutiqueIdOrderByCreatedAtDesc(UUID boutiqueId);
 
     Flux<Livraison> findAllByOrderByCreatedAtDesc(Pageable pageable);
@@ -141,6 +154,34 @@ public interface LivraisonRepository extends ReactiveCrudRepository<Livraison, U
              LIMIT :plafond
             """)
     Flux<Livraison> aDispatcher(int plafond);
+
+    /**
+     * Les missions dans la FENÊTRE DE SUIVI (affectée, collectée, en livraison) :
+     * celles dont une position de livreur peut vivre. Alimente la carte « toutes
+     * missions » de la console, qui situe d'un coup d'œil tout ce qui roule. Bornée
+     * par {@code plafond} — un écran d'exploitation, pas un export exhaustif.
+     */
+    @Query("""
+            SELECT * FROM delivery
+             WHERE statut IN ('AFFECTEE', 'COLLECTEE', 'EN_LIVRAISON')
+             ORDER BY priorite DESC, created_at
+             LIMIT :plafond
+            """)
+    Flux<Livraison> missionsEnSuivi(int plafond);
+
+    /**
+     * Les missions en suivi confiées à UN partenaire : même fenêtre que
+     * {@link #missionsEnSuivi(int)}, restreinte à ses livraisons, pour la carte
+     * live de SON tableau de bord (IDOR — il ne voit que les siennes).
+     */
+    @Query("""
+            SELECT * FROM delivery
+             WHERE partenaire_id = :partenaireId
+               AND statut IN ('AFFECTEE', 'COLLECTEE', 'EN_LIVRAISON')
+             ORDER BY priorite DESC, created_at
+             LIMIT :plafond
+            """)
+    Flux<Livraison> missionsEnSuiviDuPartenaire(UUID partenaireId, int plafond);
 
     /**
      * Les missions livrées dont le délai de clôture est écoulé. La clôture pose

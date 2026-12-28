@@ -386,6 +386,58 @@ public class DispatchService {
     }
 
     // ------------------------------------------------------------------
+    // Réaffectation (admin / dispatcheur)
+    // ------------------------------------------------------------------
+
+    /**
+     * RÉAFFECTE une mission déjà affectée : la retire à son livreur et la remet au
+     * vivier ({@code AFFECTEE → PRETE_RETRAIT}), prête à être redispatchée (manuel
+     * ou auto). Pour le dispatcheur quand un livreur a un problème (panne, accident,
+     * retard) et qu'il faut qu'« un autre livreur le rejoigne » sans perdre la
+     * livraison.
+     *
+     * <h3>Possible seulement avant la collecte</h3>
+     *
+     * On n'autorise la reprise qu'au stade {@code AFFECTEE} : une fois le colis
+     * COLLECTE, il est physiquement chez le livreur — le reprendre est une opération
+     * terrain, pas un clic. Tout autre statut → 409.
+     *
+     * <h3>Trois gestes dans UNE transaction</h3>
+     *
+     * (1) la transition par la machine — qui, au passage, LIBÈRE la charge du
+     * livreur (sortie du suivi) et purge sa position ; (2) la révocation des
+     * affectations encore vives (l'{@code ACCEPTEE} comprise) pour rouvrir l'index
+     * unique partiel ; (3) l'effacement des ressources posées (livreur / véhicule /
+     * partenaire). L'ancien partenaire, s'il y en avait un, est averti (best-effort).
+     */
+    @Transactional
+    public Mono<Livraison> reaffecter(UUID deliveryId, String parQui, String motif) {
+        String raison = (motif == null || motif.isBlank())
+                ? "Réaffectation par l'administration"
+                : motif;
+        return livraisons.findById(deliveryId)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(mission -> {
+                    if (mission.getStatut() != StatutLivraison.AFFECTEE) {
+                        return Mono.error(DeliveryException.conflit(
+                                "Réaffectation possible seulement sur une mission AFFECTEE "
+                                        + "(pas encore collectée) — statut " + mission.getStatut()));
+                    }
+                    UUID ancienPartenaire = mission.getPartenaireId();
+                    return machine.faireAvancer(mission, StatutLivraison.PRETE_RETRAIT,
+                                    parQui, RoleDeTransition.ADMIN, raison)
+                            .flatMap(prete -> affectations.revoquerActives(deliveryId)
+                                    .then(livraisons.assignerRessources(deliveryId, null, null, null))
+                                    .then(webhooks.enfiler(ancienPartenaire, "mission.reaffectee",
+                                            java.util.Map.of(
+                                                    "evenement", "mission.reaffectee",
+                                                    "deliveryId", deliveryId,
+                                                    "motif", raison)))
+                                    .then(livraisons.findById(deliveryId)));
+                });
+    }
+
+    // ------------------------------------------------------------------
     // Garde-fous & utilitaires
     // ------------------------------------------------------------------
 
@@ -527,7 +579,30 @@ public class DispatchService {
             return Mono.just(java.util.Optional.empty());
         }
         return livreurs.findById(livreurId)
-                .map(l -> java.util.Optional.ofNullable(l.getVehiculeId()))
+                .flatMap(l -> {
+                    UUID vehiculeId = l.getVehiculeId();
+                    if (vehiculeId == null) {
+                        // Pas de véhicule rattaché : légitime (coursier sans
+                        // véhicule enregistré, mission qui n'en exige pas).
+                        return Mono.just(java.util.Optional.<UUID>empty());
+                    }
+                    // Un véhicule INDISPONIBLE ne doit JAMAIS être lié à une
+                    // mission. Le dispatch a pu retenir le livreur avant que son
+                    // véhicule tombe en panne, ou l'admin l'a immobilisé depuis.
+                    // On exige actif = TRUE ET etat = ACTIF : deux verrous censés
+                    // aller de pair mais qui peuvent diverger (une réactivation
+                    // côté partenaire remet actif sans resynchroniser l'état) — on
+                    // reste donc fail-closed. On REFUSE (409) plutôt que de livrer
+                    // avec un véhicule inutilisable. Référence pendante (véhicule
+                    // supprimé) : aucune liaison, pas de refus.
+                    return vehicules.findById(vehiculeId)
+                            .flatMap(v -> (Boolean.TRUE.equals(v.getActif())
+                                            && v.getEtat() == com.restart.delivery_service.enums.EtatVehicule.ACTIF)
+                                    ? Mono.just(java.util.Optional.of(vehiculeId))
+                                    : Mono.<java.util.Optional<UUID>>error(DeliveryException.conflit(
+                                            "Véhicule indisponible (inactif ou en panne) : affectation refusée")))
+                            .defaultIfEmpty(java.util.Optional.empty());
+                })
                 .defaultIfEmpty(java.util.Optional.empty());
     }
 
