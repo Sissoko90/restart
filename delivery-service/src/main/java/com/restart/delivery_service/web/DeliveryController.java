@@ -1,9 +1,11 @@
 package com.restart.delivery_service.web;
 
+import com.restart.delivery_service.dto.request.EvaluationRequest;
 import com.restart.delivery_service.dto.request.PositionRequest;
 import com.restart.delivery_service.dto.request.RemiseRequest;
 import com.restart.delivery_service.dto.response.AffectationResponse;
 import com.restart.delivery_service.dto.response.EtaResponse;
+import com.restart.delivery_service.dto.response.EvaluationResponses.EvaluationResponse;
 import com.restart.delivery_service.dto.response.ItineraireResponse;
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.LivreurResponse;
@@ -11,11 +13,13 @@ import com.restart.delivery_service.dto.response.OffreLivreurResponse;
 import com.restart.delivery_service.dto.response.PointTrace;
 import com.restart.delivery_service.dto.response.PositionResponse;
 import com.restart.delivery_service.dto.response.SuiviResponse;
+import com.restart.delivery_service.service.EvaluationService;
 import com.restart.delivery_service.service.LivraisonService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,9 +53,11 @@ import java.util.UUID;
 public class DeliveryController {
 
     private final LivraisonService livraisons;
+    private final EvaluationService evaluations;
 
-    public DeliveryController(LivraisonService livraisons) {
+    public DeliveryController(LivraisonService livraisons, EvaluationService evaluations) {
         this.livraisons = livraisons;
+        this.evaluations = evaluations;
     }
 
     /** Ma mission (acheteur destinataire) ou ma course (livreur affecté). 404 sinon. */
@@ -68,10 +74,19 @@ public class DeliveryController {
 
     // --- Livreur : son portail (découvrir offres et missions) ---
 
-    /** Mon profil de livreur. 404 si l'appelant n'est pas un livreur enregistré. */
+    /**
+     * Mon profil de livreur.
+     *
+     * <p>Appelant pas (encore) livreur → <b>204 No Content</b> (et non 404) :
+     * c'est une sonde de chargement du frontend, et ne pas être livreur est un
+     * état normal, pas une erreur à faire aboyer la console du navigateur.
+     */
     @GetMapping("/livreurs/moi")
-    public Mono<LivreurResponse> monProfilLivreur() {
-        return AppelantDelivery.identifiant().flatMap(livraisons::monProfilLivreur);
+    public Mono<ResponseEntity<LivreurResponse>> monProfilLivreur() {
+        return AppelantDelivery.identifiant()
+                .flatMap(livraisons::monProfilLivreur)
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.noContent().build());
     }
 
     /** Mes offres d'affectation encore ouvertes, chacune avec sa mission. */
@@ -213,5 +228,31 @@ public class DeliveryController {
     @GetMapping("/{id}/trace")
     public Mono<List<PointTrace>> trace(@PathVariable UUID id) {
         return AppelantDelivery.identifiant().flatMap(sub -> livraisons.rejeuTrace(id, sub));
+    }
+
+    // --- Acheteur : noter le livreur de MA course terminée ---
+
+    /**
+     * Je note le livreur de MA course livrée : quatre critères (propreté,
+     * satisfaction, délai, habillement) de 1 à 5, et un commentaire facultatif.
+     * 400 si la course n'est pas terminée, 404 hors périmètre, 409 si déjà notée.
+     */
+    @PostMapping("/{id}/evaluation")
+    public Mono<EvaluationResponse> evaluer(@PathVariable UUID id,
+                                            @Valid @RequestBody EvaluationRequest demande) {
+        return AppelantDelivery.identifiant().flatMap(sub -> evaluations.evaluer(id, sub, demande));
+    }
+
+    /**
+     * L'évaluation que j'ai déjà posée sur MA course, s'il y en a une. Rendu vide
+     * (200 sans corps) tant que je n'ai pas noté — l'écran de suivi s'en sert pour
+     * décider d'afficher le formulaire de notation ou le récapitulatif.
+     */
+    @GetMapping("/{id}/evaluation")
+    public Mono<ResponseEntity<EvaluationResponse>> monEvaluation(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant()
+                .flatMap(sub -> evaluations.monEvaluation(id, sub))
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.noContent().build());
     }
 }
