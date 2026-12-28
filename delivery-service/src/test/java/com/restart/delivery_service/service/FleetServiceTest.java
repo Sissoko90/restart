@@ -42,8 +42,9 @@ class FleetServiceTest {
     }
 
     private LivreurCreate creation(String authUserId) {
-        return new LivreurCreate(authUserId, "Moussa Traoré", "+22370000001",
-                TypePrestation.INTERNAL_FLEET, null, null, 3, null);
+        return new LivreurCreate(authUserId, "Moussa Traoré", null, "+22370000001",
+                null, null, null, null, TypePrestation.INTERNAL_FLEET, null, null, null, 3, null,
+                null, null);
     }
 
     @Test
@@ -84,12 +85,13 @@ class FleetServiceTest {
     @DisplayName("modifier un livreur absent répond 404")
     void modifierAbsent() {
         UUID id = UUID.randomUUID();
-        when(livreurs.majExploitation(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(livreurs.majExploitation(any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(0));
         when(livreurs.findById(id)).thenReturn(Mono.empty());
 
-        LivreurUpdate maj = new LivreurUpdate("Awa", null,
-                TypePrestation.INTERNAL_FLEET, null, null, null, null);
+        LivreurUpdate maj = new LivreurUpdate("Awa", null, null, null, null, null, null,
+                TypePrestation.INTERNAL_FLEET, null, null, null, null, null, null, null);
 
         StepVerifier.create(service.modifierLivreur(id, maj))
                 .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())
@@ -105,15 +107,16 @@ class FleetServiceTest {
         UUID id = UUID.randomUUID();
         // L'UPDATE gardé (anonymise_le IS NULL) ne touche aucune ligne,
         // mais la ligne existe encore (conservée pour la comptabilité).
-        when(livreurs.majExploitation(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(livreurs.majExploitation(any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(0));
         Livreur efface = new Livreur();
         efface.setId(id);
         efface.setAuthUserId("u-efface");
         when(livreurs.findById(id)).thenReturn(Mono.just(efface));
 
-        LivreurUpdate maj = new LivreurUpdate("Nom réécrit", "+22399999999",
-                TypePrestation.INTERNAL_FLEET, null, null, null, null);
+        LivreurUpdate maj = new LivreurUpdate("Nom réécrit", null, "+22399999999", null, null, null, null,
+                TypePrestation.INTERNAL_FLEET, null, null, null, null, null, null, null);
 
         StepVerifier.create(service.modifierLivreur(id, maj))
                 .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())

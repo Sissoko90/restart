@@ -1,5 +1,6 @@
 package com.restart.delivery_service.entities;
 
+import com.restart.delivery_service.enums.EtatVehicule;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.relational.core.mapping.Column;
@@ -27,6 +28,9 @@ public class Vehicule extends BaseEntity {
     @Column("partenaire_id")
     private UUID partenaireId;
 
+    /** Le numéro de flotte, UNIQUE (« chiffre unique »), libéré à la suppression. */
+    private String numero;
+
     private String type;
 
     private String immatriculation;
@@ -34,5 +38,42 @@ public class Vehicule extends BaseEntity {
     @Column("capacite_poids_grammes")
     private Integer capacitePoidsGrammes;
 
+    /** Couleur, pour distinguer deux véhicules de même type sur le terrain. */
+    private String couleur;
+
+    /** Photo du véhicule (URL ou référence média) ; nul = illustration du type. */
+    @Column("photo_ref")
+    private String photoRef;
+
+    /** Le numéro de carte grise (certificat d'immatriculation), tel qu'enregistré. */
+    @Column("carte_grise")
+    private String carteGrise;
+
+    /** Document téléversé de la carte grise (documentId media-service). */
+    @Column("carte_grise_ref")
+    private String carteGriseRef;
+
+    /** Le numéro de vignette (fiscale / de stationnement) en cours. */
+    private String vignette;
+
+    /** Document téléversé de la vignette (documentId media-service). */
+    @Column("vignette_ref")
+    private String vignetteRef;
+
+    /** Où le véhicule est garé / rattaché (dépôt, zone) — référence / numéro. */
+    private String stationnement;
+
+    /** Document téléversé de l'autorisation de stationnement (documentId media-service). */
+    @Column("stationnement_ref")
+    private String stationnementRef;
+
+    /**
+     * L'interrupteur du DISPATCH : seul un véhicule actif est candidat. Reste la
+     * porte opérationnelle même avec {@link #etat} — INACTIF comme PANNE le posent
+     * à {@code FALSE}.
+     */
     private Boolean actif = true;
+
+    /** L'état d'exploitation lisible : ACTIF | INACTIF | PANNE (voir {@link EtatVehicule}). */
+    private EtatVehicule etat = EtatVehicule.ACTIF;
 }

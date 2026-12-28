@@ -7,7 +7,9 @@ import com.restart.delivery_service.dto.request.FleetRequests.VehiculeUpdate;
 import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
 import com.restart.delivery_service.dto.response.FleetResponses.Vehicule;
 import com.restart.delivery_service.entities.Livreur;
+import com.restart.delivery_service.enums.EtatVehicule;
 import com.restart.delivery_service.exception.DeliveryException;
+import com.restart.delivery_service.exception.RefusExplique;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.VehiculeRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -56,13 +58,17 @@ public class FleetService {
     // Livreurs
     // ------------------------------------------------------------------
 
-    /** La flotte, paginée. {@code actif} filtre l'activité quand il est fourni. */
-    public Flux<LivreurDetail> listerLivreurs(Boolean actif, int page, int taille) {
-        PageRequest pageable = PageRequest.of(Math.max(0, page), borneTaille(taille));
-        Flux<Livreur> source = (actif == null)
-                ? livreurs.findAllByOrderByCreatedAtDesc(pageable)
-                : livreurs.findByActifOrderByCreatedAtDesc(actif, pageable);
-        return source.map(FleetService::versLivreurDetail);
+    /**
+     * La flotte, paginée, avec FILTRES facultatifs (tout vide = tous) : par nom,
+     * prénom, téléphone (sous-chaînes), et par état ({@code actif} / {@code banni}
+     * quand fournis). Les livreurs anonymisés (RGPD) sont exclus.
+     */
+    public Flux<LivreurDetail> listerLivreurs(String q, Boolean actif, Boolean banni,
+                                              int page, int taille) {
+        int limit = borneTaille(taille);
+        int offset = Math.max(0, page) * limit;
+        return livreurs.rechercher(vide(q), actif, banni, limit, offset)
+                .map(FleetService::versLivreurDetail);
     }
 
     public Mono<LivreurDetail> voirLivreur(UUID id) {
@@ -74,18 +80,34 @@ public class FleetService {
     /** Enregistre un livreur en rattachant un compte auth. 409 si déjà rattaché. */
     @Transactional
     public Mono<LivreurDetail> creerLivreur(LivreurCreate req) {
-        return livreurs.existsByAuthUserId(req.authUserId())
+        String sub = (req.authUserId() == null || req.authUserId().isBlank())
+                ? null
+                : req.authUserId().trim();
+        // Compte facultatif : pas de contrôle d'unicité s'il n'y en a pas.
+        Mono<Boolean> dejaRattache = sub == null ? Mono.just(false) : livreurs.existsByAuthUserId(sub);
+        return validerPermis(req.vehiculeId(), req.permis())
+                .then(validerVehiculeLibre(req.vehiculeId(), null))
+                .then(dejaRattache)
                 .flatMap(existe -> Boolean.TRUE.equals(existe)
-                        ? Mono.<Livreur>error(DeliveryException.conflit("Ce compte est déjà un livreur"))
+                        ? Mono.<Livreur>error(RefusExplique.conflit("Ce compte est déjà un livreur"))
                         : Mono.defer(() -> {
                             Livreur l = new Livreur();
-                            l.setAuthUserId(req.authUserId());
+                            l.setAuthUserId(sub);
                             l.setNom(req.nom());
+                            l.setPrenom(req.prenom());
                             l.setTelephone(req.telephone());
+                            l.setEmail(req.email());
+                            l.setPieceIdentite(req.pieceIdentite());
+                            l.setPieceIdentiteRef(req.pieceIdentiteRef());
+                            l.setPhotoProfil(req.photoProfil());
+                            l.setPermis(req.permis());
+                            l.setPermisRef(req.permisRef());
                             l.setActif(true);
+                            l.setBanni(false);
                             l.setTypePrestation(req.typePrestation());
                             l.setPartenaireId(req.partenaireId());
                             l.setZoneBaseId(req.zoneBaseId());
+                            l.setBoutiqueId(req.boutiqueId());
                             l.setCapaciteMax(req.capaciteMax());
                             l.setChargeCourante(0);
                             l.setVehiculeId(req.vehiculeId());
@@ -94,8 +116,44 @@ public class FleetService {
                         }))
                 // Course concurrente : l'index unique tranche la seconde insertion.
                 .onErrorResume(DataIntegrityViolationException.class, e ->
-                        Mono.error(DeliveryException.conflit("Ce compte est déjà un livreur")))
+                        Mono.error(RefusExplique.conflit("Ce compte est déjà un livreur")))
                 .map(FleetService::versLivreurDetail);
+    }
+
+    /**
+     * Le permis est OBLIGATOIRE si le véhicule affecté est une voiture ; facultatif
+     * sinon. Contrôle croisé : on lit le type du véhicule affecté. Véhicule non
+     * affecté ou introuvable → aucune exigence (l'affectation elle-même est libre).
+     */
+    private Mono<Void> validerPermis(UUID vehiculeId, String permis) {
+        boolean aPermis = permis != null && !permis.isBlank();
+        if (vehiculeId == null || aPermis) {
+            return Mono.empty();
+        }
+        return vehicules.findById(vehiculeId)
+                .flatMap(v -> "VOITURE".equalsIgnoreCase(v.getType())
+                        ? Mono.<Void>error(RefusExplique.conflit(
+                                "Le permis est obligatoire pour un livreur affecté à une voiture"))
+                        : Mono.<Void>empty())
+                .then();
+    }
+
+    /**
+     * UN VÉHICULE → UN SEUL LIVREUR. Avant d'affecter {@code vehiculeId} à un
+     * livreur, on refuse (409) s'il est déjà tenu par un AUTRE livreur. À la
+     * création {@code exclureLivreurId} est nul ; à la modification il vaut l'id du
+     * livreur édité (qui peut garder son propre véhicule). Pas de véhicule = rien à
+     * vérifier. Le contrôle croise {@link LivreurRepository#comptageAutresLivreursSurVehicule}.
+     */
+    private Mono<Void> validerVehiculeLibre(UUID vehiculeId, UUID exclureLivreurId) {
+        if (vehiculeId == null) {
+            return Mono.empty();
+        }
+        return livreurs.comptageAutresLivreursSurVehicule(vehiculeId, exclureLivreurId)
+                .flatMap(n -> n > 0
+                        ? Mono.<Void>error(RefusExplique.conflit(
+                                "Ce véhicule est déjà affecté à un autre livreur"))
+                        : Mono.empty());
     }
 
     /**
@@ -105,10 +163,44 @@ public class FleetService {
      */
     @Transactional
     public Mono<LivreurDetail> modifierLivreur(UUID id, LivreurUpdate req) {
-        return livreurs.majExploitation(id, req.nom(), req.telephone(),
-                        req.typePrestation().name(), req.partenaireId(),
-                        req.zoneBaseId(), req.capaciteMax(), req.vehiculeId())
+        return validerPermis(req.vehiculeId(), req.permis())
+                .then(validerVehiculeLibre(req.vehiculeId(), id))
+                .then(livreurs.majExploitation(id, req.nom(), req.prenom(), req.telephone(),
+                        req.email(), req.pieceIdentite(), req.pieceIdentiteRef(), req.photoProfil(),
+                        req.permis(), req.permisRef(),
+                        req.typePrestation().name(), req.partenaireId(), req.zoneBaseId(),
+                        req.boutiqueId(), req.capaciteMax(), req.vehiculeId()))
                 .flatMap(lignes -> lignes > 0 ? voirLivreur(id) : refusEcritureLivreur(id));
+    }
+
+    /** Bannit un livreur (plus fort qu'une désactivation ; hors dispatch, marqué). */
+    @Transactional
+    public Mono<LivreurDetail> bannirLivreur(UUID id) {
+        return livreurs.bannir(id)
+                .flatMap(lignes -> lignes > 0 ? voirLivreur(id) : refusEcritureLivreur(id));
+    }
+
+    /**
+     * Supprime un livreur — SEULEMENT s'il n'est référencé par rien. Rattaché à des
+     * missions ({@code delivery.livreur_id}) ou à un véhicule ({@code vehicule.livreur_id},
+     * clé étrangère), on REFUSE (409) et on oriente vers désactiver / bannir. Un
+     * livreur créé par erreur et jamais engagé, lui, part.
+     */
+    @Transactional
+    public Mono<Void> supprimerLivreur(UUID id) {
+        return livreurs.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(l -> livreurs.comptageMissionsLivreur(id))
+                .flatMap(n -> n > 0
+                        ? Mono.<Void>error(RefusExplique.conflit(
+                                "Ce livreur est rattaché à des missions : désactivez-le ou bannissez-le "
+                                        + "plutôt que de le supprimer"))
+                        : livreurs.deleteById(id))
+                // Clé étrangère vehicule.livreur_id : un véhicule le référence encore.
+                .onErrorResume(DataIntegrityViolationException.class, e ->
+                        Mono.error(RefusExplique.conflit(
+                                "Ce livreur est rattaché à un véhicule ou à des missions : désactivez-le "
+                                        + "ou bannissez-le plutôt que de le supprimer")));
     }
 
     /**
@@ -131,7 +223,7 @@ public class FleetService {
     private Mono<LivreurDetail> refusEcritureLivreur(UUID id) {
         return livreurs.findById(id)
                 .flatMap(l -> Mono.<LivreurDetail>error(
-                        DeliveryException.conflit("Ce livreur a été effacé (RGPD) et n'est plus modifiable")))
+                        RefusExplique.conflit("Ce livreur a été effacé (RGPD) et n'est plus modifiable")))
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()));
     }
 
@@ -139,13 +231,17 @@ public class FleetService {
     // Véhicules
     // ------------------------------------------------------------------
 
-    /** Les véhicules, paginés. {@code livreurId} restreint à un livreur quand fourni. */
-    public Flux<Vehicule> listerVehicules(UUID livreurId, int page, int taille) {
-        PageRequest pageable = PageRequest.of(Math.max(0, page), borneTaille(taille));
-        Flux<com.restart.delivery_service.entities.Vehicule> source = (livreurId == null)
-                ? vehicules.findAllByOrderByCreatedAtDesc(pageable)
-                : vehicules.findByLivreurIdOrderByCreatedAtDesc(livreurId, pageable);
-        return source.map(FleetService::versVehicule);
+    /**
+     * Les véhicules, paginés, avec FILTRES facultatifs (tout vide = tous) : par
+     * livreur, par type, par état, par couleur (sous-chaîne) et par plaque
+     * (sous-chaîne). {@code page}/{@code taille} bornent la fenêtre.
+     */
+    public Flux<Vehicule> listerVehicules(UUID livreurId, String etat, String q,
+                                          int page, int taille) {
+        int limit = borneTaille(taille);
+        int offset = Math.max(0, page) * limit;
+        return vehicules.rechercher(livreurId, vide(etat), vide(q), limit, offset)
+                .map(FleetService::versVehicule);
     }
 
     public Mono<Vehicule> voirVehicule(UUID id) {
@@ -154,26 +250,61 @@ public class FleetService {
                 .map(FleetService::versVehicule);
     }
 
+    /**
+     * Enregistre un véhicule. Le NUMÉRO de flotte est unique : fourni, il est
+     * contrôlé (409 si déjà pris) ; absent (portail partenaire), un numéro unique
+     * est généré. L'index unique en base tranche en dernier ressort une course
+     * concurrente ({@link DataIntegrityViolationException} → 409). Un véhicule neuf
+     * est ACTIF.
+     */
     @Transactional
     public Mono<Vehicule> creerVehicule(VehiculeCreate req) {
-        com.restart.delivery_service.entities.Vehicule v = new com.restart.delivery_service.entities.Vehicule();
-        v.setType(req.type());
-        v.setImmatriculation(req.immatriculation());
-        v.setCapacitePoidsGrammes(req.capacitePoidsGrammes());
-        v.setLivreurId(req.livreurId());
-        v.setPartenaireId(req.partenaireId());
-        v.setActif(true);
-        v.preparerAvantEcriture();
-        return vehicules.save(v).map(FleetService::versVehicule);
+        String numero = (req.numero() == null || req.numero().isBlank())
+                ? "V-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase()
+                : req.numero().trim();
+        return vehicules.existsByNumero(numero)
+                .flatMap(existe -> Boolean.TRUE.equals(existe)
+                        ? Mono.<com.restart.delivery_service.entities.Vehicule>error(
+                                RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé"))
+                        : Mono.defer(() -> {
+                            com.restart.delivery_service.entities.Vehicule v =
+                                    new com.restart.delivery_service.entities.Vehicule();
+                            v.setNumero(numero);
+                            v.setType(req.type());
+                            v.setImmatriculation(req.immatriculation());
+                            v.setCapacitePoidsGrammes(req.capacitePoidsGrammes());
+                            v.setCouleur(req.couleur());
+                            v.setPhotoRef(req.photoRef());
+                            v.setCarteGrise(req.carteGrise());
+                            v.setCarteGriseRef(req.carteGriseRef());
+                            v.setVignette(req.vignette());
+                            v.setVignetteRef(req.vignetteRef());
+                            v.setStationnement(req.stationnement());
+                            v.setStationnementRef(req.stationnementRef());
+                            v.setLivreurId(req.livreurId());
+                            v.setPartenaireId(req.partenaireId());
+                            v.setActif(true);
+                            v.setEtat(EtatVehicule.ACTIF);
+                            v.preparerAvantEcriture();
+                            return vehicules.save(v);
+                        }))
+                .onErrorResume(DataIntegrityViolationException.class, e ->
+                        Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")))
+                .map(FleetService::versVehicule);
     }
 
     @Transactional
     public Mono<Vehicule> modifierVehicule(UUID id, VehiculeUpdate req) {
-        return vehicules.majExploitation(id, req.type(), req.immatriculation(),
-                        req.capacitePoidsGrammes(), req.livreurId())
+        return vehicules.majExploitation(id, req.numero(), req.type(), req.immatriculation(),
+                        req.capacitePoidsGrammes(), req.couleur(), req.photoRef(),
+                        req.carteGrise(), req.carteGriseRef(), req.vignette(), req.vignetteRef(),
+                        req.stationnement(), req.stationnementRef(), req.livreurId())
                 .flatMap(lignes -> lignes > 0
                         ? voirVehicule(id)
-                        : Mono.error(DeliveryException.introuvable()));
+                        : Mono.error(DeliveryException.introuvable()))
+                // Numéro repris par un autre véhicule : l'index unique le refuse.
+                .onErrorResume(DataIntegrityViolationException.class, e ->
+                        Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")));
     }
 
     @Transactional
@@ -184,6 +315,34 @@ public class FleetService {
                         : Mono.error(DeliveryException.introuvable()));
     }
 
+    /** Signale une PANNE : le véhicule sort du dispatch (réparer = réactiver). */
+    @Transactional
+    public Mono<Vehicule> signalerPanneVehicule(UUID id) {
+        return vehicules.definirEtat(id, EtatVehicule.PANNE.name(), false)
+                .flatMap(lignes -> lignes > 0
+                        ? voirVehicule(id)
+                        : Mono.error(DeliveryException.introuvable()));
+    }
+
+    /**
+     * Supprime un véhicule — mais SEULEMENT s'il n'est référencé par rien. Un
+     * véhicule rattaché à des missions ({@code delivery.vehicule_id}) ou à un
+     * livreur casserait des références et de l'historique : on REFUSE (409) et on
+     * oriente vers « désactiver » ou « panne ». Un véhicule créé par erreur et
+     * jamais utilisé, lui, part — et son numéro de flotte redevient disponible.
+     */
+    @Transactional
+    public Mono<Void> supprimerVehicule(UUID id) {
+        return vehicules.findById(id)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(v -> Mono.zip(vehicules.comptageMissions(id), vehicules.comptageLivreurs(id)))
+                .flatMap(compte -> (compte.getT1() > 0 || compte.getT2() > 0)
+                        ? Mono.<Void>error(RefusExplique.conflit(
+                                "Ce véhicule est rattaché à des missions ou à un livreur : "
+                                        + "désactivez-le ou mettez-le en panne plutôt que de le supprimer"))
+                        : vehicules.deleteById(id));
+    }
+
     // ------------------------------------------------------------------
     // Utilitaires & projections
     // ------------------------------------------------------------------
@@ -192,21 +351,32 @@ public class FleetService {
         return Math.max(1, Math.min(TAILLE_MAX, taille));
     }
 
+    /** Normalise un filtre texte : vide/blanc → nul (le filtre ne s'applique pas). */
+    private static String vide(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
+    }
+
     static LivreurDetail versLivreurDetail(Livreur l) {
         return new LivreurDetail(
-                l.getId(), l.getAuthUserId(), l.getNom(), l.getTelephone(),
+                l.getId(), l.getAuthUserId(), l.getNom(), l.getPrenom(), l.getTelephone(),
+                l.getEmail(), l.getPieceIdentite(), l.getPieceIdentiteRef(), l.getPhotoProfil(),
+                l.getPermis(), l.getPermisRef(),
                 !Boolean.FALSE.equals(l.getActif()),
+                Boolean.TRUE.equals(l.getBanni()),
                 l.getTypePrestation() == null ? null : l.getTypePrestation().name(),
-                l.getPartenaireId(), l.getZoneBaseId(), l.getCapaciteMax(),
+                l.getPartenaireId(), l.getZoneBaseId(), l.getBoutiqueId(), l.getCapaciteMax(),
                 l.getChargeCourante() == null ? 0 : l.getChargeCourante(),
                 l.getVehiculeId(), l.getCreatedAt(), l.getUpdatedAt());
     }
 
     static Vehicule versVehicule(com.restart.delivery_service.entities.Vehicule v) {
         return new Vehicule(
-                v.getId(), v.getLivreurId(), v.getPartenaireId(), v.getType(),
+                v.getId(), v.getLivreurId(), v.getPartenaireId(), v.getNumero(), v.getType(),
                 v.getImmatriculation(), v.getCapacitePoidsGrammes(),
+                v.getCouleur(), v.getPhotoRef(), v.getCarteGrise(), v.getCarteGriseRef(),
+                v.getVignette(), v.getVignetteRef(), v.getStationnement(), v.getStationnementRef(),
                 !Boolean.FALSE.equals(v.getActif()),
+                v.getEtat() == null ? null : v.getEtat().name(),
                 v.getCreatedAt(), v.getUpdatedAt());
     }
 }

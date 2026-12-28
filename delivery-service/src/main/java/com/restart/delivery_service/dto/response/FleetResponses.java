@@ -19,11 +19,20 @@ public final class FleetResponses {
             UUID id,
             String authUserId,
             String nom,
+            String prenom,
             String telephone,
+            String email,
+            String pieceIdentite,
+            String pieceIdentiteRef,
+            String photoProfil,
+            String permis,
+            String permisRef,
             boolean actif,
+            boolean banni,
             String typePrestation,
             UUID partenaireId,
             UUID zoneBaseId,
+            UUID boutiqueId,
             Integer capaciteMax,
             Integer chargeCourante,
             UUID vehiculeId,
@@ -31,15 +40,25 @@ public final class FleetResponses {
             LocalDateTime updatedAt) {
     }
 
-    /** Un véhicule de la flotte. */
+    /** Un véhicule de la flotte, fiche complète (vue admin). */
     public record Vehicule(
             UUID id,
             UUID livreurId,
             UUID partenaireId,
+            String numero,
             String type,
             String immatriculation,
             Integer capacitePoidsGrammes,
+            String couleur,
+            String photoRef,
+            String carteGrise,
+            String carteGriseRef,
+            String vignette,
+            String vignetteRef,
+            String stationnement,
+            String stationnementRef,
             boolean actif,
+            String etat,
             LocalDateTime createdAt,
             LocalDateTime updatedAt) {
     }

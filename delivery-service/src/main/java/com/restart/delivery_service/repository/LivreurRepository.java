@@ -40,6 +40,20 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
             """)
     Flux<Livreur> candidats(String typePrestation);
 
+    /**
+     * Tous les livreurs ACTIFS et non anonymisés, pour la carte de la console de
+     * dispatch (flotte interne ET partenaires confondus — le dispatcheur les voit
+     * tous). Pas de filtre de capacité : un livreur saturé reste affiché, cerclé
+     * « occupé ». Bornée au raisonnable par l'appelant.
+     */
+    @Query("""
+            SELECT * FROM livreur
+             WHERE actif = TRUE
+               AND anonymise_le IS NULL
+             ORDER BY nom, prenom
+            """)
+    Flux<Livreur> actifsPourCarte();
+
     /** Ajuste la charge courante (contrainte dure de capacité du dispatch). */
     @Modifying
     @Query("""
@@ -69,19 +83,30 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     @Query("""
             UPDATE livreur
                SET nom = :nom,
+                   prenom = :prenom,
                    telephone = :telephone,
+                   email = :email,
+                   piece_identite = :pieceIdentite,
+                   piece_identite_ref = :pieceIdentiteRef,
+                   photo_profil = :photoProfil,
+                   permis = :permis,
+                   permis_ref = :permisRef,
                    type_prestation = :typePrestation,
                    partenaire_id = :partenaireId,
                    zone_base_id = :zoneBaseId,
+                   boutique_id = :boutiqueId,
                    capacite_max = :capaciteMax,
                    vehicule_id = :vehiculeId,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND anonymise_le IS NULL
             """)
-    Mono<Integer> majExploitation(UUID id, String nom, String telephone,
+    Mono<Integer> majExploitation(UUID id, String nom, String prenom, String telephone,
+                                  String email, String pieceIdentite, String pieceIdentiteRef,
+                                  String photoProfil, String permis, String permisRef,
                                   String typePrestation, UUID partenaireId,
-                                  UUID zoneBaseId, Integer capaciteMax, UUID vehiculeId);
+                                  UUID zoneBaseId, UUID boutiqueId, Integer capaciteMax,
+                                  UUID vehiculeId);
 
     /**
      * (Dés)activation ADMINISTRATIVE d'un livreur. Gardée sur
@@ -102,11 +127,74 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
             UPDATE livreur
                SET actif = :actif,
                    suspendu_par_admin = NOT :actif,
+                   banni = (banni AND NOT :actif),
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND anonymise_le IS NULL
             """)
     Mono<Integer> definirActif(UUID id, boolean actif);
+
+    /**
+     * BANNIT un livreur : plus fort qu'une désactivation. Pose {@code banni} et
+     * {@code suspendu_par_admin}, retire du dispatch ({@code actif = FALSE}). Un
+     * banni ne se relève que par une réactivation admin explicite (voir
+     * {@link #definirActif(UUID, boolean)} qui lève le ban quand {@code actif = TRUE}).
+     * Gardé sur {@code anonymise_le IS NULL}.
+     *
+     * @return le nombre de lignes modifiées (0 ou 1).
+     */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET banni = TRUE,
+                   actif = FALSE,
+                   suspendu_par_admin = TRUE,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND anonymise_le IS NULL
+            """)
+    Mono<Integer> bannir(UUID id);
+
+    /**
+     * Recherche paginée, filtres facultatifs (tout nul = tous). UN SEUL terme de
+     * recherche {@code q} (sous-chaîne insensible à la casse) couvre à la fois le
+     * nom, le prénom, le téléphone et l'e-mail — une seule barre de recherche à
+     * l'écran, comme « Comptes et rôles ». {@code actif} et {@code banni}, quand
+     * fournis, filtrent l'état. Les lignes anonymisées (RGPD) sont exclues — elles
+     * n'ont plus d'identité à présenter.
+     */
+    @Query("""
+            SELECT * FROM livreur
+             WHERE anonymise_le IS NULL
+               AND (:actif IS NULL OR actif = :actif)
+               AND (:banni IS NULL OR banni = :banni)
+               AND (:q IS NULL
+                    OR LOWER(COALESCE(nom, '')) LIKE LOWER('%' || :q || '%')
+                    OR LOWER(COALESCE(prenom, '')) LIKE LOWER('%' || :q || '%')
+                    OR COALESCE(telephone, '') LIKE '%' || :q || '%'
+                    OR LOWER(COALESCE(email, '')) LIKE LOWER('%' || :q || '%'))
+             ORDER BY created_at DESC
+             LIMIT :limit OFFSET :offset
+            """)
+    Flux<Livreur> rechercher(String q, Boolean actif, Boolean banni, int limit, int offset);
+
+    /** Combien de MISSIONS référencent ce livreur (delivery.livreur_id). */
+    @Query("SELECT COUNT(*) FROM delivery WHERE livreur_id = :id")
+    Mono<Long> comptageMissionsLivreur(UUID id);
+
+    /**
+     * Combien d'AUTRES livreurs (non anonymisés) tiennent déjà ce véhicule. Garde
+     * l'unicité « un véhicule → un seul livreur » : à la création {@code exclureId}
+     * est nul (on compte tous les porteurs), à la modification il vaut l'id du
+     * livreur édité (on ne se compte pas soi-même). {@code > 0} = véhicule déjà pris.
+     */
+    @Query("""
+            SELECT COUNT(*) FROM livreur
+             WHERE vehicule_id = :vehiculeId
+               AND anonymise_le IS NULL
+               AND (:exclureId IS NULL OR id <> :exclureId)
+            """)
+    Mono<Long> comptageAutresLivreursSurVehicule(UUID vehiculeId, UUID exclureId);
 
     /**
      * Variante PORTÉE PARTENAIRE de {@link #majExploitation}. Le périmètre est

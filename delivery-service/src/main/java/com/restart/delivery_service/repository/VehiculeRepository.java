@@ -35,15 +35,77 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
     @Modifying
     @Query("""
             UPDATE vehicule
-               SET type = :type,
+               SET numero = :numero,
+                   type = :type,
                    immatriculation = :immatriculation,
                    capacite_poids_grammes = :capacitePoidsGrammes,
+                   couleur = :couleur,
+                   photo_ref = :photoRef,
+                   carte_grise = :carteGrise,
+                   carte_grise_ref = :carteGriseRef,
+                   vignette = :vignette,
+                   vignette_ref = :vignetteRef,
+                   stationnement = :stationnement,
+                   stationnement_ref = :stationnementRef,
                    livreur_id = :livreurId,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
             """)
-    Mono<Integer> majExploitation(UUID id, String type, String immatriculation,
-                                  Integer capacitePoidsGrammes, UUID livreurId);
+    Mono<Integer> majExploitation(UUID id, String numero, String type, String immatriculation,
+                                  Integer capacitePoidsGrammes, String couleur, String photoRef,
+                                  String carteGrise, String carteGriseRef, String vignette,
+                                  String vignetteRef, String stationnement, String stationnementRef,
+                                  UUID livreurId);
+
+    /** Le numéro de flotte est-il déjà pris ? (contrôle amont, message clair). */
+    Mono<Boolean> existsByNumero(String numero);
+
+    /**
+     * Signale une PANNE (ou lève une panne vers un autre état). Pose {@code etat} et
+     * aligne {@code actif} : seul {@code ACTIF} laisse un véhicule candidat au
+     * dispatch. Ne touche pas {@code suspendu_par_admin} — une panne est un fait
+     * d'exploitation, pas une sanction administrative.
+     *
+     * @return le nombre de lignes modifiées (0 = introuvable, 1 = fait).
+     */
+    @Modifying
+    @Query("""
+            UPDATE vehicule
+               SET etat = :etat,
+                   actif = :actif,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+            """)
+    Mono<Integer> definirEtat(UUID id, String etat, boolean actif);
+
+    /**
+     * Recherche paginée, filtres facultatifs (tout nul = tous). UN SEUL terme
+     * {@code q} (sous-chaîne insensible à la casse) couvre le numéro de flotte,
+     * l'immatriculation, la couleur et le type — une seule barre de recherche à
+     * l'écran, comme « Comptes et rôles ». {@code livreurId} et {@code etat}, quand
+     * fournis, restent des filtres exacts.
+     */
+    @Query("""
+            SELECT * FROM vehicule
+             WHERE (:livreurId IS NULL OR livreur_id = :livreurId)
+               AND (:etat IS NULL OR etat = :etat)
+               AND (:q IS NULL
+                    OR LOWER(COALESCE(numero, '')) LIKE LOWER('%' || :q || '%')
+                    OR LOWER(COALESCE(immatriculation, '')) LIKE LOWER('%' || :q || '%')
+                    OR LOWER(COALESCE(couleur, '')) LIKE LOWER('%' || :q || '%')
+                    OR LOWER(COALESCE(type, '')) LIKE LOWER('%' || :q || '%'))
+             ORDER BY created_at DESC
+             LIMIT :limit OFFSET :offset
+            """)
+    Flux<Vehicule> rechercher(UUID livreurId, String etat, String q, int limit, int offset);
+
+    /** Combien de MISSIONS référencent ce véhicule (clé étrangère delivery.vehicule_id). */
+    @Query("SELECT COUNT(*) FROM delivery WHERE vehicule_id = :id")
+    Mono<Long> comptageMissions(UUID id);
+
+    /** Combien de LIVREURS pointent ce véhicule (pas de FK imposée côté livreur). */
+    @Query("SELECT COUNT(*) FROM livreur WHERE vehicule_id = :id")
+    Mono<Long> comptageLivreurs(UUID id);
 
     /**
      * (Dés)activation ADMINISTRATIVE d'un véhicule. Pose {@code suspendu_par_admin}
@@ -58,6 +120,7 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
             UPDATE vehicule
                SET actif = :actif,
                    suspendu_par_admin = NOT :actif,
+                   etat = CASE WHEN :actif THEN 'ACTIF' ELSE 'INACTIF' END,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
             """)

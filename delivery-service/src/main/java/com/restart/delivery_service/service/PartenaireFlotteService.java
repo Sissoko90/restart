@@ -100,9 +100,14 @@ public class PartenaireFlotteService {
     public Mono<Vehicule> ajouterVehicule(String sub, VehiculeDuPartenaire req) {
         return resoudreId(sub).flatMap(partId ->
                 verifierLivreur(req.livreurId(), partId).then(Mono.defer(() ->
+                        /* Numéro de flotte et champs de fiche (couleur, photo, carte
+                           grise, vignette, stationnement) absents du portail partenaire
+                           pour l'instant : numéro nul → FleetService en génère un
+                           unique. Le reste reste à null. */
                         flotte.creerVehicule(new VehiculeCreate(
-                                req.type(), req.immatriculation(),
-                                req.capacitePoidsGrammes(), req.livreurId(), partId)))));
+                                null, req.type(), req.immatriculation(),
+                                req.capacitePoidsGrammes(), null, null, null, null, null,
+                                req.livreurId(), partId, null, null, null)))));
     }
 
     /** Modifie un de MES véhicules (UPDATE gardé sur mon partenaire ; 404 sinon). */

@@ -28,9 +28,41 @@ public class Livreur extends BaseEntity {
 
     private String nom;
 
+    /** Prénom (le nom seul ne suffit pas à l'exploitation). */
+    private String prenom;
+
     private String telephone;
 
+    /** E-mail, facultatif. */
+    private String email;
+
+    /** Pièce d'identité enregistrée (numéro / référence). */
+    @Column("piece_identite")
+    private String pieceIdentite;
+
+    /** Document téléversé de la pièce d'identité (documentId media-service). */
+    @Column("piece_identite_ref")
+    private String pieceIdentiteRef;
+
+    /** Photo de profil (documentId media-service, ou URL héritée). */
+    @Column("photo_profil")
+    private String photoProfil;
+
+    /** Permis de conduire — exigé si le véhicule affecté est une voiture. */
+    private String permis;
+
+    /** Document téléversé du permis (documentId media-service). */
+    @Column("permis_ref")
+    private String permisRef;
+
+    /** Affinité boutique (commandes de cette boutique dirigées vers ce livreur). */
+    @Column("boutique_id")
+    private UUID boutiqueId;
+
     private Boolean actif = true;
+
+    /** Bannissement : plus fort qu'une désactivation ; hors dispatch, marqué. */
+    private Boolean banni = false;
 
     @Column("type_prestation")
     private TypePrestation typePrestation = TypePrestation.INTERNAL_FLEET;
