@@ -270,6 +270,33 @@ public class DocumentTypeSeeder implements CommandLineRunner {
                 false, false, false, null, null, 0),
 
             createDocType("TAX_CLEARANCE", "Quitus fiscal", DocumentCategory.BUSINESS,
+                false, false, false, null, null, 0),
+
+            // ================================================================
+            // FLOTTE SanKadi (delivery-service) — livreurs et véhicules gérés
+            // par l'admin. Ces entités N'ONT PAS de compte (authUserId nullable) :
+            // c'est l'ADMIN qui dépose la pièce. Ces types sont donc laissés
+            // UNIVERSELS (aucune affectation de rôle dans getInitialRoleAssignments),
+            // ce qui — par la règle « un type sans affectation active est universel »
+            // de DocumentTypeValidationService — autorise tout compte authentifié,
+            // dont l'admin, à les déposer. delivery stocke le documentId retourné
+            // dans une colonne dédiée (photo_profil/photo_ref, *_ref) ; le NUMÉRO
+            // de la pièce, lui, reste sur l'entité de flotte. Non signables : ce
+            // sont des pièces internes, lues via le téléchargement admin, jamais
+            // par un lien public (contrairement aux images de vitrine).
+            createDocType("PHOTO_LIVREUR", "Photo de livreur", DocumentCategory.PROFESSIONAL,
+                false, false, false, null, null, 0),
+            createDocType("PHOTO_VEHICULE", "Photo de véhicule", DocumentCategory.VEHICLE,
+                false, false, false, null, null, 0),
+            createDocType("CARTE_GRISE", "Carte grise (flotte)", DocumentCategory.VEHICLE,
+                false, false, false, null, null, 0),
+            createDocType("VIGNETTE", "Vignette (flotte)", DocumentCategory.VEHICLE,
+                false, false, false, null, null, 0),
+            createDocType("STATIONNEMENT", "Autorisation de stationnement", DocumentCategory.VEHICLE,
+                false, false, false, null, null, 0),
+            createDocType("PIECE_LIVREUR", "Pièce d'identité (livreur flotte)", DocumentCategory.IDENTITY,
+                false, false, false, null, null, 0),
+            createDocType("PERMIS_LIVREUR", "Permis de conduire (livreur flotte)", DocumentCategory.PROFESSIONAL,
                 false, false, false, null, null, 0)
         );
     }
@@ -459,7 +486,7 @@ public class DocumentTypeSeeder implements CommandLineRunner {
             .availableCategories(availableCategories)
             .categoriesWithoutExpiration(categoriesWithoutExpiration)
             .defaultValidityYears(validityYears)
-            .acceptedMimeTypes(Arrays.asList("image/jpeg", "image/png", "image/jpg", "application/pdf"))
+            .acceptedMimeTypes(Arrays.asList("image/jpeg", "image/png", "image/jpg", "image/webp", "application/pdf"))
             .maxFileSizeMB(10)
             .isActive(true)
             .build();

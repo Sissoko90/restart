@@ -383,7 +383,13 @@ public class DocumentServiceImpl implements DocumentService {
         // clair sur fond blanc est normal. Mais une image ILLISIBLE (corrompue) ou
         // FRANCHEMENT FLOUE n'a rien à faire sur la vitrine : contrôle de NETTETÉ
         // dédié (variance de Laplacien, seuil photo permissif).
-        if (ctx.type.imagePublique()) {
+        //
+        // `qualitePhoto()` (et non `imagePublique()`) : une photo de livreur ou de
+        // véhicule est une PHOTO d'affichage, jugée sur la netteté seule — jamais
+        // sur la résolution « document » (800×600), inadaptée à un cliché pris au
+        // téléphone. Le reste du pipeline (filigrane, stockage) reste piloté par
+        // `imagePublique()` : ces photos de flotte ne changent pas de stockage.
+        if (ctx.type.qualitePhoto()) {
             return qualityService.analyzeImageSharpness(ctx.donnees)
                 .flatMap(net -> {
                     if (!net.decodable()) {

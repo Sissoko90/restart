@@ -107,6 +107,28 @@ public record TypeDeDocumentResolu(
     }
 
     /**
+     * Photos d'AFFICHAGE non publiques (flotte) : une photo de profil de livreur
+     * ou de véhicule, prise au téléphone (p. ex. 550×339), est légitime. Ce ne
+     * sont pas des pièces scannées dont la lisibilité exigerait une résolution
+     * « document » (800×600). Elles ne sont pas pour autant {@code imagePublique}
+     * — elles restent servies par blob admin, sans toucher au stockage ni au
+     * filigrane : seul le CONTRÔLE DE QUALITÉ doit les traiter comme des photos.
+     */
+    private static final java.util.Set<String> PHOTOS_AFFICHAGE =
+            java.util.Set.of("PHOTO_LIVREUR", "PHOTO_VEHICULE");
+
+    /**
+     * Faut-il juger ce type sur la NETTETÉ seule (comme une photo) plutôt que sur
+     * la résolution/contraste/lisibilité (comme une pièce scannée) ? Vrai pour les
+     * images publiques (logo, couverture, photo de produit) ET pour les photos
+     * d'affichage de la flotte. Un scan légal (carte grise, permis, pièce) reste,
+     * lui, soumis au contrôle « document » strict.
+     */
+    public boolean qualitePhoto() {
+        return imagePublique || PHOTOS_AFFICHAGE.contains(code);
+    }
+
+    /**
      * Ce type MIME est-il accepté <b>par ce type de document</b> ?
      *
      * <p>La liste globale de {@code StorageConstants} s'applique de toute façon,
