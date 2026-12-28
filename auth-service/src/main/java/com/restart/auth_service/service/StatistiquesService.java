@@ -57,8 +57,28 @@ public class StatistiquesService {
             FROM users
             """;
 
-    private static final String PAR_ROLE =
-            "SELECT role, COUNT(*) AS n FROM users GROUP BY role ORDER BY n DESC";
+    /*
+     * Comptes par rôle — TOUS les rôles réellement portés, pas seulement le rôle
+     * principal. Un compte cumule un rôle principal (colonne {@code users.role},
+     * « USER » par défaut) ET des rôles affectés ({@code user_role_assignments} :
+     * MERCHANT, ADMIN, transporteur…). Ne grouper que sur {@code users.role} ne
+     * montrait donc que « USER » et « SUPER_ADMIN » et masquait tous les autres.
+     *
+     * On UNIT donc les deux sources en paires DISTINCTES (compte, rôle) — l'UNION
+     * (et non UNION ALL) déduplique le cas où le même rôle est à la fois principal
+     * et affecté — puis on compte par rôle. Un compte est ainsi compté une fois
+     * par rôle distinct qu'il détient réellement. Seuls les rôles affectés ACTIFS
+     * entrent (une affectation révoquée ne compte plus).
+     */
+    private static final String PAR_ROLE = """
+            SELECT role, COUNT(*) AS n FROM (
+                SELECT id AS user_id, role FROM users
+                UNION
+                SELECT user_id, role FROM user_role_assignments WHERE is_active = TRUE
+            ) roles_par_compte
+            GROUP BY role
+            ORDER BY n DESC
+            """;
 
     /** Un point par jour : {@code date_trunc} ramène l'horodatage au jour. */
     private static final String PAR_JOUR = """
