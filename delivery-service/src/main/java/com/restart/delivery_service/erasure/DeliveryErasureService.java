@@ -1,5 +1,6 @@
 package com.restart.delivery_service.erasure;
 
+import com.restart.delivery_service.repository.EvaluationLivreurRepository;
 import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
@@ -32,6 +33,10 @@ import reactor.core.publisher.Mono;
  *       portent un nom et un contact (celui de l'invité, et des tiers saisis par
  *       le partenaire). On les <b>anonymise</b> (voir
  *       {@link InvitationLivreurRepository#anonymiserPour}).</li>
+ *   <li><b>un acheteur qui a NOTÉ un livreur</b> — son évaluation porte un
+ *       commentaire libre (PII rédigée par lui). On l'<b>anonymise</b> (commentaire
+ *       effacé, notes chiffrées conservées — voir
+ *       {@link EvaluationLivreurRepository#anonymiserCommentairesPour}).</li>
  *   <li><b>une piste de livraison</b> — le trajet durable révèle où va le livreur
  *       et où habite l'acheteur. On la <b>supprime</b> (elle ne porte que des
  *       coordonnées, aucune valeur comptable à garder — voir
@@ -69,6 +74,7 @@ public class DeliveryErasureService {
     private final LivreurRepository livreurs;
     private final PartenaireRepository partenaires;
     private final InvitationLivreurRepository invitations;
+    private final EvaluationLivreurRepository evaluations;
     private final TraceLivraisonRepository traces;
     private final PartenaireWebhookRepository webhooks;
     private final WebhookEnvoiRepository webhookEnvois;
@@ -96,9 +102,14 @@ public class DeliveryErasureService {
                         // mais on évite ainsi des tentatives inutiles et une config vivante
                         // sur un compte disparu.)
                         webhooks.desactiverPourSujet(subjectId),
-                        webhookEnvois.annulerEnAttentePourSujet(subjectId))
+                        webhookEnvois.annulerEnAttentePourSujet(subjectId),
+                        // Le COMMENTAIRE libre d'une évaluation rédigée par l'acheteur
+                        // est de la PII. Les notes chiffrées restent (anonymes), le
+                        // commentaire est effacé. Sans cela, un avis nominatif
+                        // survivait à l'effacement de son auteur.
+                        evaluations.anonymiserCommentairesPour(subjectId))
                 .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4() + t.getT5()
-                        + t.getT6() + t.getT7())
+                        + t.getT6() + t.getT7() + t.getT8())
                 .doOnSuccess(n -> log.info("{} enregistrement(s) traité(s) pour {}", n, subjectId));
     }
 }

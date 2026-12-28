@@ -2,6 +2,7 @@ package com.restart.delivery_service.repository;
 
 import com.restart.delivery_service.dto.response.AgregatEvaluations;
 import com.restart.delivery_service.entities.EvaluationLivreur;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
@@ -49,4 +50,26 @@ public interface EvaluationLivreurRepository
             LIMIT :limite
             """)
     Flux<EvaluationLivreur> avisRecents(@Param("livreurId") UUID livreurId, @Param("limite") int limite);
+
+    /**
+     * Efface (RGPD art. 17) le COMMENTAIRE libre laissé par un acheteur. C'est de
+     * la PII : un texte rédigé par la personne, qui peut la décrire ou nommer des
+     * tiers. Les NOTES chiffrées restent (ni nominatives ni réidentifiantes à
+     * elles seules) et {@code auth_user_id} reste un jeton opaque une fois
+     * l'identité effacée en amont (auth-service). Idempotent.
+     *
+     * <p>On efface par AUTEUR ({@code auth_user_id} = le sujet). On ne touche PAS
+     * aux commentaires À PROPOS d'un livreur effacé : ce sont les données de leurs
+     * AUTEURS, pas du livreur — les effacer supprimerait la PII d'autrui.
+     *
+     * @return le nombre de commentaires effacés.
+     */
+    @Modifying
+    @Query("""
+            UPDATE evaluation_livreur
+               SET commentaire = NULL,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE auth_user_id = :subjectId
+            """)
+    Mono<Integer> anonymiserCommentairesPour(@Param("subjectId") String subjectId);
 }

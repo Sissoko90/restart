@@ -1,5 +1,6 @@
 package com.restart.delivery_service.erasure;
 
+import com.restart.delivery_service.repository.EvaluationLivreurRepository;
 import com.restart.delivery_service.repository.InvitationLivreurRepository;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
@@ -42,6 +43,7 @@ class DeliveryErasureServiceTest {
     private TraceLivraisonRepository traces;
     private PartenaireWebhookRepository webhooks;
     private WebhookEnvoiRepository webhookEnvois;
+    private EvaluationLivreurRepository evaluations;
     private DeliveryErasureService service;
 
     @BeforeEach
@@ -50,11 +52,12 @@ class DeliveryErasureServiceTest {
         livreurs = mock(LivreurRepository.class);
         partenaires = mock(PartenaireRepository.class);
         invitations = mock(InvitationLivreurRepository.class);
+        evaluations = mock(EvaluationLivreurRepository.class);
         traces = mock(TraceLivraisonRepository.class);
         webhooks = mock(PartenaireWebhookRepository.class);
         webhookEnvois = mock(WebhookEnvoiRepository.class);
-        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations, traces,
-                webhooks, webhookEnvois);
+        service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations,
+                evaluations, traces, webhooks, webhookEnvois);
     }
 
     @Test
@@ -68,15 +71,18 @@ class DeliveryErasureServiceTest {
         when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(5));
         when(webhooks.desactiverPourSujet(eq(SUJET))).thenReturn(Mono.just(1));
         when(webhookEnvois.annulerEnAttentePourSujet(eq(SUJET))).thenReturn(Mono.just(2));
+        when(evaluations.anonymiserCommentairesPour(eq(SUJET))).thenReturn(Mono.just(4));
 
         StepVerifier.create(service.erase(SUJET))
-                .expectNext(15)
+                .expectNext(19)
                 .verifyComplete();
 
         verify(livraisons).anonymiserDestinationPour(SUJET);
         verify(livreurs).anonymiserPour(SUJET);
         verify(partenaires).anonymiserPour(SUJET);
         verify(invitations).anonymiserPour(SUJET);
+        // Le commentaire d'évaluation (PII rédigée par l'acheteur) est anonymisé.
+        verify(evaluations).anonymiserCommentairesPour(SUJET);
         // Un partenaire effacé ne doit plus être notifié : config coupée, envois annulés.
         verify(webhooks).desactiverPourSujet(SUJET);
         verify(webhookEnvois).annulerEnAttentePourSujet(SUJET);
@@ -103,6 +109,7 @@ class DeliveryErasureServiceTest {
         when(traces.supprimerPour(eq(SUJET))).thenReturn(Mono.just(0));
         when(webhooks.desactiverPourSujet(eq(SUJET))).thenReturn(Mono.just(0));
         when(webhookEnvois.annulerEnAttentePourSujet(eq(SUJET))).thenReturn(Mono.just(0));
+        when(evaluations.anonymiserCommentairesPour(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))
                 .expectNext(0)
