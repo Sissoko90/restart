@@ -39,4 +39,14 @@ public class RefusExplique extends ResponseStatusException {
     public static RefusExplique introuvable(String motif) {
         return new RefusExplique(HttpStatus.NOT_FOUND, motif);
     }
+
+    /**
+     * La demande entre en conflit avec l'état actuel, et le motif est RÉDIGÉ pour
+     * l'appelant (ex. gestion de flotte : « ce véhicule est déjà affecté »). À
+     * réserver aux refus dont la cause est une règle métier dite à l'admin, jamais
+     * une contrainte interne (table, index, id) qu'un 409 générique doit taire.
+     */
+    public static RefusExplique conflit(String motif) {
+        return new RefusExplique(HttpStatus.CONFLICT, motif);
+    }
 }
