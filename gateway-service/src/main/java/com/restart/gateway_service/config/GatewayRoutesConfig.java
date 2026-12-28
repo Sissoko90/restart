@@ -39,8 +39,9 @@ import static org.springframework.web.reactive.function.server.RouterFunctions.r
  * 5. Réponse retournée sans bloquer le thread
  */
 @Configuration
-@org.springframework.boot.context.properties.EnableConfigurationProperties(
-        com.restart.gateway_service.routing.RoutesProduitProperties.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties({
+        com.restart.gateway_service.routing.RoutesProduitProperties.class,
+        com.restart.gateway_service.security.ScopesMachineProperties.class})
 public class GatewayRoutesConfig {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayRoutesConfig.class);
@@ -304,6 +305,17 @@ public class GatewayRoutesConfig {
                 .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "auth-service", authServiceCircuitBreaker))
                 .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "auth-service", authServiceCircuitBreaker))
                 .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "auth-service", authServiceCircuitBreaker))
+            )
+
+            // /api/v1/oauth2/**  ->  auth-service  /oauth2/**  (sans reecriture)
+            //
+            // Point d'entree jetons OAuth2 « machine a machine » (flot
+            // client_credentials). POST seul : la RFC 6749 §3.2 n'accepte que
+            // POST sur le point d'entree jetons. Declare AVANT /api/v1/auth/**
+            // (interface-service) ; les deux prefixes sont des segments distincts,
+            // l'ordre est donc sans incidence, mais la proximite est volontaire.
+            .nest(path("/api/v1/oauth2/**"), builder -> builder
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "auth-service", authServiceCircuitBreaker))
             )
 
             // Route: /api/v1/auth/** interface-service via Consul (avec Circuit Breaker)

@@ -401,6 +401,23 @@ oauth2:
     # ne s'ouvre jamais.
     timeout-seconds: ${APPLE_TIMEOUT_SECONDS:5}
 
+  # ------------------------------------------------------------------
+  # Client OAuth2 de DEMONSTRATION (flot client_credentials)
+  # ------------------------------------------------------------------
+  # Sous-cle du bloc oauth2 ci-dessus (NE PAS recreer un second oauth2:
+  # racine : SnakeYAML rejette les cles dupliquees et tout le fichier
+  # cesserait de se charger). Amorce par OAuthDemoClientSeeder, UNIQUEMENT
+  # en DEV : ce bloc n'existe que dans config-repo/dev. En prod, ces cles
+  # sont absentes et aucun client demo n'est cree (le seeder ne cree rien
+  # sans client-id ET secret). Le secret vit ici, en configuration dev, et
+  # JAMAIS dans une migration Flyway qui s'executerait aussi en prod.
+  #   client_id : demo-market-reader ; scopes : market:read
+  demo-client:
+    client-id: ${OAUTH2_DEMO_CLIENT_ID:demo-market-reader}
+    secret: ${OAUTH2_DEMO_CLIENT_SECRET:demo-market-reader-secret-2026}
+    scopes: ${OAUTH2_DEMO_CLIENT_SCOPES:market:read}
+    nom: Client de démonstration — lecture catalogue
+
 # ==========================================
 # ADMIN PAR DÉFAUT (SEEDER)
 # ==========================================

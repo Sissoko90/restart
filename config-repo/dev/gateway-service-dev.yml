@@ -85,6 +85,24 @@ gateway:
         service: delivery-service
 
   # ------------------------------------------------------------------
+  # Scopes OAuth2 « machine a machine » (flot client_credentials)
+  # ------------------------------------------------------------------
+  # Lu par ScopesMachineProperties, applique par ScopeMachineWebFilter. Chaque
+  # regle dit : « sur cette methode + ce chemin, un jeton MACHINE doit porter ce
+  # scope ». Les jetons d'utilisateurs ne sont JAMAIS concernes (ils ne portent
+  # pas token_use=machine). Refus par defaut : un jeton machine ne peut atteindre
+  # QUE les routes couvertes par une regle dont il porte le scope.
+  #
+  # Regle de DEMONSTRATION du MVP : lecture du catalogue market. Le client demo
+  # « demo-market-reader » porte le scope market:read et peut donc lire les
+  # produits ; un jeton machine sans ce scope recoit 403.
+  oauth2:
+    scopes:
+      - methode: GET
+        chemin: /api/v1/market/produits
+        scope: market:read
+
+  # ------------------------------------------------------------------
   # Plafonds de débit (par IP, fenêtre glissante)
   # ------------------------------------------------------------------
   # Lus par ParametresDeDebit (bean @RefreshScope). Réglables par variable

@@ -145,7 +145,18 @@ public class SecurityConfig {
                 // mais aussi avant le anyExchange().authenticated() final, qui
                 // le couvrirait.
                 .pathMatchers("/sms/accuses/**").permitAll()
-                
+
+                // Point d'entrée jetons OAuth2 « machine à machine » (flot
+                // client_credentials, RFC 6749 §3.2). Public par nécessité : le
+                // client n'a pas encore de jeton — c'est précisément ce qu'il
+                // vient chercher. Ce qui tient la porte est le couple
+                // identifiant/secret présenté dans le corps, vérifié contre son
+                // empreinte BCrypt. « permitAll » ne veut pas dire « exposé » :
+                // la requête a déjà traversé GatewayAccessWebFilter, donc elle
+                // vient du Gateway et porte une signature HMAC valide. Déclaré
+                // AVANT le anyExchange().authenticated() final, qui le couvrirait.
+                .pathMatchers(HttpMethod.POST, "/oauth2/token").permitAll()
+
                 // ==========================================================
                 // SURFACE SDK : ce qui precede l'obtention d'un jeton est
                 // PUBLIC, et ne peut pas etre autrement.

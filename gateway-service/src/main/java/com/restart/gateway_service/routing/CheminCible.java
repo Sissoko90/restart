@@ -170,6 +170,12 @@ public final class CheminCible {
         SERVICES_PAR_PREFIXE.put("/api/v1/auth-sdk", "auth-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/auth-users", "auth-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/auth", "interface-service");
+        // Point d'entrée jetons OAuth2 « machine à machine » (client_credentials),
+        // porté par auth-service. Préfixe public identique au chemin interne après
+        // retrait de /api/v1 (/oauth2/token) : aucune réécriture, /oauth2 ne
+        // collisionne avec rien. DOIT figurer ici pour que la signature HMAC porte
+        // le bon chemin et que le mode maintenance puisse le couper.
+        SERVICES_PAR_PREFIXE.put("/api/v1/oauth2", "auth-service");
         SERVICES_PAR_PREFIXE.put("/api/v1/users", "user-service");
         // Photos de profil servies par user-service. Prefixe public identique au
         // chemin interne apres retrait de /api/v1 : aucune reecriture.

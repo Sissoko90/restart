@@ -379,6 +379,13 @@ public class JwtWebFilter implements WebFilter {
                 // reconfirmation via l'API de statut. Chemin EXACT, POST en
                 // pratique (SecurityConfig restreint la methode).
                 || path.equals("/api/v1/payments/orange/notif")
+                // Point d'entree jetons OAuth2 « machine a machine »
+                // (client_credentials) -> auth-service. Le client n'a pas encore
+                // de jeton : c'est precisement ce qu'il vient chercher. Ce qui
+                // tient la porte est le couple identifiant/secret du corps, et la
+                // signature HMAC que la passerelle pose en aval. Chemin EXACT,
+                // POST en pratique (SecurityConfig restreint la methode).
+                || path.equals("/api/v1/oauth2/token")
                 // API machine-a-machine du partenaire : le systeme du partenaire
                 // n'a pas de JWT utilisateur a presenter. Il s'authentifie par cle
                 // + secret dans delivery (PartnerApiAuthWebFilter) ; le Gateway

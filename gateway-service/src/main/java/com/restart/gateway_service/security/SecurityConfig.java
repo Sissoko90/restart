@@ -75,7 +75,8 @@ public class SecurityConfig {
             @Value("${jwt.audience:}") String jwtAudience,
             io.micrometer.core.instrument.MeterRegistry meterRegistry,
             ParametresDeDebit parametresDeDebit,
-            CachePolitiqueGateway cachePolitiqueGateway) {
+            CachePolitiqueGateway cachePolitiqueGateway,
+            ScopesMachineProperties scopesMachineProperties) {
 
         JwtWebFilter jwtWebFilter =
                 new JwtWebFilter(jwksKeyProvider, revocationChecker, jwtIssuer, jwtAudience);
@@ -148,6 +149,14 @@ public class SecurityConfig {
                         // reconfirmation via l'API de statut (jamais sur le corps
                         // reçu). POST seul.
                         .pathMatchers(HttpMethod.POST, "/api/v1/payments/orange/notif").permitAll()
+
+                        // Point d'entree jetons OAuth2 « machine a machine »
+                        // (client_credentials), porte par auth-service. Public au
+                        // Gateway par necessite : le client n'a pas encore de
+                        // jeton, c'est ce qu'il vient chercher. permitAll ne veut
+                        // pas dire ouvert : l'appel reste signe HMAC en aval, et
+                        // auth-service verifie le couple identifiant/secret. POST seul.
+                        .pathMatchers(HttpMethod.POST, "/api/v1/oauth2/token").permitAll()
 
                         // JWKS : public par nature — les services doivent pouvoir
                         // récupérer les clés publiques sans être déjà authentifiés.
@@ -420,6 +429,13 @@ public class SecurityConfig {
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new ApiVersionWebFilter(), SecurityWebFiltersOrder.FIRST)
                 .addFilterAt(jwtWebFilter, SecurityWebFiltersOrder.AUTHENTICATION)
+                // Application des scopes aux jetons MACHINE, juste APRES
+                // l'authentification : JwtWebFilter a deja depose les claims
+                // valides, ce filtre les lit et refuse un jeton machine hors de
+                // ses scopes. Un jeton d'utilisateur ne porte pas token_use=machine
+                // et traverse sans etre concerne — le trafic existant est intact.
+                .addFilterAfter(new ScopeMachineWebFilter(scopesMachineProperties),
+                        SecurityWebFiltersOrder.AUTHENTICATION)
                 .build();
     }
 
