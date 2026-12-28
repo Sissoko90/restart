@@ -34,4 +34,18 @@ public interface AdresseRepository extends ReactiveCrudRepository<Adresse, Strin
     @Modifying
     @Query("DELETE FROM adresse WHERE id = :id AND auth_user_id = :authUserId")
     Mono<Long> supprimerPourProprietaire(String id, String authUserId);
+
+    /**
+     * Efface TOUT le carnet d'adresses d'une personne (effacement RGPD).
+     *
+     * <p>Suppression, non anonymisation : une adresse est de la donnée
+     * personnelle pure (destinataire, téléphone, ligne, repère, coordonnées
+     * exactes), sans valeur comptable à conserver — rien ne justifie d'en garder
+     * une ligne opacifiée. {@code @Modifying} obligatoire (sinon aucun DELETE
+     * n'est émis). Rend le nombre de lignes supprimées, pour le registre de
+     * preuve RGPD ({@code recordsErased}).
+     */
+    @Modifying
+    @Query("DELETE FROM adresse WHERE auth_user_id = :authUserId")
+    Mono<Long> supprimerToutesPour(String authUserId);
 }

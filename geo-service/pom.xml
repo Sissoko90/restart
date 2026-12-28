@@ -29,6 +29,14 @@
 			<version>${project.version}</version>
 		</dependency>
 
+		<!-- Kafka Reactive : UNIQUEMENT pour l'effacement RGPD (consomme
+		     user.erasure.requested, publie user.erasure.completed). Version
+		     gérée par le parent, comme les autres services. -->
+		<dependency>
+			<groupId>io.projectreactor.kafka</groupId>
+			<artifactId>reactor-kafka</artifactId>
+		</dependency>
+
 		<!-- Lombok (processeur d'annotations ; version gérée par le parent) -->
 		<dependency>
 			<groupId>org.projectlombok</groupId>

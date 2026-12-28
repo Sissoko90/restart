@@ -40,6 +40,17 @@ spring:
     baseline-on-migrate: false
     locations: classpath:db/migration
 
+  # ==========================================
+  # KAFKA — UNIQUEMENT l'effacement RGPD
+  # ==========================================
+  # geo n'émet aucun événement métier : il consomme user.erasure.requested
+  # (supprime le carnet d'adresses) et publie l'accusé user.erasure.completed.
+  # bootstrap-servers est hérité d'application-dev.yml (localhost:9092) ; on ne
+  # fixe ici que le group-id, propre à geo.
+  kafka:
+    consumer:
+      group-id: geo-service-group-dev
+
   # OAuth2 Resource Server — autorité JWT = interface-service (JWKS)
   security:
     oauth2:

@@ -321,6 +321,10 @@ export:
       url: ${MEDIA_SERVICE_URL:http://localhost:8087}
     - name: payment-service
       url: ${PAYMENT_SERVICE_URL:http://localhost:8094}
+    - name: geo-service
+      url: ${GEO_SERVICE_URL:http://localhost:8084}
+    - name: delivery-service
+      url: ${DELIVERY_SERVICE_URL:http://localhost:8095}
 
 # ==========================================
 # EMAIL CONFIGURATION (SMTP)

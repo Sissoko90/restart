@@ -814,7 +814,14 @@ data-retention:
 # soit considérée comme terminée. Ajouter ici tout service détenant des
 # données personnelles : un oubli marquerait les demandes terminées à tort.
 erasure:
-  expected-services: user-service,media-service,quotas-service,setting-service,interface-service
+  # La liste DOIT recenser tout service qui accuse un effacement (tout service
+  # portant un ErasureRequestListener qui émet user.erasure.completed). La
+  # clôture se déclenche quand le nombre d'accusés reçus atteint la TAILLE de
+  # cette liste : trop court, la demande est marquée terminée avant que tous
+  # aient effacé ; trop long (un service listé mais sans listener), elle ne se
+  # clôt jamais. order/market/delivery accusaient déjà sans y figurer (clôture
+  # prématurée) ; geo rejoint le fan-out RGPD. security reste EXCLU (antifraude).
+  expected-services: user-service,media-service,quotas-service,setting-service,interface-service,order-service,market-service,geo-service,delivery-service
 
 # L'envoi de SMS est-il actif. UNE seule declaration, pour DEUX lecteurs :
 #
