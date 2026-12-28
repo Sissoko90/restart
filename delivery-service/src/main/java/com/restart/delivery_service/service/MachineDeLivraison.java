@@ -6,6 +6,7 @@ import com.restart.delivery_service.enums.RoleDeTransition;
 import com.restart.delivery_service.enums.StatutLivraison;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.LivraisonRepository;
+import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.TransitionLivraisonRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,15 +61,18 @@ public class MachineDeLivraison {
     private static final Logger log = LoggerFactory.getLogger(MachineDeLivraison.class);
 
     private final LivraisonRepository livraisons;
+    private final LivreurRepository livreurs;
     private final TransitionLivraisonRepository historique;
     private final SuiviService suivi;
     private final NotificationDeJalon jalons;
 
     public MachineDeLivraison(LivraisonRepository livraisons,
+                              LivreurRepository livreurs,
                               TransitionLivraisonRepository historique,
                               SuiviService suivi,
                               NotificationDeJalon jalons) {
         this.livraisons = livraisons;
+        this.livreurs = livreurs;
         this.historique = historique;
         this.suivi = suivi;
         this.jalons = jalons;
@@ -118,6 +122,7 @@ public class MachineDeLivraison {
                                 DeliveryException.transitionRefusee(depuis.name(), vers.name()));
                     }
                     return inscrireAuRegistre(livraison.getId(), depuis, vers, parQui, role, motif)
+                            .then(libererChargeSiSortieDeMission(depuis, vers, livraison))
                             .then(livraisons.findById(livraison.getId()))
                             .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                             .flatMap(rechargee -> effetsApresTransition(depuis, vers, rechargee)
@@ -177,6 +182,27 @@ public class MachineDeLivraison {
                                     id, depuis, vers, e.getMessage());
                             return Mono.empty();
                         }));
+    }
+
+    /**
+     * Libère UNE unité de charge du livreur quand la mission QUITTE le suivi
+     * (livrée, échouée, annulée, réaffectée) : décrément symétrique de l'incrément
+     * posé à l'acceptation ({@code DispatchService.ajusterChargeSiLivreur}). Sans
+     * lui, {@code charge_courante} ne ferait que croître — un livreur finirait par
+     * paraître saturé à vie et sortirait du dispatch auto. Écriture transactionnelle
+     * (dans la même transition), plancher à zéro garanti par {@code ajusterCharge}.
+     *
+     * <p>Ne s'applique que si la mission SORT effectivement du suivi
+     * ({@code depuis.suiviPertinent() && !vers.suiviPertinent()}) et porte un
+     * livreur. Entrer dans le suivi (acceptation) incrémente ailleurs ; rester
+     * dedans (collecte, départ) ne touche à rien.
+     */
+    private Mono<Void> libererChargeSiSortieDeMission(StatutLivraison depuis, StatutLivraison vers,
+                                                      Livraison avant) {
+        if (depuis.suiviPertinent() && !vers.suiviPertinent() && avant.getLivreurId() != null) {
+            return livreurs.ajusterCharge(avant.getLivreurId(), -1).then();
+        }
+        return Mono.empty();
     }
 
     /**

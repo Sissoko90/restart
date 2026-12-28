@@ -6,6 +6,7 @@ import com.restart.delivery_service.enums.RoleDeTransition;
 import com.restart.delivery_service.enums.StatutLivraison;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.LivraisonRepository;
+import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.TransitionLivraisonRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +44,7 @@ import static org.mockito.Mockito.when;
 class MachineDeLivraisonTest {
 
     private LivraisonRepository livraisons;
+    private LivreurRepository livreurs;
     private TransitionLivraisonRepository historique;
     private SuiviService suivi;
     private NotificationDeJalon jalons;
@@ -53,10 +55,11 @@ class MachineDeLivraisonTest {
     @BeforeEach
     void preparer() {
         livraisons = mock(LivraisonRepository.class);
+        livreurs = mock(LivreurRepository.class);
         historique = mock(TransitionLivraisonRepository.class);
         suivi = mock(SuiviService.class);
         jalons = mock(NotificationDeJalon.class);
-        machine = new MachineDeLivraison(livraisons, historique, suivi, jalons);
+        machine = new MachineDeLivraison(livraisons, livreurs, historique, suivi, jalons);
 
         livraison = new Livraison();
         livraison.setId(UUID.randomUUID());

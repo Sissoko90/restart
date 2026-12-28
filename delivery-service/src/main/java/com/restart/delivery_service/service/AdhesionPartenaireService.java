@@ -116,10 +116,13 @@ public class AdhesionPartenaireService {
                 .map(AdhesionPartenaireService::versMonAdhesion);
     }
 
-    /** Mon adhésion (demandeur). 404 si le compte n'a pas de demande. */
+    /**
+     * Mon adhésion (demandeur). Mono VIDE si le compte n'a pas de demande — le
+     * contrôleur en fait un 204 (absence normale), et non un 404 : c'est une
+     * sonde de chargement, pas une ressource qu'on affirme introuvable.
+     */
     public Mono<MonAdhesion> monAdhesion(String sub) {
         return partenaires.findByAuthUserId(sub)
-                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .map(AdhesionPartenaireService::versMonAdhesion);
     }
 

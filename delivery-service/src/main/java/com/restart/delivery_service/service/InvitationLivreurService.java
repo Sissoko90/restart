@@ -200,9 +200,11 @@ public class InvitationLivreurService {
                 .flatMap(inv -> invitations.reclamer(inv.getId(), sub)
                         .flatMap(lignes -> lignes > 0
                                 ? flotte.creerLivreur(new LivreurCreate(
-                                        sub, inv.getNom(), inv.getTelephone(),
+                                        sub, inv.getNom(), null, inv.getTelephone(),
+                                        null, null, null, null,
                                         TypePrestation.PARTNER_MANAGED, inv.getPartenaireId(),
-                                        inv.getZoneBaseId(), inv.getCapaciteMax(), inv.getVehiculeId()))
+                                        inv.getZoneBaseId(), null, inv.getCapaciteMax(), inv.getVehiculeId(),
+                                        null, null))
                                 : Mono.error(DeliveryException.conflit(
                                         "Invitation déjà utilisée ou expirée"))));
     }

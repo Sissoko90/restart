@@ -85,8 +85,9 @@ class InvitationLivreurServiceTest {
     }
 
     private LivreurDetail detailBidon() {
-        return new LivreurDetail(UUID.randomUUID(), "u-invite", "Awa", null, true,
-                TypePrestation.PARTNER_MANAGED.name(), partId, null, null, 0, null, null, null);
+        return new LivreurDetail(UUID.randomUUID(), "u-invite", "Awa", null, null,
+                null, null, null, null, null, null, true, false,
+                TypePrestation.PARTNER_MANAGED.name(), partId, null, null, null, 0, null, null, null);
     }
 
     @Test

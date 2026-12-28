@@ -21,7 +21,21 @@ public interface ReglementLigneRepository extends ReactiveCrudRepository<Regleme
     /** Les lignes de règlement d'un partenaire (portail), plus récentes d'abord. */
     Flux<ReglementLigne> findByPartenaireIdOrderByCreatedAtDesc(UUID partenaireId, Pageable pageable);
 
-    /** Nombre de lignes d'un partenaire dans un statut donné (ex. A_REGLER). */
+    /**
+     * Nombre de lignes d'un partenaire dans un statut donné (ex. A_REGLER).
+     *
+     * <p>Requête EXPLICITE (et non dérivée du nom) À DESSEIN : la propriété
+     * {@code statut} de l'entité est un enum ({@link com.restart.delivery_service.enums.StatutReglement}).
+     * Une requête dérivée convertirait l'argument {@code String} vers ce type enum
+     * AVANT de le lier, et R2DBC ne sait pas encoder l'enum (« Cannot encode
+     * parameter of type StatutReglement ») → 500. En {@code @Query}, le paramètre
+     * nommé est lié tel quel, en {@code String} : le pilote l'encode sans peine.
+     */
+    @Query("""
+            SELECT COUNT(*) FROM reglement_ligne
+             WHERE partenaire_id = :partenaireId
+               AND statut = :statut
+            """)
     Mono<Long> countByPartenaireIdAndStatut(UUID partenaireId, String statut);
 
     /**
