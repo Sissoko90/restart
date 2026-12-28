@@ -198,6 +198,10 @@ class RedisRateLimitWebFilterTest {
                 "/api/v1/auth-sdk/forgot-password, 5",
                 "/api/v1/auth-sdk/admin/login, 5",
                 "/api/v1/auth-sdk/biometric/authenticate/initiate, 5",
+                // Flot machine client_credentials : POST /oauth2/token
+                // s'authentifie par secret en clair, en anonyme. Cible de
+                // bourrage de secret au meme titre que login -> plafond strict.
+                "/api/v1/oauth2/token, 5",
                 "/api/v1/admin/accounts/x, 50",
                 "/actuator/health, 50",
                 "/api/v1/users/me, 100"
@@ -216,6 +220,28 @@ class RedisRateLimitWebFilterTest {
 
             assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
                     .isEqualTo(String.valueOf(plafondAttendu));
+        }
+
+        @Test
+        @DisplayName("un chemin percent-encode est classe comme sa forme decodee (anti-contournement)")
+        void encodageNeContournePasLePlafond() {
+            // /api/v1/oauth%32/token : %32 == '2'. Le routeur en aval matche des
+            // SEGMENTS DECODES (PathPattern) et route donc vers /oauth2/token.
+            // Si la classification lisait le chemin BRUT, startsWith(
+            // "/api/v1/oauth2/") serait FAUX et la requete tomberait dans le
+            // plafond laxe (100) : un attaquant contournait le plafond de
+            // bourrage en encodant un caractere du prefixe. On exige le plafond
+            // strict (5). L'URI est construite directement pour que %32 ne soit
+            // pas re-encode par l'expansion d'un gabarit.
+            compteur(1L);
+
+            var echange = MockServerWebExchange.from(MockServerHttpRequest
+                    .method(HttpMethod.POST, java.net.URI.create("/api/v1/oauth%32/token"))
+                    .build());
+            filtre.filter(echange, suite -> Mono.empty()).block();
+
+            assertThat(echange.getResponse().getHeaders().getFirst("X-Rate-Limit-Limit"))
+                    .isEqualTo("5");
         }
     }
 

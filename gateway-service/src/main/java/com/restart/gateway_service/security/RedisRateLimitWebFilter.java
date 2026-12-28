@@ -264,7 +264,17 @@ public class RedisRateLimitWebFilter implements WebFilter {
             return chain.filter(exchange);
         }
 
-        String path = exchange.getRequest().getPath().value();
+        // Classer et compter sur le chemin CANONIQUE (percent-decode), jamais
+        // sur la forme brute. Le routeur en aval matche des SEGMENTS DECODES
+        // (PathPattern) : /api/v1/oauth%32/token est route vers /oauth2/token,
+        // alors que startsWith("/api/v1/oauth2/") sur le brut est FAUX. Un
+        // attaquant obtenait ainsi le plafond laxe sur une surface de bourrage
+        // (login /api/v1/auth/, /oauth2/token, OTP). Decoder aligne la
+        // classification sur le routage ET replie toutes les variantes
+        // d'encodage sur UN SEUL compteur — sinon chaque encodage d'un meme
+        // chemin ouvrait un quota neuf, autre contournement du plafond.
+        String cheminBrut = exchange.getRequest().getPath().value();
+        String path = cheminCanonique(cheminBrut);
         int limit = determineLimit(exchange, path);
 
         String redisKey = KEY_PREFIX + clientIp + ":" + normalizePath(path);
@@ -510,6 +520,27 @@ public class RedisRateLimitWebFilter implements WebFilter {
     }
 
     /** Regroupe les identifiants de ressource : {@code /api/v1/users/123}  {@code /api/v1/users/*}. */
+    /**
+     * Chemin canonique pour la classification de plafond ET la cle de compteur :
+     * on percent-decode (UTF-8) la forme brute, pour matcher la meme chose que
+     * le routeur en aval (PathPattern, segments decodes).
+     *
+     * <p>{@code UriUtils.decode} ne transforme PAS {@code '+'} en espace — ce
+     * n'est pas du form-urlencoded —, contrairement a {@code URLDecoder} : un
+     * {@code '+'} dans un chemin reste un {@code '+'}. Une sequence {@code %}
+     * malformee fait exception ; on garde alors le brut : un tel chemin ne
+     * matche aucun endpoint reel (le routeur, qui decode aussi, le refusera),
+     * donc rien a plafonner specialement.
+     */
+    private static String cheminCanonique(String brut) {
+        try {
+            return org.springframework.web.util.UriUtils.decode(
+                    brut, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (RuntimeException e) {
+            return brut;
+        }
+    }
+
     private String normalizePath(String path) {
         String[] segments = path.split("/");
         if (segments.length > 4) {
