@@ -125,7 +125,7 @@ public class FleetService {
      * sinon. Contrôle croisé : on lit le type du véhicule affecté. Véhicule non
      * affecté ou introuvable → aucune exigence (l'affectation elle-même est libre).
      */
-    private Mono<Void> validerPermis(UUID vehiculeId, String permis) {
+    Mono<Void> validerPermis(UUID vehiculeId, String permis) {
         boolean aPermis = permis != null && !permis.isBlank();
         if (vehiculeId == null || aPermis) {
             return Mono.empty();
@@ -145,7 +145,7 @@ public class FleetService {
      * livreur édité (qui peut garder son propre véhicule). Pas de véhicule = rien à
      * vérifier. Le contrôle croise {@link LivreurRepository#comptageAutresLivreursSurVehicule}.
      */
-    private Mono<Void> validerVehiculeLibre(UUID vehiculeId, UUID exclureLivreurId) {
+    Mono<Void> validerVehiculeLibre(UUID vehiculeId, UUID exclureLivreurId) {
         if (vehiculeId == null) {
             return Mono.empty();
         }

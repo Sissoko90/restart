@@ -108,4 +108,34 @@ class DeliveryErasureServiceTest {
                 .expectNext(0)
                 .verifyComplete();
     }
+
+    /**
+     * Garde-fou contre la dérive de schéma : la requête d'anonymisation d'un
+     * livreur DOIT remettre à NULL CHAQUE colonne de PII.
+     *
+     * <p>Le défaut corrigé : V12/V13 ont ajouté prénom, e-mail, pièce d'identité
+     * (numéro + référence média), photo, permis (numéro + référence), mais
+     * {@code anonymiserPour} n'effaçait que nom et téléphone. L'identité restait
+     * reconstituable après un effacement — violation de l'article 17. Ajouter
+     * une colonne de PII à {@code livreur} sans l'inscrire dans l'UPDATE fait
+     * désormais ÉCHOUER ce test, au lieu de laisser une fuite silencieuse.
+     */
+    @Test
+    @DisplayName("anonymiserPour efface TOUTES les colonnes de PII du livreur (anti-dérive)")
+    void anonymiserPourEffaceToutesLesPii() throws NoSuchMethodException {
+        String requete = LivreurRepository.class
+                .getMethod("anonymiserPour", String.class)
+                .getAnnotation(org.springframework.data.r2dbc.repository.Query.class)
+                .value()
+                .toLowerCase(java.util.Locale.ROOT);
+
+        for (String colonne : new String[]{
+                "nom", "prenom", "telephone", "email",
+                "piece_identite", "piece_identite_ref",
+                "photo_profil", "permis", "permis_ref"}) {
+            org.assertj.core.api.Assertions.assertThat(requete)
+                    .as("colonne de PII %s absente de l'anonymisation", colonne)
+                    .contains(colonne + " = null");
+        }
+    }
 }

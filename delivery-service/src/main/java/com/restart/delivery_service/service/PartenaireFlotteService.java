@@ -68,9 +68,23 @@ public class PartenaireFlotteService {
     /** Modifie un de MES livreurs (UPDATE gardé sur mon partenaire ; 404 sinon). */
     public Mono<LivreurDetail> modifierLivreur(String sub, UUID id, MajLivreurDuPartenaire req) {
         return resoudreId(sub).flatMap(partId ->
-                verifierVehicule(req.vehiculeId(), partId).then(
-                        livreurs.majExploitationDuPartenaire(id, partId, req.nom(), req.telephone(),
-                                        req.zoneBaseId(), req.capaciteMax(), req.vehiculeId())
+                verifierVehicule(req.vehiculeId(), partId)
+                        // MÊMES garde-fous métier que le chemin admin (FleetService) :
+                        // le portail partenaire affecte un véhicule (req.vehiculeId()),
+                        // il doit donc refuser d'affecter une VOITURE à un livreur sans
+                        // permis, et refuser un véhicule déjà tenu par un AUTRE livreur
+                        // (un véhicule → un seul livreur). Sans cela, le partenaire
+                        // contournait deux règles que l'admin applique. Le partenaire ne
+                        // transmet pas de permis : on prend CELUI STOCKÉ sur le livreur.
+                        // La lecture est scopée au partenaire (IDOR-safe) ; l'UPDATE
+                        // final reste gardé WHERE partenaire_id = :sien.
+                        .then(livreurs.findById(id)
+                                .filter(l -> partId.equals(l.getPartenaireId()))
+                                .switchIfEmpty(Mono.error(DeliveryException.introuvable())))
+                        .flatMap(livreur -> flotte.validerPermis(req.vehiculeId(), livreur.getPermis())
+                                .then(flotte.validerVehiculeLibre(req.vehiculeId(), id))
+                                .then(livreurs.majExploitationDuPartenaire(id, partId, req.nom(),
+                                        req.telephone(), req.zoneBaseId(), req.capaciteMax(), req.vehiculeId()))
                                 .flatMap(lignes -> lignes > 0
                                         ? flotte.voirLivreur(id)
                                         : Mono.error(DeliveryException.introuvable()))));

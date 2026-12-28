@@ -5,6 +5,7 @@ import com.restart.delivery_service.dto.request.FleetRequests.LivreurUpdate;
 import com.restart.delivery_service.entities.Livreur;
 import com.restart.delivery_service.enums.TypePrestation;
 import com.restart.delivery_service.exception.DeliveryException;
+import org.springframework.web.server.ResponseStatusException;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.VehiculeRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +54,7 @@ class FleetServiceTest {
         when(livreurs.existsByAuthUserId("u-moussa")).thenReturn(Mono.just(true));
 
         StepVerifier.create(service.creerLivreur(creation("u-moussa")))
-                .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
 
@@ -119,7 +120,7 @@ class FleetServiceTest {
                 TypePrestation.INTERNAL_FLEET, null, null, null, null, null, null, null);
 
         StepVerifier.create(service.modifierLivreur(id, maj))
-                .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
 

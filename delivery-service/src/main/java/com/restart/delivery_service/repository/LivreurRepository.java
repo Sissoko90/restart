@@ -248,8 +248,13 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     Mono<Integer> definirActifDuPartenaire(UUID id, UUID partenaireId, boolean actif);
 
     /**
-     * Efface (RGPD art. 17) l'identité d'un livreur : nom et téléphone. La ligne
-     * est CONSERVÉE — elle est référencée par des missions et des lignes de
+     * Efface (RGPD art. 17) l'identité d'un livreur : TOUTES ses données
+     * personnelles — nom, prénom, téléphone, e-mail, pièce d'identité (numéro ET
+     * référence média), photo de profil, permis (numéro ET référence média).
+     * N'oublier aucune colonne : les champs de fiche ajoutés en V12/V13 sont de
+     * la PII au même titre que le nom ; les omettre laisserait l'identité
+     * reconstituable après un effacement. La ligne est CONSERVÉE — elle est
+     * référencée par des missions et des lignes de
      * règlement (écritures à conserver) — mais passée {@code actif = FALSE} : un
      * livreur sans compte ne doit plus être proposé au dispatch (voir
      * {@link #candidats(String)}, qui filtre {@code actif = TRUE}). Même principe
@@ -264,7 +269,14 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     @Query("""
             UPDATE livreur
                SET nom = NULL,
+                   prenom = NULL,
                    telephone = NULL,
+                   email = NULL,
+                   piece_identite = NULL,
+                   piece_identite_ref = NULL,
+                   photo_profil = NULL,
+                   permis = NULL,
+                   permis_ref = NULL,
                    actif = FALSE,
                    anonymise_le = COALESCE(anonymise_le, CURRENT_TIMESTAMP),
                    updated_at = CURRENT_TIMESTAMP

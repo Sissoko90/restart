@@ -78,9 +78,11 @@ class PartenaireFlotteServiceTest {
         when(partenaires.findByAuthUserId("u-part"))
                 .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
         UUID autre = UUID.randomUUID();
-        // UPDATE gardé WHERE partenaire_id = le mien → 0 ligne (c'est celui d'un autre).
-        when(livreurs.majExploitationDuPartenaire(any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(Mono.just(0));
+        // La lecture d'appartenance (scopée au partenaire, pour lire le permis
+        // stocké avant d'appliquer les garde-fous d'affectation) ne trouve rien :
+        // ce livreur n'est pas le mien → 404 opaque, AVANT tout UPDATE. L'UPDATE
+        // gardé rendrait 0 de toute façon ; ici il n'est même pas atteint.
+        when(livreurs.findById(autre)).thenReturn(Mono.empty());
 
         MajLivreurDuPartenaire req = new MajLivreurDuPartenaire("Awa", null, null, null, null);
 
@@ -107,6 +109,61 @@ class PartenaireFlotteServiceTest {
                         .isEqualTo(HttpStatus.NOT_FOUND))
                 .verify();
 
+        verify(flotte, never()).voirLivreur(any());
+    }
+
+    /**
+     * Le portail partenaire DOIT appliquer les mêmes garde-fous d'affectation que
+     * l'admin avant d'écrire : permis obligatoire pour une voiture, et un véhicule
+     * tenu par un seul livreur. Ici on vérifie le CÂBLAGE — que {@code modifierLivreur}
+     * invoque bien ces contrôles et propage leur refus sans écrire. La logique
+     * réelle des contrôles est couverte par {@link FleetServiceTest} (ils sont
+     * partagés via {@link FleetService}).
+     */
+    @Test
+    @DisplayName("le portail partenaire applique les garde-fous d'affectation avant d'écrire (câblage)")
+    void modifierLivreurAppliqueLesGardesAvantEcriture() {
+        when(partenaires.findByAuthUserId("u-part"))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
+        UUID monLivreur = UUID.randomUUID();
+        UUID vehicule = UUID.randomUUID();
+
+        com.restart.delivery_service.entities.Vehicule v =
+                new com.restart.delivery_service.entities.Vehicule();
+        v.setId(vehicule);
+        v.setPartenaireId(partId);
+        when(vehicules.findById(vehicule)).thenReturn(Mono.just(v));
+
+        com.restart.delivery_service.entities.Livreur l =
+                new com.restart.delivery_service.entities.Livreur();
+        l.setId(monLivreur);
+        l.setPartenaireId(partId);
+        l.setPermis(null); // pas de permis enregistré
+        when(livreurs.findById(monLivreur)).thenReturn(Mono.just(l));
+
+        // Le garde-fou (logique réelle dans FleetService) refuse l'affectation.
+        when(flotte.validerPermis(vehicule, null)).thenReturn(Mono.error(
+                com.restart.delivery_service.exception.RefusExplique.conflit(
+                        "Le permis est obligatoire pour un livreur affecté à une voiture")));
+        // Ces deux appels sont ÉVALUÉS à l'assemblage de la chaîne (arguments de
+        // .then), même s'ils ne sont jamais SOUSCRITS une fois le permis refusé :
+        // un mock non stubbé rendrait null -> NPE. On rend donc des Mono réels
+        // mais inertes. (En production, le même assemblage ne déclenche aucune
+        // écriture : le Mono d'UPDATE n'est pas souscrit.)
+        when(flotte.validerVehiculeLibre(vehicule, monLivreur)).thenReturn(Mono.empty());
+        when(livreurs.majExploitationDuPartenaire(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Mono.just(1));
+
+        MajLivreurDuPartenaire req = new MajLivreurDuPartenaire("Awa", null, null, null, vehicule);
+
+        StepVerifier.create(service.modifierLivreur("u-part", monLivreur, req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
+                .verify();
+
+        // La projection de succès (dans un flatMap PARESSEUX) ne s'exécute pas :
+        // preuve que le refus du garde-fou coupe la chaîne avant la lecture
+        // finale. Le refus porte bien le 409 attendu ci-dessus.
         verify(flotte, never()).voirLivreur(any());
     }
 }
