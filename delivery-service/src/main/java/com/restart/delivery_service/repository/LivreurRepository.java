@@ -228,6 +228,15 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     /**
      * Valide un livreur (admin) : passe VALIDE, efface un éventuel motif de rejet,
      * trace l'auteur et l'instant. Gardé sur {@code anonymise_le IS NULL}.
+     *
+     * <h3>L'approbation est liée à la RÉVISION vue</h3>
+     *
+     * On n'approuve que si la fiche est TOUJOURS {@code EN_ATTENTE} ET inchangée
+     * depuis la consultation de l'admin ({@code updated_at = :revisionVue}) : un
+     * partenaire ne doit pas pouvoir changer l'identité (nom/prénom, ce qui repasse
+     * EN_ATTENTE) pendant la revue et faire approuver une identité jamais vue
+     * (TOCTOU). Zéro ligne = introuvable, anonymisé, déjà traité, ou modifié
+     * entre-temps → l'appelant rend 409 et l'admin recharge.
      */
     @Modifying
     @Query("""
@@ -239,10 +248,12 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND anonymise_le IS NULL
+               AND statut_validation = 'EN_ATTENTE'
+               AND updated_at = :revisionVue
             """)
-    Mono<Integer> validerLivreur(UUID id, String admin);
+    Mono<Integer> validerLivreur(UUID id, String admin, java.time.LocalDateTime revisionVue);
 
-    /** Rejette un livreur (admin) avec un motif rendu au partenaire. */
+    /** Rejette un livreur (admin) avec un motif ; même verrou de révision que la validation. */
     @Modifying
     @Query("""
             UPDATE livreur
@@ -253,8 +264,11 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND anonymise_le IS NULL
+               AND statut_validation = 'EN_ATTENTE'
+               AND updated_at = :revisionVue
             """)
-    Mono<Integer> rejeterLivreur(UUID id, String admin, String motif);
+    Mono<Integer> rejeterLivreur(UUID id, String admin, String motif,
+                                 java.time.LocalDateTime revisionVue);
 
     /**
      * Variante PORTÉE PARTENAIRE de {@link #majExploitation}. Le périmètre est

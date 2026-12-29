@@ -230,7 +230,18 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
             """)
     Flux<com.restart.delivery_service.entities.Vehicule> enAttenteDeValidation();
 
-    /** Valide un véhicule (admin) : passe VALIDE, efface le motif, trace l'auteur. */
+    /**
+     * Valide un véhicule (admin) : passe VALIDE, efface le motif, trace l'auteur.
+     *
+     * <h3>L'approbation est liée à la RÉVISION vue</h3>
+     *
+     * On n'approuve que si la fiche est TOUJOURS {@code EN_ATTENTE} ET n'a pas
+     * changé depuis que l'admin l'a consultée ({@code updated_at = :revisionVue}).
+     * Sans ce verrou, un partenaire pourrait remplacer type/plaque/pièces pendant
+     * la revue (l'édition repasse EN_ATTENTE mais garde l'id) et faire approuver du
+     * contenu jamais vu (TOCTOU). Zéro ligne = introuvable, déjà traité, ou fiche
+     * modifiée entre-temps → l'appelant rend 409 et l'admin recharge.
+     */
     @Modifying
     @Query("""
             UPDATE vehicule
@@ -240,10 +251,12 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
                    valide_le = CURRENT_TIMESTAMP,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
+               AND statut_validation = 'EN_ATTENTE'
+               AND updated_at = :revisionVue
             """)
-    Mono<Integer> validerVehicule(UUID id, String admin);
+    Mono<Integer> validerVehicule(UUID id, String admin, java.time.LocalDateTime revisionVue);
 
-    /** Rejette un véhicule (admin) avec un motif rendu au partenaire. */
+    /** Rejette un véhicule (admin) avec un motif ; même verrou de révision que la validation. */
     @Modifying
     @Query("""
             UPDATE vehicule
@@ -253,6 +266,9 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
                    valide_le = CURRENT_TIMESTAMP,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
+               AND statut_validation = 'EN_ATTENTE'
+               AND updated_at = :revisionVue
             """)
-    Mono<Integer> rejeterVehicule(UUID id, String admin, String motif);
+    Mono<Integer> rejeterVehicule(UUID id, String admin, String motif,
+                                  java.time.LocalDateTime revisionVue);
 }

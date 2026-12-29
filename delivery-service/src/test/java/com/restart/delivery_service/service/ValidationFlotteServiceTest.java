@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,57 +43,59 @@ class ValidationFlotteServiceTest {
         service = new ValidationFlotteService(livreurs, vehicules, flotte);
     }
 
+    private static final LocalDateTime REVISION = LocalDateTime.of(2026, 12, 29, 10, 0);
+
     @Test
     @DisplayName("valider un livreur présent (1 ligne) projette la fiche à jour")
     void validerLivreurOk() {
         UUID id = UUID.randomUUID();
-        when(livreurs.validerLivreur(id, "admin-1")).thenReturn(Mono.just(1));
+        when(livreurs.validerLivreur(id, "admin-1", REVISION)).thenReturn(Mono.just(1));
         // La projection est mockée (stand-in) : on vérifie qu'elle est bien appelée.
         when(flotte.voirLivreur(id)).thenReturn(Mono.empty());
 
-        StepVerifier.create(service.validerLivreur(id, "admin-1")).verifyComplete();
+        StepVerifier.create(service.validerLivreur(id, "admin-1", REVISION)).verifyComplete();
 
         verify(flotte).voirLivreur(id);
     }
 
     @Test
-    @DisplayName("valider un livreur absent (0 ligne) rend 404 et ne projette pas")
-    void validerLivreurAbsent() {
+    @DisplayName("valider une révision obsolète / absente (0 ligne) rend 409 et ne projette pas")
+    void validerLivreurObsolete() {
         UUID id = UUID.randomUUID();
-        when(livreurs.validerLivreur(id, "admin-1")).thenReturn(Mono.just(0));
+        when(livreurs.validerLivreur(id, "admin-1", REVISION)).thenReturn(Mono.just(0));
 
-        StepVerifier.create(service.validerLivreur(id, "admin-1"))
+        StepVerifier.create(service.validerLivreur(id, "admin-1", REVISION))
                 .expectErrorSatisfies(e -> assertThat(((DeliveryException) e).getStatusCode())
-                        .isEqualTo(HttpStatus.NOT_FOUND))
+                        .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
 
         verify(flotte, never()).voirLivreur(any());
     }
 
     @Test
-    @DisplayName("rejeter un véhicule transmet le motif et projette la fiche")
+    @DisplayName("rejeter un véhicule transmet le motif + la révision et projette la fiche")
     void rejeterVehiculeOk() {
         UUID id = UUID.randomUUID();
-        when(vehicules.rejeterVehicule(id, "admin-1", "Carte grise illisible"))
+        when(vehicules.rejeterVehicule(id, "admin-1", "Carte grise illisible", REVISION))
                 .thenReturn(Mono.just(1));
         when(flotte.voirVehicule(id)).thenReturn(Mono.empty());
 
-        StepVerifier.create(service.rejeterVehicule(id, "admin-1", "Carte grise illisible"))
+        StepVerifier.create(service.rejeterVehicule(id, "admin-1", "Carte grise illisible", REVISION))
                 .verifyComplete();
 
-        verify(vehicules).rejeterVehicule(eq(id), eq("admin-1"), eq("Carte grise illisible"));
+        verify(vehicules).rejeterVehicule(eq(id), eq("admin-1"), eq("Carte grise illisible"), eq(REVISION));
         verify(flotte).voirVehicule(id);
     }
 
     @Test
-    @DisplayName("rejeter un véhicule absent (0 ligne) rend 404")
-    void rejeterVehiculeAbsent() {
+    @DisplayName("rejeter une révision obsolète / absente (0 ligne) rend 409")
+    void rejeterVehiculeObsolete() {
         UUID id = UUID.randomUUID();
-        when(vehicules.rejeterVehicule(any(), any(), any())).thenReturn(Mono.just(0));
+        when(vehicules.rejeterVehicule(any(), any(), any(), any())).thenReturn(Mono.just(0));
 
-        StepVerifier.create(service.rejeterVehicule(id, "admin-1", "motif"))
+        StepVerifier.create(service.rejeterVehicule(id, "admin-1", "motif", REVISION))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
-                        .isEqualTo(HttpStatus.NOT_FOUND))
+                        .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
 
         verify(flotte, never()).voirVehicule(any());

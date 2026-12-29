@@ -8,6 +8,7 @@ import com.restart.delivery_service.dto.response.EvaluationResponses.ResumeEvalu
 import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
 import com.restart.delivery_service.dto.response.FleetResponses.Vehicule;
 import com.restart.delivery_service.dto.request.ValidationFlotteRequests.Rejet;
+import com.restart.delivery_service.dto.request.ValidationFlotteRequests.Validation;
 import com.restart.delivery_service.enums.StatutValidation;
 import com.restart.delivery_service.service.EvaluationService;
 import com.restart.delivery_service.service.FleetService;
@@ -198,17 +199,18 @@ public class AdminFleetController {
         return validation.livreursEnAttente();
     }
 
-    /** Valide un livreur : il devient dispatchable (si par ailleurs actif). */
+    /** Valide un livreur : il devient dispatchable (si par ailleurs actif). Lié à la révision vue. */
     @PostMapping("/livreurs/{id}/valider")
-    public Mono<LivreurDetail> validerLivreur(@PathVariable UUID id) {
-        return AppelantDelivery.identifiant().flatMap(admin -> validation.validerLivreur(id, admin));
+    public Mono<LivreurDetail> validerLivreur(@PathVariable UUID id, @Valid @RequestBody Validation req) {
+        return AppelantDelivery.identifiant()
+                .flatMap(admin -> validation.validerLivreur(id, admin, req.revisionVue()));
     }
 
-    /** Rejette un livreur avec un motif rendu au partenaire (qui corrige et resoumet). */
+    /** Rejette un livreur avec un motif rendu au partenaire (qui corrige et resoumet). Lié à la révision vue. */
     @PostMapping("/livreurs/{id}/rejeter")
     public Mono<LivreurDetail> rejeterLivreur(@PathVariable UUID id, @Valid @RequestBody Rejet req) {
         return AppelantDelivery.identifiant()
-                .flatMap(admin -> validation.rejeterLivreur(id, admin, req.motif()));
+                .flatMap(admin -> validation.rejeterLivreur(id, admin, req.motif(), req.revisionVue()));
     }
 
     /** Les véhicules enregistrés par un partenaire, en attente de contrôle des pièces. */
@@ -217,16 +219,17 @@ public class AdminFleetController {
         return validation.vehiculesEnAttente();
     }
 
-    /** Valide un véhicule : il devient dispatchable (si par ailleurs actif). */
+    /** Valide un véhicule : il devient dispatchable (si par ailleurs actif). Lié à la révision vue. */
     @PostMapping("/vehicules/{id}/valider")
-    public Mono<Vehicule> validerVehicule(@PathVariable UUID id) {
-        return AppelantDelivery.identifiant().flatMap(admin -> validation.validerVehicule(id, admin));
+    public Mono<Vehicule> validerVehicule(@PathVariable UUID id, @Valid @RequestBody Validation req) {
+        return AppelantDelivery.identifiant()
+                .flatMap(admin -> validation.validerVehicule(id, admin, req.revisionVue()));
     }
 
-    /** Rejette un véhicule avec un motif rendu au partenaire. */
+    /** Rejette un véhicule avec un motif rendu au partenaire. Lié à la révision vue. */
     @PostMapping("/vehicules/{id}/rejeter")
     public Mono<Vehicule> rejeterVehicule(@PathVariable UUID id, @Valid @RequestBody Rejet req) {
         return AppelantDelivery.identifiant()
-                .flatMap(admin -> validation.rejeterVehicule(id, admin, req.motif()));
+                .flatMap(admin -> validation.rejeterVehicule(id, admin, req.motif(), req.revisionVue()));
     }
 }

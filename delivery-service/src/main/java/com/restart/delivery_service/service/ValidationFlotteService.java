@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -19,8 +20,17 @@ import java.util.UUID;
  * pièces téléversées puis VALIDE (la ressource devient dispatchable si par
  * ailleurs active) ou REJETTE avec un motif rendu au partenaire, qui corrige et
  * resoumet. L'identité de l'admin vient TOUJOURS du jeton (jamais du corps) ; on
- * la trace ({@code valide_par}/{@code valide_le}). Un UPDATE qui ne touche aucune
- * ligne (ressource introuvable ou anonymisée) rend 404.
+ * la trace ({@code valide_par}/{@code valide_le}).
+ *
+ * <h2>L'approbation est liée à la révision consultée</h2>
+ *
+ * Valider/rejeter portent la RÉVISION vue par l'admin ({@code revisionVue} =
+ * l'{@code updatedAt} de la fiche affichée). L'UPDATE n'aboutit que si la fiche
+ * est toujours {@code EN_ATTENTE} ET inchangée depuis ({@code updated_at =
+ * revisionVue}) : un partenaire ne peut pas remplacer les pièces / l'identité
+ * pendant la revue pour faire approuver du contenu jamais vu (TOCTOU). Zéro ligne
+ * touchée = introuvable, anonymisé, déjà traité, ou MODIFIÉ entre-temps → 409,
+ * l'admin recharge et revérifie.
  */
 @Service
 public class ValidationFlotteService {
@@ -44,18 +54,19 @@ public class ValidationFlotteService {
         return livreurs.enAttenteDeValidation().map(FleetService::versLivreurDetail);
     }
 
-    public Mono<LivreurDetail> validerLivreur(UUID id, String admin) {
-        return livreurs.validerLivreur(id, admin)
+    public Mono<LivreurDetail> validerLivreur(UUID id, String admin, LocalDateTime revisionVue) {
+        return livreurs.validerLivreur(id, admin, revisionVue)
                 .flatMap(lignes -> lignes > 0
                         ? flotte.voirLivreur(id)
-                        : Mono.error(DeliveryException.introuvable()));
+                        : Mono.error(revisionObsolete()));
     }
 
-    public Mono<LivreurDetail> rejeterLivreur(UUID id, String admin, String motif) {
-        return livreurs.rejeterLivreur(id, admin, motif)
+    public Mono<LivreurDetail> rejeterLivreur(UUID id, String admin, String motif,
+                                              LocalDateTime revisionVue) {
+        return livreurs.rejeterLivreur(id, admin, motif, revisionVue)
                 .flatMap(lignes -> lignes > 0
                         ? flotte.voirLivreur(id)
-                        : Mono.error(DeliveryException.introuvable()));
+                        : Mono.error(revisionObsolete()));
     }
 
     // ------------------------------------------------------------------
@@ -66,17 +77,30 @@ public class ValidationFlotteService {
         return vehicules.enAttenteDeValidation().map(FleetService::versVehicule);
     }
 
-    public Mono<Vehicule> validerVehicule(UUID id, String admin) {
-        return vehicules.validerVehicule(id, admin)
+    public Mono<Vehicule> validerVehicule(UUID id, String admin, LocalDateTime revisionVue) {
+        return vehicules.validerVehicule(id, admin, revisionVue)
                 .flatMap(lignes -> lignes > 0
                         ? flotte.voirVehicule(id)
-                        : Mono.error(DeliveryException.introuvable()));
+                        : Mono.error(revisionObsolete()));
     }
 
-    public Mono<Vehicule> rejeterVehicule(UUID id, String admin, String motif) {
-        return vehicules.rejeterVehicule(id, admin, motif)
+    public Mono<Vehicule> rejeterVehicule(UUID id, String admin, String motif,
+                                          LocalDateTime revisionVue) {
+        return vehicules.rejeterVehicule(id, admin, motif, revisionVue)
                 .flatMap(lignes -> lignes > 0
                         ? flotte.voirVehicule(id)
-                        : Mono.error(DeliveryException.introuvable()));
+                        : Mono.error(revisionObsolete()));
+    }
+
+    /**
+     * Zéro ligne touchée par la validation/le rejet : la fiche est introuvable,
+     * anonymisée, déjà traitée, ou a CHANGÉ depuis la consultation de l'admin. On
+     * ne distingue pas (ne pas révéler l'existence) : 409 qui invite à recharger —
+     * l'admin revérifie la version courante avant de décider.
+     */
+    private DeliveryException revisionObsolete() {
+        return DeliveryException.conflit(
+                "La fiche a changé depuis votre consultation ou n'est plus en attente — "
+                        + "rechargez et revérifiez");
     }
 }
