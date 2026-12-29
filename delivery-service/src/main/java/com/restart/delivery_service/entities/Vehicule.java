@@ -76,4 +76,22 @@ public class Vehicule extends BaseEntity {
 
     /** L'état d'exploitation lisible : ACTIF | INACTIF | PANNE (voir {@link EtatVehicule}). */
     private EtatVehicule etat = EtatVehicule.ACTIF;
+
+    /**
+     * Validation administrative (EN_ATTENTE à la création PARTENAIRE, VALIDE si créé
+     * par l'admin). Un véhicule non VALIDE est tenu hors dispatch. {@code motifRejet}
+     * est rendu au partenaire ; {@code validePar}/{@code valideLe} tracent le geste.
+     */
+    @Column("statut_validation")
+    private com.restart.delivery_service.enums.StatutValidation statutValidation =
+            com.restart.delivery_service.enums.StatutValidation.EN_ATTENTE;
+
+    @Column("motif_rejet")
+    private String motifRejet;
+
+    @Column("valide_par")
+    private String validePar;
+
+    @Column("valide_le")
+    private java.time.LocalDateTime valideLe;
 }

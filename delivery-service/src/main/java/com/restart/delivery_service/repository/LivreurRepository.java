@@ -31,10 +31,15 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     /** Nombre de livreurs rattachés à un partenaire (stats). */
     Mono<Long> countByPartenaireId(UUID partenaireId);
 
-    /** Candidats au dispatch : actifs et pas au-delà de leur capacité. */
+    /**
+     * Candidats au dispatch : actifs, VALIDÉS par l'admin, et pas au-delà de leur
+     * capacité. Un livreur EN_ATTENTE/REJETE (pièces non validées) ne roule pas,
+     * même actif — on ne dispatche pas du non vérifié.
+     */
     @Query("""
             SELECT * FROM livreur
              WHERE actif = TRUE
+               AND statut_validation = 'VALIDE'
                AND type_prestation = :typePrestation
                AND (capacite_max IS NULL OR charge_courante < capacite_max)
             """)
@@ -49,6 +54,7 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     @Query("""
             SELECT * FROM livreur
              WHERE actif = TRUE
+               AND statut_validation = 'VALIDE'
                AND anonymise_le IS NULL
              ORDER BY nom, prenom
             """)
@@ -209,6 +215,46 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                AND (permis IS NULL OR permis !~ '[^[:space:]]')
             """)
     Mono<Long> comptageConducteursSansPermis(UUID vehiculeId);
+
+    /** Les livreurs EN ATTENTE de validation admin (pièces à contrôler). */
+    @Query("""
+            SELECT * FROM livreur
+             WHERE statut_validation = 'EN_ATTENTE'
+               AND anonymise_le IS NULL
+             ORDER BY created_at
+            """)
+    Flux<Livreur> enAttenteDeValidation();
+
+    /**
+     * Valide un livreur (admin) : passe VALIDE, efface un éventuel motif de rejet,
+     * trace l'auteur et l'instant. Gardé sur {@code anonymise_le IS NULL}.
+     */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET statut_validation = 'VALIDE',
+                   motif_rejet = NULL,
+                   valide_par = :admin,
+                   valide_le = CURRENT_TIMESTAMP,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND anonymise_le IS NULL
+            """)
+    Mono<Integer> validerLivreur(UUID id, String admin);
+
+    /** Rejette un livreur (admin) avec un motif rendu au partenaire. */
+    @Modifying
+    @Query("""
+            UPDATE livreur
+               SET statut_validation = 'REJETE',
+                   motif_rejet = :motif,
+                   valide_par = :admin,
+                   valide_le = CURRENT_TIMESTAMP,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND anonymise_le IS NULL
+            """)
+    Mono<Integer> rejeterLivreur(UUID id, String admin, String motif);
 
     /**
      * Variante PORTÉE PARTENAIRE de {@link #majExploitation}. Le périmètre est

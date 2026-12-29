@@ -100,6 +100,11 @@ public class InvitationLivreurService {
                     inv.setZoneBaseId(req.zoneBaseId());
                     inv.setCapaciteMax(req.capaciteMax());
                     inv.setVehiculeId(req.vehiculeId());
+                    // Pièces téléversées par le partenaire, portées au livreur à
+                    // l'acceptation (validées ensuite par l'admin).
+                    inv.setPieceIdentiteRef(req.pieceIdentiteRef());
+                    inv.setPermisRef(req.permisRef());
+                    inv.setPhotoProfilRef(req.photoProfilRef());
                     inv.setTokenHash(empreinte(jeton));
                     inv.setStatut(StatutInvitation.EN_ATTENTE);
                     inv.setExpireLe(LocalDateTime.now().plusDays(ttlJours));
@@ -201,10 +206,11 @@ public class InvitationLivreurService {
                         .flatMap(lignes -> lignes > 0
                                 ? flotte.creerLivreur(new LivreurCreate(
                                         sub, inv.getNom(), null, inv.getTelephone(),
-                                        null, null, null, null,
+                                        null, null, inv.getPhotoProfilRef(), null,
                                         TypePrestation.PARTNER_MANAGED, inv.getPartenaireId(),
                                         inv.getZoneBaseId(), null, inv.getCapaciteMax(), inv.getVehiculeId(),
-                                        null, null))
+                                        inv.getPieceIdentiteRef(), inv.getPermisRef()),
+                                        com.restart.delivery_service.enums.StatutValidation.EN_ATTENTE)
                                 : Mono.error(DeliveryException.conflit(
                                         "Invitation déjà utilisée ou expirée"))));
     }

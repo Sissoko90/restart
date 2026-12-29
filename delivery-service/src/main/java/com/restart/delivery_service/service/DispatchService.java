@@ -589,18 +589,21 @@ public class DispatchService {
                     // Un véhicule INDISPONIBLE ne doit JAMAIS être lié à une
                     // mission. Le dispatch a pu retenir le livreur avant que son
                     // véhicule tombe en panne, ou l'admin l'a immobilisé depuis.
-                    // On exige actif = TRUE ET etat = ACTIF : deux verrous censés
-                    // aller de pair mais qui peuvent diverger (une réactivation
-                    // côté partenaire remet actif sans resynchroniser l'état) — on
-                    // reste donc fail-closed. On REFUSE (409) plutôt que de livrer
-                    // avec un véhicule inutilisable. Référence pendante (véhicule
-                    // supprimé) : aucune liaison, pas de refus.
+                    // On exige actif = TRUE ET etat = ACTIF ET statut_validation =
+                    // VALIDE : trois verrous censés aller de pair mais qui peuvent
+                    // diverger (une réactivation côté partenaire remet actif sans
+                    // resynchroniser l'état ; un véhicule partenaire non encore validé
+                    // par l'admin ne doit pas rouler) — on reste donc fail-closed. On
+                    // REFUSE (409) plutôt que de livrer avec un véhicule inutilisable
+                    // ou non vérifié. Référence pendante (véhicule supprimé) : aucune
+                    // liaison, pas de refus.
                     return vehicules.findById(vehiculeId)
                             .flatMap(v -> (Boolean.TRUE.equals(v.getActif())
-                                            && v.getEtat() == com.restart.delivery_service.enums.EtatVehicule.ACTIF)
+                                            && v.getEtat() == com.restart.delivery_service.enums.EtatVehicule.ACTIF
+                                            && v.getStatutValidation() == com.restart.delivery_service.enums.StatutValidation.VALIDE)
                                     ? Mono.just(java.util.Optional.of(vehiculeId))
                                     : Mono.<java.util.Optional<UUID>>error(DeliveryException.conflit(
-                                            "Véhicule indisponible (inactif ou en panne) : affectation refusée")))
+                                            "Véhicule indisponible (inactif, en panne ou non validé) : affectation refusée")))
                             .defaultIfEmpty(java.util.Optional.empty());
                 })
                 .defaultIfEmpty(java.util.Optional.empty());

@@ -53,6 +53,17 @@ public class InvitationLivreur extends BaseEntity {
     @Column("vehicule_id")
     private UUID vehiculeId;
 
+    // Pièces jointes par le partenaire (documentId media-service), portées au
+    // livreur à l'acceptation. Les numéros de certification restent fixés par l'admin.
+    @Column("piece_identite_ref")
+    private String pieceIdentiteRef;
+
+    @Column("permis_ref")
+    private String permisRef;
+
+    @Column("photo_profil_ref")
+    private String photoProfilRef;
+
     /** Empreinte SHA-256 (hex) du jeton remis à l'invité. Jamais le jeton en clair. */
     @Column("token_hash")
     private String tokenHash;

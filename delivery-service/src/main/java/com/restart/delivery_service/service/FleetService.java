@@ -8,6 +8,7 @@ import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
 import com.restart.delivery_service.dto.response.FleetResponses.Vehicule;
 import com.restart.delivery_service.entities.Livreur;
 import com.restart.delivery_service.enums.EtatVehicule;
+import com.restart.delivery_service.enums.StatutValidation;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.exception.RefusExplique;
 import com.restart.delivery_service.repository.LivreurRepository;
@@ -90,9 +91,15 @@ public class FleetService {
                 .map(FleetService::versLivreurDetail);
     }
 
-    /** Enregistre un livreur en rattachant un compte auth. 409 si déjà rattaché. */
+    /**
+     * Enregistre un livreur en rattachant un compte auth. 409 si déjà rattaché.
+     *
+     * <p>{@code statutInitial} dit si le livreur démarre VALIDÉ (création ADMIN,
+     * l'admin est l'autorité de validation) ou EN_ATTENTE (acceptation d'une
+     * invitation PARTENAIRE : l'admin devra valider les pièces avant qu'il roule).
+     */
     @Transactional
-    public Mono<LivreurDetail> creerLivreur(LivreurCreate req) {
+    public Mono<LivreurDetail> creerLivreur(LivreurCreate req, StatutValidation statutInitial) {
         String sub = (req.authUserId() == null || req.authUserId().isBlank())
                 ? null
                 : req.authUserId().trim();
@@ -124,6 +131,7 @@ public class FleetService {
                             l.setCapaciteMax(req.capaciteMax());
                             l.setChargeCourante(0);
                             l.setVehiculeId(req.vehiculeId());
+                            l.setStatutValidation(statutInitial);
                             l.preparerAvantEcriture();
                             return livreurs.save(l);
                         }))
@@ -333,7 +341,7 @@ public class FleetService {
      * est ACTIF.
      */
     @Transactional
-    public Mono<Vehicule> creerVehicule(VehiculeCreate req) {
+    public Mono<Vehicule> creerVehicule(VehiculeCreate req, StatutValidation statutInitial) {
         return Mono.defer(() -> {
         // Type canonisé et validé (liste fermée) AVANT toute écriture : un type
         // inconnu rend 400 et ne peut pas être stocké. L'erreur synchrone de
@@ -368,6 +376,7 @@ public class FleetService {
                             v.setPartenaireId(req.partenaireId());
                             v.setActif(true);
                             v.setEtat(EtatVehicule.ACTIF);
+                            v.setStatutValidation(statutInitial);
                             v.preparerAvantEcriture();
                             return vehicules.save(v);
                         }))
@@ -457,7 +466,10 @@ public class FleetService {
                 l.getTypePrestation() == null ? null : l.getTypePrestation().name(),
                 l.getPartenaireId(), l.getZoneBaseId(), l.getBoutiqueId(), l.getCapaciteMax(),
                 l.getChargeCourante() == null ? 0 : l.getChargeCourante(),
-                l.getVehiculeId(), l.getCreatedAt(), l.getUpdatedAt());
+                l.getVehiculeId(),
+                l.getStatutValidation() == null ? null : l.getStatutValidation().name(),
+                l.getMotifRejet(),
+                l.getCreatedAt(), l.getUpdatedAt());
     }
 
     static Vehicule versVehicule(com.restart.delivery_service.entities.Vehicule v) {
@@ -468,6 +480,8 @@ public class FleetService {
                 v.getVignette(), v.getVignetteRef(), v.getStationnement(), v.getStationnementRef(),
                 !Boolean.FALSE.equals(v.getActif()),
                 v.getEtat() == null ? null : v.getEtat().name(),
+                v.getStatutValidation() == null ? null : v.getStatutValidation().name(),
+                v.getMotifRejet(),
                 v.getCreatedAt(), v.getUpdatedAt());
     }
 }

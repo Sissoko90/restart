@@ -25,14 +25,24 @@ public final class InvitationRequests {
     private InvitationRequests() {
     }
 
-    /** Inviter un livreur : un contact à convier, et les paramètres à pré-remplir. */
+    /**
+     * Inviter un livreur : un contact à convier, et les paramètres à pré-remplir.
+     *
+     * <p>Les {@code *Ref} sont des documentId (media-service) que le partenaire
+     * TÉLÉVERSE — pièce d'identité, permis, photo — joints à l'enregistrement et
+     * portés au livreur à l'acceptation, pour validation par l'admin. Le partenaire
+     * ne saisit PAS les numéros de certification (établis par l'admin).
+     */
     public record InviterLivreur(
             @NotBlank @Size(max = 200) String nom,
             @Size(max = 40) String telephone,
             @Email @Size(max = 200) String email,
             UUID zoneBaseId,
             @PositiveOrZero Integer capaciteMax,
-            UUID vehiculeId) {
+            UUID vehiculeId,
+            @Size(max = 80) String pieceIdentiteRef,
+            @Size(max = 80) String permisRef,
+            @Size(max = 300) String photoProfilRef) {
     }
 
     /** Accepter une invitation : le jeton reçu. Le compte lié sera celui de l'appelant. */

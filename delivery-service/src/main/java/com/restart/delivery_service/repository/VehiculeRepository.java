@@ -172,4 +172,38 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
                AND (:actif = FALSE OR type IN ('VELO', 'MOTO', 'VOITURE', 'CAMIONNETTE'))
             """)
     Mono<Integer> definirActifDuPartenaire(UUID id, UUID partenaireId, boolean actif);
+
+    /** Les véhicules EN ATTENTE de validation admin (pièces à contrôler). */
+    @Query("""
+            SELECT * FROM vehicule
+             WHERE statut_validation = 'EN_ATTENTE'
+             ORDER BY created_at
+            """)
+    Flux<com.restart.delivery_service.entities.Vehicule> enAttenteDeValidation();
+
+    /** Valide un véhicule (admin) : passe VALIDE, efface le motif, trace l'auteur. */
+    @Modifying
+    @Query("""
+            UPDATE vehicule
+               SET statut_validation = 'VALIDE',
+                   motif_rejet = NULL,
+                   valide_par = :admin,
+                   valide_le = CURRENT_TIMESTAMP,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+            """)
+    Mono<Integer> validerVehicule(UUID id, String admin);
+
+    /** Rejette un véhicule (admin) avec un motif rendu au partenaire. */
+    @Modifying
+    @Query("""
+            UPDATE vehicule
+               SET statut_validation = 'REJETE',
+                   motif_rejet = :motif,
+                   valide_par = :admin,
+                   valide_le = CURRENT_TIMESTAMP,
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+            """)
+    Mono<Integer> rejeterVehicule(UUID id, String admin, String motif);
 }

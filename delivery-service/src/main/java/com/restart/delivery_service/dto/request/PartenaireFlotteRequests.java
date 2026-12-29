@@ -50,11 +50,22 @@ public final class PartenaireFlotteRequests {
             UUID vehiculeId) {
     }
 
-    /** Enregistrer ou modifier un véhicule du partenaire (mêmes champs). */
+    /**
+     * Enregistrer ou modifier un véhicule du partenaire (mêmes champs).
+     *
+     * <p>Les {@code *Ref} sont des documentId (media-service) que le partenaire
+     * TÉLÉVERSE — scans de la carte grise, de la vignette, du justificatif de
+     * stationnement — pour validation par l'admin. Le partenaire ne saisit PAS les
+     * numéros de certification (établis par l'admin) : seules les références de
+     * pièces transitent ici.
+     */
     public record VehiculeDuPartenaire(
             @NotBlank @Size(max = 40) String type,
             @Size(max = 40) String immatriculation,
             @PositiveOrZero Integer capacitePoidsGrammes,
-            UUID livreurId) {
+            UUID livreurId,
+            @Size(max = 80) String carteGriseRef,
+            @Size(max = 80) String vignetteRef,
+            @Size(max = 80) String stationnementRef) {
     }
 }

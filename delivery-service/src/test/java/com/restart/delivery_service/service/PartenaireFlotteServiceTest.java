@@ -188,7 +188,7 @@ class PartenaireFlotteServiceTest {
         when(flotte.exigerPermisSiVoiture(any(), any(), any())).thenReturn(Mono.error(
                 com.restart.delivery_service.exception.RefusExplique.conflit("oracle 409")));
 
-        VehiculeDuPartenaire req = new VehiculeDuPartenaire("VOITURE", "AB-123-CD", 500, null);
+        VehiculeDuPartenaire req = new VehiculeDuPartenaire("VOITURE", "AB-123-CD", 500, null, null, null, null);
 
         StepVerifier.create(service.modifierVehicule("u-part", autreVehicule, req))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
@@ -206,7 +206,7 @@ class PartenaireFlotteServiceTest {
         when(partenaires.findByAuthUserId("u-part"))
                 .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
 
-        VehiculeDuPartenaire req = new VehiculeDuPartenaire("TANK", "AB-123-CD", 500, null);
+        VehiculeDuPartenaire req = new VehiculeDuPartenaire("TANK", "AB-123-CD", 500, null, null, null, null);
 
         StepVerifier.create(service.modifierVehicule("u-part", UUID.randomUUID(), req))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())

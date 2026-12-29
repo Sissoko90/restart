@@ -7,8 +7,12 @@ import com.restart.delivery_service.dto.request.FleetRequests.VehiculeUpdate;
 import com.restart.delivery_service.dto.response.EvaluationResponses.ResumeEvaluations;
 import com.restart.delivery_service.dto.response.FleetResponses.LivreurDetail;
 import com.restart.delivery_service.dto.response.FleetResponses.Vehicule;
+import com.restart.delivery_service.dto.request.ValidationFlotteRequests.Rejet;
+import com.restart.delivery_service.enums.StatutValidation;
 import com.restart.delivery_service.service.EvaluationService;
 import com.restart.delivery_service.service.FleetService;
+import com.restart.delivery_service.service.ValidationFlotteService;
+import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,10 +53,13 @@ public class AdminFleetController {
 
     private final FleetService fleet;
     private final EvaluationService evaluations;
+    private final ValidationFlotteService validation;
 
-    public AdminFleetController(FleetService fleet, EvaluationService evaluations) {
+    public AdminFleetController(FleetService fleet, EvaluationService evaluations,
+                                ValidationFlotteService validation) {
         this.fleet = fleet;
         this.evaluations = evaluations;
+        this.validation = validation;
     }
 
     // ------------------------------------------------------------------
@@ -71,7 +78,7 @@ public class AdminFleetController {
 
     @PostMapping("/livreurs")
     public Mono<LivreurDetail> creerLivreur(@Valid @RequestBody LivreurCreate req) {
-        return fleet.creerLivreur(req);
+        return fleet.creerLivreur(req, StatutValidation.VALIDE);
     }
 
     @GetMapping("/livreurs/{id}")
@@ -141,7 +148,7 @@ public class AdminFleetController {
 
     @PostMapping("/vehicules")
     public Mono<Vehicule> creerVehicule(@Valid @RequestBody VehiculeCreate req) {
-        return fleet.creerVehicule(req);
+        return fleet.creerVehicule(req, StatutValidation.VALIDE);
     }
 
     @GetMapping("/vehicules/{id}")
@@ -179,5 +186,47 @@ public class AdminFleetController {
     @DeleteMapping("/vehicules/{id}")
     public Mono<Void> supprimerVehicule(@PathVariable UUID id) {
         return fleet.supprimerVehicule(id);
+    }
+
+    // ------------------------------------------------------------------
+    // Validation administrative de la flotte partenaire (pièces à contrôler)
+    // ------------------------------------------------------------------
+
+    /** Les livreurs enregistrés par un partenaire, en attente de contrôle des pièces. */
+    @GetMapping("/validation/livreurs")
+    public Flux<LivreurDetail> livreursEnAttente() {
+        return validation.livreursEnAttente();
+    }
+
+    /** Valide un livreur : il devient dispatchable (si par ailleurs actif). */
+    @PostMapping("/livreurs/{id}/valider")
+    public Mono<LivreurDetail> validerLivreur(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(admin -> validation.validerLivreur(id, admin));
+    }
+
+    /** Rejette un livreur avec un motif rendu au partenaire (qui corrige et resoumet). */
+    @PostMapping("/livreurs/{id}/rejeter")
+    public Mono<LivreurDetail> rejeterLivreur(@PathVariable UUID id, @Valid @RequestBody Rejet req) {
+        return AppelantDelivery.identifiant()
+                .flatMap(admin -> validation.rejeterLivreur(id, admin, req.motif()));
+    }
+
+    /** Les véhicules enregistrés par un partenaire, en attente de contrôle des pièces. */
+    @GetMapping("/validation/vehicules")
+    public Flux<Vehicule> vehiculesEnAttente() {
+        return validation.vehiculesEnAttente();
+    }
+
+    /** Valide un véhicule : il devient dispatchable (si par ailleurs actif). */
+    @PostMapping("/vehicules/{id}/valider")
+    public Mono<Vehicule> validerVehicule(@PathVariable UUID id) {
+        return AppelantDelivery.identifiant().flatMap(admin -> validation.validerVehicule(id, admin));
+    }
+
+    /** Rejette un véhicule avec un motif rendu au partenaire. */
+    @PostMapping("/vehicules/{id}/rejeter")
+    public Mono<Vehicule> rejeterVehicule(@PathVariable UUID id, @Valid @RequestBody Rejet req) {
+        return AppelantDelivery.identifiant()
+                .flatMap(admin -> validation.rejeterVehicule(id, admin, req.motif()));
     }
 }

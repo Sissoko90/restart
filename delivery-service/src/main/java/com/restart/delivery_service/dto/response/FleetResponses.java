@@ -36,6 +36,8 @@ public final class FleetResponses {
             Integer capaciteMax,
             Integer chargeCourante,
             UUID vehiculeId,
+            String statutValidation,
+            String motifRejet,
             LocalDateTime createdAt,
             LocalDateTime updatedAt) {
     }
@@ -59,6 +61,8 @@ public final class FleetResponses {
             String stationnementRef,
             boolean actif,
             String etat,
+            String statutValidation,
+            String motifRejet,
             LocalDateTime createdAt,
             LocalDateTime updatedAt) {
     }

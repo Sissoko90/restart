@@ -5,6 +5,7 @@ import com.restart.delivery_service.dto.request.FleetRequests.LivreurUpdate;
 import com.restart.delivery_service.dto.request.FleetRequests.VehiculeCreate;
 import com.restart.delivery_service.dto.request.FleetRequests.VehiculeUpdate;
 import com.restart.delivery_service.entities.Livreur;
+import com.restart.delivery_service.enums.StatutValidation;
 import com.restart.delivery_service.enums.TypePrestation;
 import com.restart.delivery_service.exception.DeliveryException;
 import org.springframework.web.server.ResponseStatusException;
@@ -55,7 +56,7 @@ class FleetServiceTest {
     void compteDejaLivreur() {
         when(livreurs.existsByAuthUserId("u-moussa")).thenReturn(Mono.just(true));
 
-        StepVerifier.create(service.creerLivreur(creation("u-moussa")))
+        StepVerifier.create(service.creerLivreur(creation("u-moussa"), StatutValidation.VALIDE))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
@@ -73,7 +74,7 @@ class FleetServiceTest {
             return Mono.just(l);
         });
 
-        StepVerifier.create(service.creerLivreur(creation("u-awa")))
+        StepVerifier.create(service.creerLivreur(creation("u-awa"), StatutValidation.VALIDE))
                 .assertNext(d -> {
                     assertThat(d.id()).isNotNull();
                     assertThat(d.authUserId()).isEqualTo("u-awa");
@@ -141,7 +142,7 @@ class FleetServiceTest {
         VehiculeCreate req = new VehiculeCreate("V-TEST", "VOITURE", "AB-123-CD", 500,
                 null, null, null, null, null, livreurId, null, null, null, null);
 
-        StepVerifier.create(service.creerVehicule(req))
+        StepVerifier.create(service.creerVehicule(req, StatutValidation.VALIDE))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
@@ -180,7 +181,7 @@ class FleetServiceTest {
         VehiculeCreate req = new VehiculeCreate("V-TEST", "TANK", null, null,
                 null, null, null, null, null, null, null, null, null, null);
 
-        StepVerifier.create(service.creerVehicule(req))
+        StepVerifier.create(service.creerVehicule(req, StatutValidation.VALIDE))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.BAD_REQUEST))
                 .verify();

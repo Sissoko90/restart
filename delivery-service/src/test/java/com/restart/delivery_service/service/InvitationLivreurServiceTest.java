@@ -87,7 +87,8 @@ class InvitationLivreurServiceTest {
     private LivreurDetail detailBidon() {
         return new LivreurDetail(UUID.randomUUID(), "u-invite", "Awa", null, null,
                 null, null, null, null, null, null, true, false,
-                TypePrestation.PARTNER_MANAGED.name(), partId, null, null, null, 0, null, null, null);
+                TypePrestation.PARTNER_MANAGED.name(), partId, null, null, null, 0, null,
+                "EN_ATTENTE", null, null, null);
     }
 
     @Test
@@ -97,7 +98,7 @@ class InvitationLivreurServiceTest {
                 .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
         when(invitations.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
 
-        InviterLivreur req = new InviterLivreur("Awa", "+223700", "awa@ex.ml", null, 2, null);
+        InviterLivreur req = new InviterLivreur("Awa", "+223700", "awa@ex.ml", null, 2, null, null, null, null);
 
         AtomicReference<String> jeton = new AtomicReference<>();
         StepVerifier.create(service.inviter("u-part", req))
@@ -136,7 +137,7 @@ class InvitationLivreurServiceTest {
                 .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
         when(invitations.save(any())).thenAnswer(a -> Mono.just(a.getArgument(0)));
 
-        InviterLivreur req = new InviterLivreur("Awa", "+223700", null, null, 2, null);
+        InviterLivreur req = new InviterLivreur("Awa", "+223700", null, null, 2, null, null, null, null);
 
         StepVerifier.create(service.inviter("u-part", req))
                 .expectNextCount(1)
@@ -152,7 +153,7 @@ class InvitationLivreurServiceTest {
         when(partenaires.findByAuthUserId("u-part"))
                 .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, false)));
 
-        InviterLivreur req = new InviterLivreur("Awa", null, null, null, null, null);
+        InviterLivreur req = new InviterLivreur("Awa", null, null, null, null, null, null, null, null);
 
         StepVerifier.create(service.inviter("u-part", req))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
@@ -173,7 +174,7 @@ class InvitationLivreurServiceTest {
         v.setPartenaireId(UUID.randomUUID()); // un AUTRE partenaire
         when(vehicules.findById(vehAutre)).thenReturn(Mono.just(v));
 
-        InviterLivreur req = new InviterLivreur("Awa", null, null, null, null, vehAutre);
+        InviterLivreur req = new InviterLivreur("Awa", null, null, null, null, vehAutre, null, null, null);
 
         StepVerifier.create(service.inviter("u-part", req))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
@@ -189,14 +190,14 @@ class InvitationLivreurServiceTest {
         InvitationLivreur inv = ouverte();
         when(invitations.findByTokenHash(any())).thenReturn(Mono.just(inv));
         when(invitations.reclamer(any(), any())).thenReturn(Mono.just(1));
-        when(flotte.creerLivreur(any())).thenReturn(Mono.just(detailBidon()));
+        when(flotte.creerLivreur(any(), any())).thenReturn(Mono.just(detailBidon()));
 
         StepVerifier.create(service.accepter("u-invite", "le-jeton"))
                 .expectNextCount(1)
                 .verifyComplete();
 
         ArgumentCaptor<LivreurCreate> capteur = ArgumentCaptor.forClass(LivreurCreate.class);
-        verify(flotte).creerLivreur(capteur.capture());
+        verify(flotte).creerLivreur(capteur.capture(), any());
         LivreurCreate envoye = capteur.getValue();
         assertThat(envoye.authUserId()).isEqualTo("u-invite");
         assertThat(envoye.typePrestation()).isEqualTo(TypePrestation.PARTNER_MANAGED);
@@ -215,7 +216,7 @@ class InvitationLivreurServiceTest {
                         .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
 
-        verify(flotte, never()).creerLivreur(any());
+        verify(flotte, never()).creerLivreur(any(), any());
     }
 
     @Test
@@ -243,7 +244,7 @@ class InvitationLivreurServiceTest {
                         .isEqualTo(HttpStatus.NOT_FOUND))
                 .verify();
 
-        verify(flotte, never()).creerLivreur(any());
+        verify(flotte, never()).creerLivreur(any(), any());
     }
 
     @Test
