@@ -39,6 +39,7 @@ class PartenaireFlotteServiceTest {
     private LivreurRepository livreurs;
     private VehiculeRepository vehicules;
     private FleetService flotte;
+    private com.restart.delivery_service.client.ClientMedia media;
     private PartenaireFlotteService service;
 
     private final UUID partId = UUID.randomUUID();
@@ -49,7 +50,9 @@ class PartenaireFlotteServiceTest {
         livreurs = mock(LivreurRepository.class);
         vehicules = mock(VehiculeRepository.class);
         flotte = mock(FleetService.class);
-        service = new PartenaireFlotteService(partenaires, livreurs, vehicules, flotte);
+        media = mock(com.restart.delivery_service.client.ClientMedia.class);
+        when(media.exigerProprietaire(any(), any())).thenReturn(Mono.empty());
+        service = new PartenaireFlotteService(partenaires, livreurs, vehicules, flotte, media);
     }
 
     private Partenaire partenaire(StatutPartenaire statut, boolean actif) {

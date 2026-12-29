@@ -66,6 +66,7 @@ public class InvitationLivreurService {
     private final VehiculeRepository vehicules;
     private final FleetService flotte;
     private final ClientNotification notifications;
+    private final com.restart.delivery_service.client.ClientMedia media;
     private final SecureRandom aleatoire = new SecureRandom();
     private final long ttlJours;
 
@@ -74,13 +75,39 @@ public class InvitationLivreurService {
                                     VehiculeRepository vehicules,
                                     FleetService flotte,
                                     ClientNotification notifications,
+                                    com.restart.delivery_service.client.ClientMedia media,
                                     @Value("${delivery.invitation.ttl-jours:7}") long ttlJours) {
         this.partenaires = partenaires;
         this.invitations = invitations;
         this.vehicules = vehicules;
         this.flotte = flotte;
         this.notifications = notifications;
+        this.media = media;
         this.ttlJours = ttlJours;
+    }
+
+    /** Les types média attendus pour les pièces d'un livreur invité. */
+    private static final String TYPE_PIECE_LIVREUR = "PIECE_LIVREUR";
+    private static final String TYPE_PERMIS_LIVREUR = "PERMIS_LIVREUR";
+    private static final String TYPE_PHOTO_LIVREUR = "PHOTO_LIVREUR";
+
+    /**
+     * La carte {@code documentId → type attendu} des pièces jointes à vérifier.
+     * On n'y met que les références renseignées (une entrée nulle ferait échouer
+     * {@code Map.of}) ; {@code exigerProprietaire} sait sauter une carte vide.
+     */
+    private static Map<String, String> piecesLivreur(InviterLivreur req) {
+        java.util.Map<String, String> pieces = new java.util.LinkedHashMap<>();
+        ajouterSiPresent(pieces, req.pieceIdentiteRef(), TYPE_PIECE_LIVREUR);
+        ajouterSiPresent(pieces, req.permisRef(), TYPE_PERMIS_LIVREUR);
+        ajouterSiPresent(pieces, req.photoProfilRef(), TYPE_PHOTO_LIVREUR);
+        return pieces;
+    }
+
+    private static void ajouterSiPresent(Map<String, String> cible, String ref, String type) {
+        if (ref != null && !ref.isBlank()) {
+            cible.put(ref, type);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -90,7 +117,14 @@ public class InvitationLivreurService {
     /** J'émets une invitation. Le jeton en clair n'est rendu qu'ici, une seule fois. */
     public Mono<InvitationCreee> inviter(String sub, InviterLivreur req) {
         return resoudre(sub).flatMap(partenaire ->
-                verifierVehicule(req.vehiculeId(), partenaire.getId()).then(Mono.defer(() -> {
+                verifierVehicule(req.vehiculeId(), partenaire.getId())
+                        // Les pièces jointes doivent appartenir au partenaire émetteur
+                        // (c'est lui qui les a téléversées) et porter le bon type.
+                        // Fail-closed : media indisponible → 503, pièce d'autrui ou
+                        // type faux → 400 (voir ClientMedia.exigerProprietaire). Les
+                        // références absentes sont écartées (champ non renseigné).
+                        .then(media.exigerProprietaire(sub, piecesLivreur(req)))
+                        .then(Mono.defer(() -> {
                     String jeton = nouveauJeton();
                     InvitationLivreur inv = new InvitationLivreur();
                     inv.setPartenaireId(partenaire.getId());

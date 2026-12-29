@@ -46,19 +46,27 @@ import java.util.UUID;
 @Service
 public class PartenaireFlotteService {
 
+    /** Les types média attendus pour les pièces d'un véhicule de flotte. */
+    private static final String TYPE_CARTE_GRISE = "CARTE_GRISE";
+    private static final String TYPE_VIGNETTE = "VIGNETTE";
+    private static final String TYPE_STATIONNEMENT = "STATIONNEMENT";
+
     private final PartenaireRepository partenaires;
     private final LivreurRepository livreurs;
     private final VehiculeRepository vehicules;
     private final FleetService flotte;
+    private final com.restart.delivery_service.client.ClientMedia media;
 
     public PartenaireFlotteService(PartenaireRepository partenaires,
                                    LivreurRepository livreurs,
                                    VehiculeRepository vehicules,
-                                   FleetService flotte) {
+                                   FleetService flotte,
+                                   com.restart.delivery_service.client.ClientMedia media) {
         this.partenaires = partenaires;
         this.livreurs = livreurs;
         this.vehicules = vehicules;
         this.flotte = flotte;
+        this.media = media;
     }
 
     // ------------------------------------------------------------------
@@ -119,7 +127,13 @@ public class PartenaireFlotteService {
     /** Enregistre un véhicule rattaché à MON partenaire. */
     public Mono<Vehicule> ajouterVehicule(String sub, VehiculeDuPartenaire req) {
         return resoudreId(sub).flatMap(partId ->
-                verifierLivreur(req.livreurId(), partId).then(Mono.defer(() ->
+                verifierLivreur(req.livreurId(), partId)
+                        // Les scans joints doivent appartenir au partenaire (il les a
+                        // téléversés) et porter le bon type. Fail-closed : media
+                        // indisponible → 503, pièce d'autrui/type faux → 400.
+                        .then(media.exigerProprietaire(sub, piecesVehicule(
+                                req.carteGriseRef(), req.vignetteRef(), req.stationnementRef())))
+                        .then(Mono.defer(() ->
                         /* Numéro de flotte généré (nul → FleetService), numéros de
                            certification et couleur/photo absents du portail partenaire.
                            Le partenaire JOINT en revanche les scans (carte grise,
@@ -139,12 +153,18 @@ public class PartenaireFlotteService {
                 // Type canonisé et validé (liste fermée, même règle que l'admin) : un
                 // type inconnu rend 400. flatMap traduit l'exception en onError.
                 String type = FleetService.canoniserType(req.type());
-                // PROPRIÉTÉ D'ABORD (IDOR) : un véhicule qui n'est pas le mien rend 404
-                // AVANT tout contrôle métier. Sans cela, exigerPermisSiVoiture compterait
-                // les conducteurs du véhicule d'AUTRUI et un 409 (voiture + conducteur sans
-                // permis) servirait d'oracle cross-tenant face au 404 de l'UPDATE gardé.
-                return verifierVehicule(id, partId)
-                        .then(verifierLivreur(req.livreurId(), partId))
+                // PROPRIÉTÉ D'ABORD (IDOR) : on charge le véhicule scopé au partenaire ;
+                // un véhicule d'autrui rend 404 AVANT tout contrôle métier. Sans cela,
+                // exigerPermisSiVoiture compterait les conducteurs du véhicule d'AUTRUI et
+                // un 409 servirait d'oracle cross-tenant face au 404 de l'UPDATE gardé. La
+                // fiche stockée sert aussi à ne re-vérifier QUE les scans réellement
+                // modifiés (une référence posée par l'admin et inchangée n'appartient pas
+                // forcément au partenaire — la re-vérifier bloquerait à tort).
+                return vehicules.findById(id)
+                        .filter(v -> partId.equals(v.getPartenaireId()))
+                        .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                        .flatMap(stocke -> verifierLivreur(req.livreurId(), partId)
+                        .then(media.exigerProprietaire(sub, piecesVehiculeChangees(stocke, req)))
                         // Invariant permis↔voiture (miroir du chemin livreur) : passer un
                         // véhicule en VOITURE, ou y rattacher un livreur, exige que chaque
                         // conducteur ait un permis vérifié. 409 sinon.
@@ -155,7 +175,7 @@ public class PartenaireFlotteService {
                                         req.livreurId())
                                 .flatMap(lignes -> lignes > 0
                                         ? flotte.voirVehicule(id)
-                                        : Mono.error(DeliveryException.introuvable()))));
+                                        : Mono.error(DeliveryException.introuvable())))));
         });
     }
 
@@ -208,5 +228,47 @@ public class PartenaireFlotteService {
                 .filter(l -> partId.equals(l.getPartenaireId()))
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .then();
+    }
+
+    /**
+     * La carte {@code documentId → type attendu} des scans d'un véhicule. On n'y met
+     * que les références renseignées (une entrée nulle ferait échouer {@code Map.of}) ;
+     * {@code exigerProprietaire} sait sauter une carte vide.
+     */
+    private static java.util.Map<String, String> piecesVehicule(
+            String carteGriseRef, String vignetteRef, String stationnementRef) {
+        java.util.Map<String, String> pieces = new java.util.LinkedHashMap<>();
+        ajouterSiPresent(pieces, carteGriseRef, TYPE_CARTE_GRISE);
+        ajouterSiPresent(pieces, vignetteRef, TYPE_VIGNETTE);
+        ajouterSiPresent(pieces, stationnementRef, TYPE_STATIONNEMENT);
+        return pieces;
+    }
+
+    /**
+     * Les seuls scans RÉELLEMENT modifiés (différents de la fiche stockée) à
+     * re-vérifier : un champ laissé tel quel — y compris une référence posée par
+     * l'admin — n'est pas re-contrôlé, car il n'appartient pas forcément au
+     * partenaire et le re-vérifier bloquerait une modification légitime.
+     */
+    private static java.util.Map<String, String> piecesVehiculeChangees(
+            com.restart.delivery_service.entities.Vehicule stocke, VehiculeDuPartenaire req) {
+        java.util.Map<String, String> pieces = new java.util.LinkedHashMap<>();
+        ajouterSiChange(pieces, req.carteGriseRef(), stocke.getCarteGriseRef(), TYPE_CARTE_GRISE);
+        ajouterSiChange(pieces, req.vignetteRef(), stocke.getVignetteRef(), TYPE_VIGNETTE);
+        ajouterSiChange(pieces, req.stationnementRef(), stocke.getStationnementRef(), TYPE_STATIONNEMENT);
+        return pieces;
+    }
+
+    private static void ajouterSiPresent(java.util.Map<String, String> cible, String ref, String type) {
+        if (ref != null && !ref.isBlank()) {
+            cible.put(ref, type);
+        }
+    }
+
+    private static void ajouterSiChange(
+            java.util.Map<String, String> cible, String ref, String stocke, String type) {
+        if (ref != null && !ref.isBlank() && !ref.equals(stocke)) {
+            cible.put(ref, type);
+        }
     }
 }

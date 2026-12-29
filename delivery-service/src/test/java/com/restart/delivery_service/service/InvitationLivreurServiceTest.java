@@ -48,6 +48,7 @@ class InvitationLivreurServiceTest {
     private VehiculeRepository vehicules;
     private FleetService flotte;
     private ClientNotification notifications;
+    private com.restart.delivery_service.client.ClientMedia media;
     private InvitationLivreurService service;
 
     private final UUID partId = UUID.randomUUID();
@@ -60,8 +61,10 @@ class InvitationLivreurServiceTest {
         flotte = mock(FleetService.class);
         notifications = mock(ClientNotification.class);
         when(notifications.publier(any())).thenReturn(Mono.empty());
+        media = mock(com.restart.delivery_service.client.ClientMedia.class);
+        when(media.exigerProprietaire(any(), any())).thenReturn(Mono.empty());
         service = new InvitationLivreurService(
-                partenaires, invitations, vehicules, flotte, notifications, 7L);
+                partenaires, invitations, vehicules, flotte, notifications, media, 7L);
     }
 
     private Partenaire partenaire(StatutPartenaire statut, boolean actif) {

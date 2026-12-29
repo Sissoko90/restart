@@ -328,4 +328,84 @@ class DocumentRequirementServiceImplTest {
                     .verifyComplete();
         }
     }
+
+    @Nested
+    @DisplayName("Vérification de propriété des références (referencesValides)")
+    class ReferencesValides {
+
+        private MediaFile fichier(String id, String type, DocumentStatus statut) {
+            MediaFile f = MediaFile.builder().documentTypeCode(type).status(statut).build();
+            f.setId(id);
+            f.setUserId(USER);
+            return f;
+        }
+
+        @Test
+        @DisplayName("ne confirme qu'une référence qui appartient au compte ET porte le bon type")
+        void confirmeProprietaireEtType() {
+            when(mediaFileRepository.findByUserId(USER)).thenReturn(Flux.just(
+                    fichier("doc-piece", "PIECE_LIVREUR", DocumentStatus.UPLOADED),
+                    fichier("doc-permis", "PERMIS_LIVREUR", DocumentStatus.APPROVED)));
+
+            StepVerifier.create(service.referencesValides(USER, java.util.Map.of(
+                            "doc-piece", "PIECE_LIVREUR",
+                            "doc-permis", "PERMIS_LIVREUR")))
+                    .assertNext(valides -> assertThat(valides)
+                            .containsExactlyInAnyOrder("doc-piece", "doc-permis"))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("un type attendu qui ne correspond pas au fichier n'est pas confirmé")
+        void typeDifferentNonConfirme() {
+            when(mediaFileRepository.findByUserId(USER)).thenReturn(Flux.just(
+                    fichier("doc-piece", "PIECE_LIVREUR", DocumentStatus.UPLOADED)));
+
+            // On exige une CARTE_GRISE sur un document qui est en réalité une pièce.
+            StepVerifier.create(service.referencesValides(USER, java.util.Map.of(
+                            "doc-piece", "CARTE_GRISE")))
+                    .assertNext(valides -> assertThat(valides).isEmpty())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("une référence absente des fichiers du compte (tiers) n'est jamais confirmée")
+        void referenceDautruiAbsente() {
+            when(mediaFileRepository.findByUserId(USER)).thenReturn(Flux.just(
+                    fichier("doc-piece", "PIECE_LIVREUR", DocumentStatus.UPLOADED)));
+
+            StepVerifier.create(service.referencesValides(USER, java.util.Map.of(
+                            "doc-piece", "PIECE_LIVREUR",
+                            "doc-autrui", "PIECE_LIVREUR")))
+                    .assertNext(valides -> assertThat(valides).containsExactly("doc-piece"))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("un fichier rejeté ou supprimé ne confirme pas la référence")
+        void fichierRejeteOuSupprimeExclu() {
+            MediaFile rejete = fichier("doc-rejete", "PIECE_LIVREUR", DocumentStatus.REJECTED);
+            MediaFile supprime = fichier("doc-supprime", "PERMIS_LIVREUR", DocumentStatus.APPROVED);
+            supprime.setDeletedAt(java.time.LocalDateTime.now());
+            when(mediaFileRepository.findByUserId(USER)).thenReturn(Flux.just(rejete, supprime));
+
+            StepVerifier.create(service.referencesValides(USER, java.util.Map.of(
+                            "doc-rejete", "PIECE_LIVREUR",
+                            "doc-supprime", "PERMIS_LIVREUR")))
+                    .assertNext(valides -> assertThat(valides).isEmpty())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("propriétaire vide ou références vides rendent une liste vide sans lecture")
+        void entreeVideListeVide() {
+            StepVerifier.create(service.referencesValides("  ", java.util.Map.of("doc", "PIECE_LIVREUR")))
+                    .assertNext(valides -> assertThat(valides).isEmpty())
+                    .verifyComplete();
+            StepVerifier.create(service.referencesValides(USER, java.util.Map.of()))
+                    .assertNext(valides -> assertThat(valides).isEmpty())
+                    .verifyComplete();
+            verify(mediaFileRepository, never()).findByUserId(anyString());
+        }
+    }
 }

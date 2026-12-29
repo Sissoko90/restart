@@ -124,6 +124,19 @@ public class InternalMediaController {
         return exigences.piecesCompletes(requete.userId(), requete.types());
     }
 
+    @PostMapping("/verifier-proprietaire")
+    @Operation(summary = "Quelles références appartiennent au propriétaire, avec le bon type ?",
+            description = "Appel de service a service (delivery-service). L'appelant "
+                    + "porte un propriétaire et une carte documentId -> type attendu. "
+                    + "media rend la liste des documentId qui appartiennent bien a ce "
+                    + "proprietaire ET portent ce type (fichier soumis, ni rejete ni "
+                    + "supprime). Une reference hors perimetre est ABSENTE de la "
+                    + "reponse — on ne revele pas l'existence d'un document d'autrui.")
+    public Mono<ReponseProprietaire> verifierProprietaire(@Valid @RequestBody RequeteProprietaire requete) {
+        return exigences.referencesValides(requete.proprietaire(), requete.references())
+                .map(ReponseProprietaire::new);
+    }
+
     /**
      * Signe un document, ou rend vide.
      *
@@ -174,5 +187,20 @@ public class InternalMediaController {
 
     /** Paire interne, pour que {@code collectMap} ait deux champs a lire. */
     private record Lien(String documentId, String url) {
+    }
+
+    /**
+     * La demande de vérification de propriété : le propriétaire présumé et une
+     * carte {@code documentId -> code de type attendu}.
+     */
+    public record RequeteProprietaire(
+            @jakarta.validation.constraints.NotBlank(message = "Le propriétaire est requis")
+            String proprietaire,
+            @NotEmpty(message = "Au moins une référence est requise")
+            Map<String, String> references) {
+    }
+
+    /** Les documentId confirmés (appartenant au propriétaire, avec le bon type). */
+    public record ReponseProprietaire(List<String> valides) {
     }
 }

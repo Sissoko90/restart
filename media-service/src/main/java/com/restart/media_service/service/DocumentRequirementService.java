@@ -7,6 +7,7 @@ import com.restart.media_service.enums.UserRole;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Service pour gérer les exigences de documents basées sur le système dynamique
@@ -47,4 +48,17 @@ public interface DocumentRequirementService {
      * types demandés sont déposés ; {@code manquantes} liste les autres.
      */
     Mono<PiecesCompletesResponse> piecesCompletes(String userId, List<String> typesCodes);
+
+    /**
+     * Parmi {@code references} (documentId → code de type ATTENDU), lesquelles
+     * APPARTIENNENT à {@code proprietaire} ET portent bien ce type (fichier soumis,
+     * ni rejeté ni supprimé) ? Rend la liste des documentId confirmés.
+     *
+     * <p>Un appelant interne (delivery-service) s'en sert pour refuser qu'un
+     * partenaire référence la pièce d'AUTRUI, ou un document d'un autre type que le
+     * champ visé. On ne lit QUE les fichiers du propriétaire : l'existence d'un
+     * document d'un tiers n'est jamais révélée (une référence hors périmètre est
+     * simplement ABSENTE de la réponse, comme pour les liens signés).
+     */
+    Mono<List<String>> referencesValides(String proprietaire, Map<String, String> references);
 }

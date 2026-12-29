@@ -19,8 +19,11 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -102,6 +105,33 @@ public class DocumentRequirementServiceImpl implements DocumentRequirementServic
                     .filter(code -> !codesSoumis.contains(code))
                     .toList();
                 return new PiecesCompletesResponse(manquantes.isEmpty(), manquantes);
+            });
+    }
+
+    @Override
+    public Mono<List<String>> referencesValides(String proprietaire, Map<String, String> references) {
+        if (proprietaire == null || proprietaire.isBlank() || references == null || references.isEmpty()) {
+            return Mono.just(List.of());
+        }
+        // On ne charge QUE les fichiers du propriétaire : une référence vers la
+        // pièce d'un tiers ne trouvera jamais de correspondance, sans qu'on ait à
+        // révéler qu'elle existe. On indexe documentId → type, en écartant les
+        // fichiers rejetés ou supprimés (mêmes règles que les autres lectures).
+        return mediaFileRepository.findByUserId(proprietaire).collectList()
+            .map(fichiers -> {
+                Map<String, String> typeParId = new HashMap<>();
+                for (MediaFile f : fichiers) {
+                    if (f.getDeletedAt() == null && f.getStatus() != null && SOUMISE.contains(f.getStatus())) {
+                        typeParId.put(f.getId(), f.getDocumentTypeCode());
+                    }
+                }
+                List<String> valides = new ArrayList<>();
+                references.forEach((documentId, typeAttendu) -> {
+                    if (typeAttendu != null && typeAttendu.equals(typeParId.get(documentId))) {
+                        valides.add(documentId);
+                    }
+                });
+                return valides;
             });
     }
 
