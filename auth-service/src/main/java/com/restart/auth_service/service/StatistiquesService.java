@@ -2,6 +2,8 @@ package com.restart.auth_service.service;
 
 import com.restart.auth_service.dto.response.StatistiquesUtilisateurs;
 import com.restart.auth_service.dto.response.StatistiquesUtilisateurs.PointParJour;
+import com.restart.auth_service.dto.response.StatistiquesZones;
+import com.restart.auth_service.dto.response.StatistiquesZones.ZonePoint;
 import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
@@ -129,6 +131,55 @@ public class StatistiquesService {
                     s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8],
                     fenetreJours, t.getT2(), t.getT3());
         });
+    }
+
+    /**
+     * Les zones à plus forte activité, par type d'événement. On groupe les
+     * événements RÉUSSIS par code pays sur la fenêtre, en écartant les lignes
+     * sans localisation (IP non résolue). {@code MAX(country)} choisit un
+     * libellé pour le code. Limité à 50 zones : un tableau de bord n'affiche
+     * jamais la longue traîne, et un pays par ligne suffit.
+     *
+     * <p>Le type est injecté par liaison nommée ({@code :type}), jamais
+     * concaténé — pas d'injection possible même si l'appelant se trompait.
+     */
+    private static final String PAR_ZONE = """
+            SELECT country_code AS code, MAX(country) AS pays, COUNT(*) AS n
+            FROM authentication_logs
+            WHERE event_type = :type
+              AND status = 'SUCCESS'
+              AND timestamp >= :depuis
+              AND country_code IS NOT NULL
+            GROUP BY country_code
+            ORDER BY n DESC
+            LIMIT 50
+            """;
+
+    /**
+     * Zones à plus forte inscription et connexion sur la fenêtre. Les deux
+     * classements sont lus en parallèle ; {@code localisationDisponible} est
+     * faux quand aucune activité n'est géolocalisée (cas local : MaxMind ne
+     * résout pas les IP privées), pour que l'interface le dise au lieu de
+     * montrer un graphe vide trompeur.
+     */
+    public Mono<StatistiquesZones> zones(int fenetreJours) {
+        LocalDateTime depuis = LocalDateTime.now().minusDays(fenetreJours);
+        return Mono.zip(zonesParType("REGISTER", depuis), zonesParType("LOGIN", depuis))
+                .map(t -> new StatistiquesZones(
+                        fenetreJours, t.getT1(), t.getT2(),
+                        !t.getT1().isEmpty() || !t.getT2().isEmpty()));
+    }
+
+    private Mono<List<ZonePoint>> zonesParType(String type, LocalDateTime depuis) {
+        return db.sql(PAR_ZONE)
+                .bind("type", type)
+                .bind("depuis", depuis)
+                .map((row, meta) -> new ZonePoint(
+                        row.get("code", String.class),
+                        row.get("pays", String.class),
+                        nombre(row.get("n", Long.class))))
+                .all()
+                .collectList();
     }
 
     /** Un {@code COUNT} ne rend jamais {@code null}, mais on ne le parie pas. */

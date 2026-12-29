@@ -52,4 +52,21 @@ public class AdminStatsController {
         log.debug("Admin - statistiques utilisateurs sur {} jours", fenetre);
         return statistiques.utilisateurs(fenetre);
     }
+
+    /**
+     * Les zones (pays) à plus forte inscription et connexion sur la fenêtre,
+     * agrégées depuis {@code authentication_logs} (localisation posée par le
+     * gateway via MaxMind). {@code localisationDisponible=false} signale le cas
+     * où rien n'est géolocalisé (local : MaxMind ne résout pas les IP privées).
+     *
+     * <p>{@code GET /admin/stats/zones?jours=30}
+     */
+    @GetMapping("/zones")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Mono<com.restart.auth_service.dto.response.StatistiquesZones> zones(
+            @RequestParam(name = "jours", defaultValue = "30") int jours) {
+        int fenetre = Math.max(1, Math.min(jours, 365));
+        log.debug("Admin - statistiques par zone sur {} jours", fenetre);
+        return statistiques.zones(fenetre);
+    }
 }
