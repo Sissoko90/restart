@@ -162,7 +162,7 @@ public class FleetService {
                     // FAIL-CLOSED sur la donnée stockée : à ce point le livreur n'a PAS
                     // de permis (court-circuit plus haut). On exige un permis non
                     // seulement pour une VOITURE explicite, mais aussi pour tout type
-                    // non reconnu (donnée héritée, type NULL neutralisé par migration) :
+                    // non reconnu (donnée héritée, sentinel 'INCONNU' posé par V19) :
                     // un type inconnu pourrait être une voiture. Seuls les types connus
                     // NON-voiture (VELO/MOTO/CAMIONNETTE) dispensent du permis.
                     String ty = v.getType() == null ? "" : v.getType().trim().toUpperCase(Locale.ROOT);

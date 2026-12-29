@@ -113,7 +113,13 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
      * marqueur n'est écrit QUE par ce chemin admin : une suspension admin n'est pas
      * contournable depuis le portail partenaire (voir {@link #definirActifDuPartenaire}).
      *
-     * @return le nombre de lignes modifiées (0 = introuvable, 1 = fait).
+     * <p>FAIL-CLOSED : on ne RÉACTIVE jamais un véhicule au type hors liste fermée
+     * (sentinel 'INCONNU' posé par V19, ou donnée héritée) — l'admin doit d'abord lui
+     * attribuer un type valide via {@code modifierVehicule} (qui rejoue l'invariant
+     * permis↔voiture). La désactivation, elle, reste toujours permise.
+     *
+     * @return le nombre de lignes modifiées (0 = introuvable ou réactivation refusée,
+     *         1 = fait).
      */
     @Modifying
     @Query("""
@@ -123,6 +129,7 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
                    etat = CASE WHEN :actif THEN 'ACTIF' ELSE 'INACTIF' END,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
+               AND (:actif = FALSE OR type IN ('VELO', 'MOTO', 'VOITURE', 'CAMIONNETTE'))
             """)
     Mono<Integer> definirActif(UUID id, boolean actif);
 
@@ -151,6 +158,7 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
      * (Dés)active un véhicule depuis le PORTAIL PARTENAIRE (périmètre imposé). C'est
      * un interrupteur d'EXPLOITATION : il n'écrit jamais {@code suspendu_par_admin}
      * et ne réactive pas ({@code :actif = TRUE}) un véhicule suspendu par un admin
+     * NI un véhicule au type hors liste fermée (sentinel 'INCONNU' / donnée héritée)
      * ({@code 0} ligne → 404 opaque). La désactivation reste toujours permise.
      */
     @Modifying
@@ -161,6 +169,7 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
              WHERE id = :id
                AND partenaire_id = :partenaireId
                AND (:actif = FALSE OR suspendu_par_admin = FALSE)
+               AND (:actif = FALSE OR type IN ('VELO', 'MOTO', 'VOITURE', 'CAMIONNETTE'))
             """)
     Mono<Integer> definirActifDuPartenaire(UUID id, UUID partenaireId, boolean actif);
 }
