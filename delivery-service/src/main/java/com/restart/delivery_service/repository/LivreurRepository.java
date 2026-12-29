@@ -206,7 +206,7 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
             SELECT COUNT(*) FROM livreur
              WHERE vehicule_id = :vehiculeId
                AND anonymise_le IS NULL
-               AND (permis IS NULL OR permis = '')
+               AND (permis IS NULL OR permis !~ '[^[:space:]]')
             """)
     Mono<Long> comptageConducteursSansPermis(UUID vehiculeId);
 

@@ -1,6 +1,7 @@
 package com.restart.delivery_service.service;
 
 import com.restart.delivery_service.dto.request.PartenaireFlotteRequests.MajLivreurDuPartenaire;
+import com.restart.delivery_service.dto.request.PartenaireFlotteRequests.VehiculeDuPartenaire;
 import com.restart.delivery_service.entities.Partenaire;
 import com.restart.delivery_service.enums.StatutPartenaire;
 import com.restart.delivery_service.repository.LivreurRepository;
@@ -166,5 +167,36 @@ class PartenaireFlotteServiceTest {
         // preuve que le refus du garde-fou coupe la chaîne avant la lecture
         // finale. Le refus porte bien le 409 attendu ci-dessus.
         verify(flotte, never()).voirLivreur(any());
+    }
+
+    /**
+     * IDOR : modifier un véhicule qui n'est pas le mien doit répondre 404 AVANT
+     * tout contrôle métier. Sinon l'invariant permis↔voiture compterait les
+     * conducteurs du véhicule d'autrui et un 409 servirait d'oracle cross-tenant.
+     */
+    @Test
+    @DisplayName("modifier un véhicule qui n'est pas le sien répond 404 avant tout contrôle métier")
+    void modifierVehiculePasLeSien() {
+        when(partenaires.findByAuthUserId("u-part"))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
+        UUID autreVehicule = UUID.randomUUID();
+        // verifierVehicule : la lecture scopée au partenaire ne trouve rien → 404 opaque.
+        when(vehicules.findById(autreVehicule)).thenReturn(Mono.empty());
+        // On SIMULE l'oracle : l'invariant renverrait un 409 (voiture d'autrui avec un
+        // conducteur sans permis). Comme verifierVehicule est en TÊTE de chaîne et échoue
+        // à la souscription, ce 409 n'est jamais souscrit : la sortie reste 404.
+        when(flotte.exigerPermisSiVoiture(any(), any(), any())).thenReturn(Mono.error(
+                com.restart.delivery_service.exception.RefusExplique.conflit("oracle 409")));
+
+        VehiculeDuPartenaire req = new VehiculeDuPartenaire("VOITURE", "AB-123-CD", 500, null);
+
+        StepVerifier.create(service.modifierVehicule("u-part", autreVehicule, req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.NOT_FOUND))
+                .verify();
+
+        // L'UPDATE (dans un Mono.defer paresseux) n'est jamais atteint : pas d'écriture,
+        // et la sortie 404 (et non 409) prouve l'absence d'oracle cross-tenant.
+        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(), any());
     }
 }

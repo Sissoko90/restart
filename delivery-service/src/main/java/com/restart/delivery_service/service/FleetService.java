@@ -131,7 +131,7 @@ public class FleetService {
             return Mono.empty();
         }
         return vehicules.findById(vehiculeId)
-                .flatMap(v -> "VOITURE".equalsIgnoreCase(v.getType())
+                .flatMap(v -> v.getType() != null && "VOITURE".equalsIgnoreCase(v.getType().trim())
                         ? Mono.<Void>error(RefusExplique.conflit(
                                 "Le permis est obligatoire pour un livreur affecté à une voiture"))
                         : Mono.<Void>empty())
@@ -154,7 +154,9 @@ public class FleetService {
      * livreur ne peut le pointer) → on ne vérifie que le livreur explicitement lié.
      */
     Mono<Void> exigerPermisSiVoiture(String type, UUID vehiculeId, UUID livreurLie) {
-        if (type == null || !"VOITURE".equalsIgnoreCase(type)) {
+        // Normalisation (trim) : « voiture » suivi d'une espace ne doit pas échapper
+        // à la règle. equalsIgnoreCase gère la casse, trim gère les espaces parasites.
+        if (type == null || !"VOITURE".equalsIgnoreCase(type.trim())) {
             return Mono.empty();
         }
         Mono<Void> lie = livreurLie == null

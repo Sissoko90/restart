@@ -133,7 +133,12 @@ public class PartenaireFlotteService {
     /** Modifie un de MES véhicules (UPDATE gardé sur mon partenaire ; 404 sinon). */
     public Mono<Vehicule> modifierVehicule(String sub, UUID id, VehiculeDuPartenaire req) {
         return resoudreId(sub).flatMap(partId ->
-                verifierLivreur(req.livreurId(), partId)
+                // PROPRIÉTÉ D'ABORD (IDOR) : un véhicule qui n'est pas le mien rend 404
+                // AVANT tout contrôle métier. Sans cela, exigerPermisSiVoiture compterait
+                // les conducteurs du véhicule d'AUTRUI et un 409 (voiture + conducteur sans
+                // permis) servirait d'oracle cross-tenant face au 404 de l'UPDATE gardé.
+                verifierVehicule(id, partId)
+                        .then(verifierLivreur(req.livreurId(), partId))
                         // Invariant permis↔voiture (miroir du chemin livreur) : passer un
                         // véhicule en VOITURE, ou y rattacher un livreur, exige que chaque
                         // conducteur ait un permis vérifié. 409 sinon.
