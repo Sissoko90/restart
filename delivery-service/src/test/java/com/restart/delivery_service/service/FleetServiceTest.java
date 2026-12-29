@@ -203,4 +203,35 @@ class FleetServiceTest {
         verify(vehicules, never()).majExploitation(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("validerPermis fail-closed : un type stocké inconnu/NULL exige le permis (409)")
+    void validerPermisTypeInconnuFailClosed() {
+        UUID veh = UUID.randomUUID();
+        com.restart.delivery_service.entities.Vehicule v =
+                new com.restart.delivery_service.entities.Vehicule();
+        v.setId(veh);
+        v.setType(null); // donnée héritée neutralisée (type NULL)
+        when(vehicules.findById(veh)).thenReturn(Mono.just(v));
+
+        // Livreur SANS permis affecté à ce véhicule : un type inconnu pourrait être
+        // une voiture → on refuse par défaut.
+        StepVerifier.create(service.validerPermis(veh, null))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
+                .verify();
+    }
+
+    @Test
+    @DisplayName("validerPermis : un type connu non-voiture (VELO) ne réclame pas de permis")
+    void validerPermisVeloSansPermis() {
+        UUID veh = UUID.randomUUID();
+        com.restart.delivery_service.entities.Vehicule v =
+                new com.restart.delivery_service.entities.Vehicule();
+        v.setId(veh);
+        v.setType("VELO");
+        when(vehicules.findById(veh)).thenReturn(Mono.just(v));
+
+        StepVerifier.create(service.validerPermis(veh, null)).verifyComplete();
+    }
 }

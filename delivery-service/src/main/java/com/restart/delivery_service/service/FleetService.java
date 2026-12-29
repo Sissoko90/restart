@@ -158,10 +158,20 @@ public class FleetService {
             return Mono.empty();
         }
         return vehicules.findById(vehiculeId)
-                .flatMap(v -> v.getType() != null && "VOITURE".equalsIgnoreCase(v.getType().trim())
-                        ? Mono.<Void>error(RefusExplique.conflit(
-                                "Le permis est obligatoire pour un livreur affecté à une voiture"))
-                        : Mono.<Void>empty())
+                .flatMap(v -> {
+                    // FAIL-CLOSED sur la donnée stockée : à ce point le livreur n'a PAS
+                    // de permis (court-circuit plus haut). On exige un permis non
+                    // seulement pour une VOITURE explicite, mais aussi pour tout type
+                    // non reconnu (donnée héritée, type NULL neutralisé par migration) :
+                    // un type inconnu pourrait être une voiture. Seuls les types connus
+                    // NON-voiture (VELO/MOTO/CAMIONNETTE) dispensent du permis.
+                    String ty = v.getType() == null ? "" : v.getType().trim().toUpperCase(Locale.ROOT);
+                    boolean exigePermis = "VOITURE".equals(ty) || !TYPES_VEHICULE.contains(ty);
+                    return exigePermis
+                            ? Mono.<Void>error(RefusExplique.conflit(
+                                    "Le permis est obligatoire pour un livreur affecté à une voiture"))
+                            : Mono.<Void>empty();
+                })
                 .then();
     }
 
