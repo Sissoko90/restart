@@ -860,13 +860,13 @@ public class AuthServiceImpl implements IAuthService {
                 : Mono.empty();
 
         // 2) Le jeton présenté : seule session identifiable d'un client SANS
-        //    identifiant d'appareil (ancien client, OAuth2). NON FATAL : un jeton
-        //    déjà révoqué ou inconnu (déconnexion tardive, session déjà fermée)
-        //    ne doit faire échouer ni la déconnexion ni la fermeture de la
-        //    famille ci-dessus — sinon l'appareil resterait ouvert.
+        //    identifiant d'appareil (ancien client, OAuth2). On passe par la
+        //    variante qui ne LÈVE PAS sur un jeton inconnu : dans la transaction
+        //    partagée de logout, une erreur — même rattrapée — marquerait la
+        //    transaction en rollback-only et annulerait la fermeture de la
+        //    famille faite ci-dessus.
         Mono<Void> revoquerLePresente = refreshTokenString != null
-                ? refreshTokenService.revokeToken(refreshTokenString)
-                        .onErrorResume(AuthException.class, erreur -> Mono.empty())
+                ? refreshTokenService.revoquerJetonSiPresent(refreshTokenString)
                 : Mono.empty();
 
         return revoquerLAppareil

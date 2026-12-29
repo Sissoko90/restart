@@ -52,6 +52,25 @@ public interface IRefreshTokenService {
     Mono<Void> revokeToken(String token);
 
     /**
+     * Révoque le jeton présenté s'il existe, SANS erreur s'il est inconnu ou vide.
+     *
+     * <h3>Pourquoi une variante qui ne lève pas</h3>
+     *
+     * {@link #revokeToken} lève {@code TOKEN_INVALID} sur un jeton absent, ce qui
+     * a du sens au rafraîchissement (le client doit le savoir). À la DÉCONNEXION,
+     * non : elle réussit de toute façon, et surtout cette méthode partage la
+     * transaction de {@code logout}. Une erreur, même rattrapée en aval, marque
+     * cette transaction en {@code rollback-only} — et annulerait la révocation de
+     * la famille de l'appareil faite juste avant. Un jeton déjà révoqué (double
+     * déconnexion, jeton tourné) ne doit donc pas lever ici.
+     *
+     * <p>{@code default} no-op : les doublures de test l'héritent sans rien faire.
+     */
+    default Mono<Void> revoquerJetonSiPresent(String token) {
+        return Mono.empty();
+    }
+
+    /**
      * Révoque TOUTES les sessions actives d'un appareil pour un compte, et rend
      * le nombre coupé.
      *

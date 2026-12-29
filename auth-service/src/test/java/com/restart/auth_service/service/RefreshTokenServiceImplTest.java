@@ -306,6 +306,29 @@ class RefreshTokenServiceImplTest {
 
             verifyNoInteractions(refreshTokenRepository);
         }
+
+        @Test
+        @DisplayName("revoquerJetonSiPresent : un jeton INCONNU complète sans erreur ni ecriture")
+        void revoquerSiPresentJetonInconnuNeLevePas() {
+            // Le contraire de revokeToken : à la déconnexion, un jeton inconnu ne
+            // doit PAS lever — sinon il marquerait la transaction de logout en
+            // rollback-only et annulerait la fermeture de la famille de l'appareil.
+            when(refreshTokenRepository.findByEmpreinte(anyString())).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.revoquerJetonSiPresent("inconnu")).verifyComplete();
+
+            verify(refreshTokenRepository, never()).save(any());
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"   "})
+        @DisplayName("revoquerJetonSiPresent : jeton vide = no-op, la base n'est pas interrogee")
+        void revoquerSiPresentSansJeton(String jeton) {
+            StepVerifier.create(service.revoquerJetonSiPresent(jeton)).verifyComplete();
+
+            verifyNoInteractions(refreshTokenRepository);
+        }
     }
 
     @Nested

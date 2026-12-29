@@ -10,6 +10,8 @@ import reactor.core.publisher.Mono;
 import reactor.kafka.sender.KafkaSender;
 import reactor.kafka.sender.SenderRecord;
 
+import java.time.Duration;
+
 /**
  * Publie les révocations de session liées à un appareil, pour que
  * notification-service cesse de pousser vers l'appareil quitté.
@@ -23,6 +25,16 @@ import reactor.kafka.sender.SenderRecord;
  * push est reporté (le jeton finira purgé par dormance, et un
  * {@code UNREGISTERED} de FCM le retirera au premier envoi mort). Faire échouer
  * une déconnexion parce que Kafka hoquette serait une faute.
+ *
+ * <h2>Publication bornée dans le temps</h2>
+ *
+ * L'appel se fait dans la transaction de révocation (R2DBC). Un broker lent la
+ * tiendrait ouverte : on borne donc la publication par un {@code timeout} court,
+ * dont l'expiration retombe sur le même repli best-effort. La publication reste
+ * AVANT le commit — un commit qui échouerait ensuite aurait fait purger un jeton
+ * push à tort, mais le client le ré-enregistre à sa prochaine connexion (pas de
+ * perte d'accès). Un vrai découplage (outbox / hook après commit) reste un
+ * chantier ouvert si ce reste devient gênant.
  */
 @Component
 @RequiredArgsConstructor
@@ -47,8 +59,12 @@ public class SessionEventPublisher {
                 .doOnError(erreur -> log.warn(
                         "Publication de la révocation de session impossible (nettoyage "
                                 + "push reporté) : {}", erreur.getMessage()))
-                // Best-effort : l'échec de publication ne doit pas faire échouer
-                // la déconnexion, déjà effective côté auth.
+                // Borne la durée tenue dans la transaction de révocation : un
+                // broker injoignable ne doit pas la garder ouverte. L'expiration
+                // retombe sur le repli best-effort ci-dessous.
+                .timeout(Duration.ofSeconds(2))
+                // Best-effort : l'échec (ou le dépassement) de publication ne doit
+                // pas faire échouer la déconnexion, déjà effective côté auth.
                 .onErrorResume(erreur -> Mono.empty())
                 .then();
     }

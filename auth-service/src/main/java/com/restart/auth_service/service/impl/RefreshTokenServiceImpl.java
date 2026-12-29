@@ -251,6 +251,25 @@ public class RefreshTokenServiceImpl implements IRefreshTokenService {
                 .then();
     }
 
+    @Override
+    @Transactional
+    public Mono<Void> revoquerJetonSiPresent(String token) {
+        if (estVide(token)) {
+            // À la déconnexion, un client sans jeton n'est pas une erreur.
+            return Mono.empty();
+        }
+        // Pas de switchIfEmpty(error), à la différence de revokeToken : un jeton
+        // inconnu COMPLÈTE vide, pour ne pas marquer la transaction de logout en
+        // rollback-only et annuler la révocation de la famille déjà faite.
+        return refreshTokenRepository.findByEmpreinte(EmpreinteDeSecret.empreinte(token))
+                .flatMap(refreshToken -> {
+                    refreshToken.setIsRevoked(true);
+                    refreshToken.setRevokedAt(LocalDateTime.now());
+                    return refreshTokenRepository.save(refreshToken);
+                })
+                .then();
+    }
+
     /**
      * Jeton absent ou blanc.
      *

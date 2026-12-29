@@ -1081,7 +1081,7 @@ class AuthServiceImplLoginTest {
             journalisationNeutre();
             when(refreshTokenService.revoquerSessionsDeLAppareil("user-1", DEVICE))
                     .thenReturn(Mono.just(0L));
-            when(refreshTokenService.revokeToken(anyString())).thenReturn(Mono.empty());
+            when(refreshTokenService.revoquerJetonSiPresent(anyString())).thenReturn(Mono.empty());
             when(sessionEventPublisher.publishRevoked(any())).thenReturn(Mono.empty());
 
             StepVerifier.create(authService.logout("jeton", "user-1", DEVICE, IP, USER_AGENT))
@@ -1097,21 +1097,24 @@ class AuthServiceImplLoginTest {
         }
 
         @Test
-        @DisplayName("Ferme la famille et publie MÊME si le jeton présenté est invalide")
-        void familleFermeeMalgreJetonPresenteInvalide() {
+        @DisplayName("Déconnexion : passe par la variante qui ne LÈVE PAS, jamais par revokeToken")
+        void utiliseLaVarianteSansErreur() {
             // Un jeton déjà révoqué/inconnu (déconnexion tardive) ne doit pas
-            // empêcher la fermeture de la famille de l'appareil ni l'avis push.
+            // pouvoir faire échouer — ni, dans la transaction partagée, marquer un
+            // rollback-only qui annulerait la fermeture de la famille. On vérifie
+            // donc que logout emprunte revoquerJetonSiPresent et JAMAIS revokeToken.
             journalisationNeutre();
             when(refreshTokenService.revoquerSessionsDeLAppareil("user-1", DEVICE))
                     .thenReturn(Mono.just(1L));
-            when(refreshTokenService.revokeToken(anyString()))
-                    .thenReturn(Mono.error(new AuthException(ErrorCode.TOKEN_INVALID)));
+            when(refreshTokenService.revoquerJetonSiPresent(anyString())).thenReturn(Mono.empty());
             when(sessionEventPublisher.publishRevoked(any())).thenReturn(Mono.empty());
 
             StepVerifier.create(authService.logout("jeton-mort", "user-1", DEVICE, IP, USER_AGENT))
                     .verifyComplete();
 
             verify(refreshTokenService).revoquerSessionsDeLAppareil("user-1", DEVICE);
+            verify(refreshTokenService).revoquerJetonSiPresent("jeton-mort");
+            verify(refreshTokenService, never()).revokeToken(anyString());
             verify(sessionEventPublisher).publishRevoked(any(SessionRevokedEvent.class));
         }
 
@@ -1121,7 +1124,7 @@ class AuthServiceImplLoginTest {
             // Client ancien / OAuth2 : seul le jeton présenté est identifiable. On
             // ne doit ni interroger la famille d'un appareil inconnu, ni publier.
             journalisationNeutre();
-            when(refreshTokenService.revokeToken(anyString())).thenReturn(Mono.empty());
+            when(refreshTokenService.revoquerJetonSiPresent(anyString())).thenReturn(Mono.empty());
 
             StepVerifier.create(authService.logout("jeton", "user-1", null, IP, USER_AGENT))
                     .verifyComplete();
