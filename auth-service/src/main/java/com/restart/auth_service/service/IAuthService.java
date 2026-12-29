@@ -18,7 +18,8 @@ public interface IAuthService {
 
     Mono<AuthResponse> login(LoginRequest request, String ipAddress, String userAgent);
 
-    Mono<Void> logout(String refreshToken, String userId, String ipAddress, String userAgent);
+    Mono<Void> logout(String refreshToken, String userId, String deviceId,
+                      String ipAddress, String userAgent);
 
     Mono<AuthResponse> refreshToken(String refreshToken, String ipAddress, String userAgent);
 

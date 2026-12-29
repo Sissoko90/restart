@@ -51,6 +51,31 @@ public interface IRefreshTokenService {
 
     Mono<Void> revokeToken(String token);
 
+    /**
+     * Révoque TOUTES les sessions actives d'un appareil pour un compte, et rend
+     * le nombre coupé.
+     *
+     * <h3>Pourquoi la FAMILLE de l'appareil, et pas le seul jeton présenté</h3>
+     *
+     * À la déconnexion, le client envoie UN jeton de rafraîchissement. Révoquer
+     * ce seul jeton laisse vivre toute autre session du même appareil — un
+     * renouvellement en vol qui a tourné le jeton, une session restée ouverte
+     * d'une déconnexion précédente incomplète. Elles survivraient jusqu'à leur
+     * échéance (sept jours), ouvrant un accès que la personne croit fermé.
+     * Fermer par {@code (userId, deviceId)} coupe la session « quoi qu'il
+     * arrive », indépendamment du jeton exact que le client a sous la main.
+     *
+     * <p>Sans {@code deviceId} fiable (ancien client, OAuth2, biométrie), rend
+     * {@code 0} sans rien toucher : on n'a rien pour reconnaître l'appareil.
+     *
+     * <p>{@code default} qui rend {@code 0}, comme {@link #appareilDejaVu} : les
+     * doublures de test l'héritent sans rien révoquer ; l'implémentation réelle
+     * ferme la famille de l'appareil.
+     */
+    default Mono<Long> revoquerSessionsDeLAppareil(String userId, String deviceId) {
+        return Mono.just(0L);
+    }
+
     Mono<Void> revokeAllUserTokens(User user);
 
     /**

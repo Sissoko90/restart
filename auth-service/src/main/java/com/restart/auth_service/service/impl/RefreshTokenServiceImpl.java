@@ -93,13 +93,23 @@ public class RefreshTokenServiceImpl implements IRefreshTokenService {
      * deduplique pas — on n'a rien de fiable pour reconnaitre l'appareil.
      */
     private Mono<Void> revoquerMemeAppareil(String userId, String deviceId) {
+        // Même geste que la déconnexion par appareil : on partage le code, pour
+        // qu'une correction (un filtre, un index) profite aux deux chemins.
+        return revoquerSessionsDeLAppareil(userId, deviceId).then();
+    }
+
+    @Override
+    @Transactional
+    public Mono<Long> revoquerSessionsDeLAppareil(String userId, String deviceId) {
         if (deviceId == null || deviceId.isBlank()) {
-            return Mono.empty();
+            // Rien de fiable pour reconnaître l'appareil : on ne révoque rien
+            // plutôt que de couper des sessions au hasard.
+            return Mono.just(0L);
         }
         return refreshTokenRepository.findByUserIdAndIsRevokedFalse(userId)
                 .filter(jeton -> deviceId.equals(jeton.getDeviceId()) && !jeton.isExpired())
                 .flatMap(this::revoquerSession)
-                .then();
+                .count();
     }
 
     /**

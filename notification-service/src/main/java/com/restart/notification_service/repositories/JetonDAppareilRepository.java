@@ -46,15 +46,39 @@ public interface JetonDAppareilRepository
     @Modifying
     @Query("""
             INSERT INTO jeton_d_appareil
-                   (id, destinataire_id, jeton, plateforme, enregistre_le, vu_le)
-            VALUES (:id, :destinataireId, :jeton, :plateforme,
+                   (id, destinataire_id, jeton, plateforme, device_id, enregistre_le, vu_le)
+            VALUES (:id, :destinataireId, :jeton, :plateforme, :deviceId,
                     CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             ON CONFLICT (jeton) DO UPDATE
                SET destinataire_id = EXCLUDED.destinataire_id,
                    plateforme = EXCLUDED.plateforme,
+                   device_id = EXCLUDED.device_id,
                    vu_le = CURRENT_TIMESTAMP
             """)
-    Mono<Long> enregistrer(UUID id, String destinataireId, String jeton, String plateforme);
+    Mono<Long> enregistrer(UUID id, String destinataireId, String jeton, String plateforme,
+                           String deviceId);
+
+    /**
+     * Retire les jetons d'une personne SUR un appareil donne.
+     *
+     * <h3>Pourquoi le couple, et pas le seul appareil</h3>
+     *
+     * Un identifiant d'appareil peut servir a plusieurs personnes sur un poste
+     * partage. Couper par {@code device_id} seul retirerait aussi les jetons
+     * d'une autre personne encore connectee sur le meme appareil. Le filtre sur
+     * le destinataire garde la revocation au seul compte concerne.
+     *
+     * <p>Appele a la reception d'une revocation de session (auth-service),
+     * jamais par un client : c'est pourquoi il n'y a pas de controle de
+     * propriete par jeton ici — la decision vient d'un evenement de confiance,
+     * pour le couple (personne, appareil) qu'il porte.
+     *
+     * @return le nombre de jetons retires, zero compris
+     */
+    @Modifying
+    @Query("DELETE FROM jeton_d_appareil WHERE destinataire_id = :destinataireId "
+            + "AND device_id = :deviceId")
+    Mono<Long> retirerParAppareil(String destinataireId, String deviceId);
 
     /**
      * Retire un jeton, et SEULEMENT s'il appartient a cette personne.

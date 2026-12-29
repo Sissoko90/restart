@@ -106,7 +106,9 @@ class AuthServiceImplLoginTest {
         authService = new AuthServiceImpl(
                 userRepository, verificationCodeService, jwtService, refreshTokenService,
                 authenticationLogService, authResponseMapper, verificationResponseMapper,
-                motDePasseReel(), eventPublisher, geoLocationClient, authMetrics,
+                motDePasseReel(), eventPublisher,
+                org.mockito.Mockito.mock(com.restart.auth_service.event.SessionEventPublisher.class),
+                geoLocationClient, authMetrics,
                 serviceDeVerrouillage(), messagerieSimulee(), secondFacteurReel(),
                 aucunAppareilDeConfiance(),
                 alertes,
@@ -756,7 +758,9 @@ class AuthServiceImplLoginTest {
             return new AuthServiceImpl(
                     userRepository, verificationCodeService, jwtService, refreshTokenService,
                     authenticationLogService, authResponseMapper, verificationResponseMapper,
-                    motDePasseReel(), eventPublisher, geoLocationClient, authMetrics,
+                    motDePasseReel(), eventPublisher,
+                    org.mockito.Mockito.mock(com.restart.auth_service.event.SessionEventPublisher.class),
+                    geoLocationClient, authMetrics,
                     serviceDeVerrouillage(), messagerie, secondFacteurReel(),
                     aucunAppareilDeConfiance(),
                     com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(),

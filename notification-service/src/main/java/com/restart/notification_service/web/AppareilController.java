@@ -2,7 +2,6 @@ package com.restart.notification_service.web;
 
 import com.restart.notification_service.dto.request.EnregistrementDAppareilRequest;
 import com.restart.notification_service.dto.response.AppareilResponse;
-import com.restart.notification_service.entities.JetonDAppareil;
 import com.restart.notification_service.repositories.JetonDAppareilRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -16,6 +15,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -96,6 +96,7 @@ public class AppareilController {
             description = "À appeler à chaque démarrage de l'application. Idempotent.")
     public Mono<AppareilResponse> declarer(
             @Valid @RequestBody EnregistrementDAppareilRequest demande,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
             @AuthenticationPrincipal Jwt jwt) {
 
         String porteur = jwt.getSubject();
@@ -105,8 +106,13 @@ public class AppareilController {
         // plateforme suffit au diagnostic.
         log.info("Appareil {} declare pour un porteur", demande.plateforme());
 
+        // L'identifiant d'appareil vient de l'en-tete, jamais du corps : le
+        // client l'envoie deja sur chaque requete. Il relie le jeton push a
+        // l'appareil, pour pouvoir le retirer a la revocation de la session de
+        // cet appareil. Optionnel — un client ancien qui ne l'envoie pas reste
+        // enregistre, simplement non ciblable par appareil.
         return appareils.enregistrer(UUID.randomUUID(), porteur, demande.jeton(),
-                        demande.plateforme().name())
+                        demande.plateforme().name(), deviceId)
                 // La reponse est relue depuis la BASE, et non construite depuis
                 // la demande : c'est ce qui prouve a l'appelant que son
                 // enregistrement a bien pris, plutot que de lui renvoyer ce

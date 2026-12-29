@@ -40,6 +40,15 @@ public class JetonDAppareil {
     @Column("plateforme")
     private String plateforme;
 
+    /**
+     * L'appareil d'ou vient le jeton (en-tete {@code X-Device-Id}), ou
+     * {@code null} pour un jeton enregistre avant ce champ ou par un client qui
+     * ne l'envoie pas. Permet de retirer le jeton de CET appareil a la
+     * revocation d'une session, sans toucher aux autres appareils de la personne.
+     */
+    @Column("device_id")
+    private String deviceId;
+
     @Column("enregistre_le")
     private LocalDateTime enregistreLe;
 
@@ -82,6 +91,10 @@ public class JetonDAppareil {
 
     public String getPlateforme() {
         return plateforme;
+    }
+
+    public String getDeviceId() {
+        return deviceId;
     }
 
     public LocalDateTime getEnregistreLe() {

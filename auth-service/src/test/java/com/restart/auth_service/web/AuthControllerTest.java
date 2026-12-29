@@ -215,7 +215,7 @@ class AuthControllerTest {
         @Test
         @DisplayName("POST /auth/logout revoque le jeton de rafraichissement fourni")
         void deconnexionAvecCorps() {
-            when(authService.logout(any(), any(), any(), any())).thenReturn(Mono.empty());
+            when(authService.logout(any(), any(), any(), any(), any())).thenReturn(Mono.empty());
 
             client.post().uri("/auth/logout")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -225,7 +225,7 @@ class AuthControllerTest {
                     .expectStatus().isOk();
 
             verify(authService).logout(
-                    eq("jeton-rafraichissement"), eq(ID_UTILISATEUR), any(), any());
+                    eq("jeton-rafraichissement"), eq(ID_UTILISATEUR), any(), any(), any());
         }
 
         /**
@@ -252,7 +252,7 @@ class AuthControllerTest {
                     .exchange()
                     .expectStatus().isUnauthorized();
 
-            verify(authService, never()).logout(any(), any(), any(), any());
+            verify(authService, never()).logout(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -260,13 +260,13 @@ class AuthControllerTest {
         void deconnexionSansCorps() {
             // @RequestBody(required = false) : un client qui ne garde pas le
             // jeton de rafraichissement doit pouvoir se deconnecter.
-            when(authService.logout(any(), any(), any(), any())).thenReturn(Mono.empty());
+            when(authService.logout(any(), any(), any(), any(), any())).thenReturn(Mono.empty());
 
             client.post().uri("/auth/logout")
                     .exchange()
                     .expectStatus().isOk();
 
-            verify(authService).logout(eq(null), eq(ID_UTILISATEUR), any(), any());
+            verify(authService).logout(eq(null), eq(ID_UTILISATEUR), any(), any(), any());
         }
     }
 

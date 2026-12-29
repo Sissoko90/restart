@@ -15,8 +15,10 @@ import com.restart.auth_service.enums.EventType;
 import com.restart.auth_service.enums.Status;
 import com.restart.auth_service.enums.UserRole;
 import com.restart.auth_service.enums.VerificationCodeType;
+import com.restart.auth_service.event.SessionEventPublisher;
 import com.restart.auth_service.event.UserCreatedEvent;
 import com.restart.auth_service.event.UserLoggedInEvent;
+import com.restart.commons.session.SessionRevokedEvent;
 import com.restart.auth_service.exception.AuthException;
 import com.restart.auth_service.mappers.AuthResponseMapper;
 import com.restart.auth_service.mappers.VerificationResponseMapper;
@@ -65,6 +67,7 @@ public class AuthServiceImpl implements IAuthService {
     private final VerificationResponseMapper verificationResponseMapper;
     private final IMotDePasseService motDePasseService;
     private final IEventPublisher eventPublisher;
+    private final SessionEventPublisher sessionEventPublisher;
     private final GatewayGeoLocationClient geoLocationClient;
     private final AuthMetrics authMetrics;
     private final IAccountLockoutService accountLockoutService;
@@ -832,15 +835,35 @@ public class AuthServiceImpl implements IAuthService {
 
     @Override
     @Transactional
-    public Mono<Void> logout(String refreshTokenString, String userId, String ipAddress, String userAgent) {
+    public Mono<Void> logout(String refreshTokenString, String userId, String deviceId,
+                             String ipAddress, String userAgent) {
         log.info(ServiceConstants.LOG_INFO_LOGOUT_SUCCESS, userId);
 
-        Mono<Void> revoke = refreshTokenString != null
+        // 1) Le jeton présenté, quand il y en a un. Couvre les clients sans
+        //    identifiant d'appareil (ancien client, OAuth2) : pour eux, c'est
+        //    la seule session identifiable.
+        Mono<Void> revoquerLePresente = refreshTokenString != null
                 ? refreshTokenService.revokeToken(refreshTokenString)
                 : Mono.empty();
 
-        return revoke.then(authenticationLogService.logAuthenticationEvent(
-                userId, null, EventType.LOGOUT, Status.SUCCESS, ipAddress, userAgent, null));
+        // 2) TOUTE la famille de l'appareil. Un renouvellement en vol a pu faire
+        //    tourner le jeton de rafraîchissement : révoquer le seul jeton
+        //    présenté laisserait la famille rotée vivante jusqu'à son échéance.
+        //    Fermer par (userId, deviceId) coupe la session quoi qu'il arrive.
+        //    Puis on avertit notification-service pour qu'il cesse de pousser
+        //    vers cet appareil (le client vient d'en retirer le jeton push,
+        //    mais une révocation subie — sans client — n'aurait pas pu le faire).
+        Mono<Void> revoquerLAppareil = refreshTokenService
+                .revoquerSessionsDeLAppareil(userId, deviceId)
+                .flatMap(coupees -> coupees > 0 && deviceId != null && !deviceId.isBlank()
+                        ? sessionEventPublisher.publishRevoked(SessionRevokedEvent.of(
+                                userId, deviceId, SessionRevokedEvent.Reason.LOGOUT))
+                        : Mono.empty());
+
+        return revoquerLePresente
+                .then(revoquerLAppareil)
+                .then(authenticationLogService.logAuthenticationEvent(
+                        userId, null, EventType.LOGOUT, Status.SUCCESS, ipAddress, userAgent, null));
     }
 
     // ==========================================================

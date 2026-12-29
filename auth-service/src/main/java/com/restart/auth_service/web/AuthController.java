@@ -81,6 +81,10 @@ public class AuthController {
         String refreshToken = refreshTokenRequest != null ? refreshTokenRequest.getRefreshToken() : null;
         String ipAddress = ReactiveRequestUtil.getClientIp(exchange);
         String userAgent = ReactiveRequestUtil.getUserAgent(exchange);
+        // Identifiant d'appareil : il permet de révoquer TOUTE la famille de
+        // sessions de cet appareil (pas seulement le jeton présenté) et de
+        // dire à notification-service de cesser de pousser vers lui.
+        String deviceId = ReactiveRequestUtil.getDeviceId(exchange);
 
         // La tolerance « deconnexion sans jeton valide » a ete RETIREE, parce
         // qu'elle etait inatteignable.
@@ -91,7 +95,7 @@ public class AuthController {
         // ? null : userId` qui l'accompagnaient n'ont donc jamais pu servir —
         // ils donnaient seulement l'impression d'un cas traite.
         return AppelantAuthentifie.identifiant()
-                .flatMap(userId -> authService.logout(refreshToken, userId, ipAddress, userAgent))
+                .flatMap(userId -> authService.logout(refreshToken, userId, deviceId, ipAddress, userAgent))
                 .thenReturn(ResponseEntity.ok(
                         MessageResponse.de(AppConstants.LOGOUT_SUCCESS_MESSAGE)));
     }
