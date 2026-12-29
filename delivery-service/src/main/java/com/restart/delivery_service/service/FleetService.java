@@ -139,6 +139,42 @@ public class FleetService {
     }
 
     /**
+     * Invariant permis↔voiture côté VÉHICULE — le miroir de {@link #validerPermis}
+     * (qui, lui, garde le chemin d'affectation DU LIVREUR). Quand un véhicule est
+     * ou DEVIENT une voiture, aucun livreur qui le conduit ne doit être sans permis.
+     *
+     * <p>On couvre les DEUX liens : le livreur rattaché au véhicule côté véhicule
+     * ({@code vehicule.livreur_id} = {@code livreurLie}), ET les livreurs qui
+     * pointent ce véhicule côté livreur ({@code livreur.vehicule_id}). Sans ce
+     * contrôle, on contournait {@code validerPermis} en changeant le TYPE du
+     * véhicule (ou en y rattachant un livreur) après coup — un conducteur sans
+     * permis se retrouvait sur une voiture. 409 si l'un d'eux n'a pas de permis.
+     *
+     * <p>{@code vehiculeId} nul (création : le véhicule n'existe pas encore, aucun
+     * livreur ne peut le pointer) → on ne vérifie que le livreur explicitement lié.
+     */
+    Mono<Void> exigerPermisSiVoiture(String type, UUID vehiculeId, UUID livreurLie) {
+        if (type == null || !"VOITURE".equalsIgnoreCase(type)) {
+            return Mono.empty();
+        }
+        Mono<Void> lie = livreurLie == null
+                ? Mono.empty()
+                : livreurs.findById(livreurLie)
+                        .flatMap(l -> (l.getPermis() != null && !l.getPermis().isBlank())
+                                ? Mono.<Void>empty()
+                                : Mono.<Void>error(RefusExplique.conflit(
+                                        "Le permis est obligatoire pour un livreur affecté à une voiture")));
+        Mono<Void> conducteurs = vehiculeId == null
+                ? Mono.empty()
+                : livreurs.comptageConducteursSansPermis(vehiculeId)
+                        .flatMap(n -> n > 0
+                                ? Mono.<Void>error(RefusExplique.conflit(
+                                        "Le permis est obligatoire pour un livreur affecté à une voiture"))
+                                : Mono.<Void>empty());
+        return lie.then(conducteurs);
+    }
+
+    /**
      * UN VÉHICULE → UN SEUL LIVREUR. Avant d'affecter {@code vehiculeId} à un
      * livreur, on refuse (409) s'il est déjà tenu par un AUTRE livreur. À la
      * création {@code exclureLivreurId} est nul ; à la modification il vaut l'id du
@@ -262,7 +298,10 @@ public class FleetService {
         String numero = (req.numero() == null || req.numero().isBlank())
                 ? "V-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase()
                 : req.numero().trim();
-        return vehicules.existsByNumero(numero)
+        // Invariant permis↔voiture : une voiture neuve ne peut pas être rattachée à
+        // un livreur sans permis (véhicule pas encore créé → pas d'autres conducteurs).
+        return exigerPermisSiVoiture(req.type(), null, req.livreurId()).then(Mono.defer(() ->
+                vehicules.existsByNumero(numero)
                 .flatMap(existe -> Boolean.TRUE.equals(existe)
                         ? Mono.<com.restart.delivery_service.entities.Vehicule>error(
                                 RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé"))
@@ -290,12 +329,15 @@ public class FleetService {
                         }))
                 .onErrorResume(DataIntegrityViolationException.class, e ->
                         Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")))
-                .map(FleetService::versVehicule);
+                .map(FleetService::versVehicule)));
     }
 
     @Transactional
     public Mono<Vehicule> modifierVehicule(UUID id, VehiculeUpdate req) {
-        return vehicules.majExploitation(id, req.numero(), req.type(), req.immatriculation(),
+        // Invariant permis↔voiture : si le véhicule est (ou devient) une voiture, le
+        // livreur rattaché ET tout conducteur déjà sur ce véhicule doivent avoir un permis.
+        return exigerPermisSiVoiture(req.type(), id, req.livreurId()).then(Mono.defer(() ->
+                vehicules.majExploitation(id, req.numero(), req.type(), req.immatriculation(),
                         req.capacitePoidsGrammes(), req.couleur(), req.photoRef(),
                         req.carteGrise(), req.carteGriseRef(), req.vignette(), req.vignetteRef(),
                         req.stationnement(), req.stationnementRef(), req.livreurId())
@@ -304,7 +346,7 @@ public class FleetService {
                         : Mono.error(DeliveryException.introuvable()))
                 // Numéro repris par un autre véhicule : l'index unique le refuse.
                 .onErrorResume(DataIntegrityViolationException.class, e ->
-                        Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")));
+                        Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")))));
     }
 
     @Transactional

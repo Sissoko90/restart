@@ -2,6 +2,8 @@ package com.restart.delivery_service.service;
 
 import com.restart.delivery_service.dto.request.FleetRequests.LivreurCreate;
 import com.restart.delivery_service.dto.request.FleetRequests.LivreurUpdate;
+import com.restart.delivery_service.dto.request.FleetRequests.VehiculeCreate;
+import com.restart.delivery_service.dto.request.FleetRequests.VehiculeUpdate;
 import com.restart.delivery_service.entities.Livreur;
 import com.restart.delivery_service.enums.TypePrestation;
 import com.restart.delivery_service.exception.DeliveryException;
@@ -125,5 +127,50 @@ class FleetServiceTest {
                 .verify();
 
         verify(livreurs, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("créer une VOITURE rattachée à un livreur sans permis est refusé (409)")
+    void voitureNeuveSansPermis() {
+        UUID livreurId = UUID.randomUUID();
+        Livreur sansPermis = new Livreur();
+        sansPermis.setId(livreurId);
+        sansPermis.setPermis(null); // aucun permis vérifié
+        when(livreurs.findById(livreurId)).thenReturn(Mono.just(sansPermis));
+
+        VehiculeCreate req = new VehiculeCreate("V-TEST", "VOITURE", "AB-123-CD", 500,
+                null, null, null, null, null, livreurId, null, null, null, null);
+
+        StepVerifier.create(service.creerVehicule(req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
+                .verify();
+
+        // L'invariant coupe AVANT toute écriture : ni contrôle de numéro, ni save.
+        verify(vehicules, never()).existsByNumero(any());
+        verify(vehicules, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("passer un véhicule en VOITURE avec un conducteur sans permis est refusé (409)")
+    void modifierEnVoitureSansPermis() {
+        UUID vehiculeId = UUID.randomUUID();
+        UUID livreurId = UUID.randomUUID();
+        Livreur sansPermis = new Livreur();
+        sansPermis.setId(livreurId);
+        sansPermis.setPermis("   "); // permis blanc = pas de permis
+        when(livreurs.findById(livreurId)).thenReturn(Mono.just(sansPermis));
+        when(livreurs.comptageConducteursSansPermis(vehiculeId)).thenReturn(Mono.just(0L));
+
+        VehiculeUpdate req = new VehiculeUpdate("V-TEST", "VOITURE", "AB-123-CD", 500,
+                null, null, null, null, null, livreurId, null, null, null);
+
+        StepVerifier.create(service.modifierVehicule(vehiculeId, req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.CONFLICT))
+                .verify();
+
+        verify(vehicules, never()).majExploitation(any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any());
     }
 }

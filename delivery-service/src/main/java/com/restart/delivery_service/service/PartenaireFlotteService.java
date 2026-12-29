@@ -133,12 +133,16 @@ public class PartenaireFlotteService {
     /** Modifie un de MES véhicules (UPDATE gardé sur mon partenaire ; 404 sinon). */
     public Mono<Vehicule> modifierVehicule(String sub, UUID id, VehiculeDuPartenaire req) {
         return resoudreId(sub).flatMap(partId ->
-                verifierLivreur(req.livreurId(), partId).then(
-                        vehicules.majExploitationDuPartenaire(id, partId, req.type(),
+                verifierLivreur(req.livreurId(), partId)
+                        // Invariant permis↔voiture (miroir du chemin livreur) : passer un
+                        // véhicule en VOITURE, ou y rattacher un livreur, exige que chaque
+                        // conducteur ait un permis vérifié. 409 sinon.
+                        .then(flotte.exigerPermisSiVoiture(req.type(), id, req.livreurId()))
+                        .then(Mono.defer(() -> vehicules.majExploitationDuPartenaire(id, partId, req.type(),
                                         req.immatriculation(), req.capacitePoidsGrammes(), req.livreurId())
                                 .flatMap(lignes -> lignes > 0
                                         ? flotte.voirVehicule(id)
-                                        : Mono.error(DeliveryException.introuvable()))));
+                                        : Mono.error(DeliveryException.introuvable())))));
     }
 
     /** Active ou désactive un de MES véhicules (404 si ce n'est pas le mien). */

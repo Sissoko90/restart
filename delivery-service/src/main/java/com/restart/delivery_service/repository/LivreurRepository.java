@@ -197,6 +197,20 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     Mono<Long> comptageAutresLivreursSurVehicule(UUID vehiculeId, UUID exclureId);
 
     /**
+     * Combien de livreurs (non anonymisés) conduisent ce véhicule SANS permis
+     * enregistré. Sert l'invariant permis↔voiture côté VÉHICULE : si un véhicule
+     * devient une voiture, aucun de ses conducteurs ne doit être sans permis.
+     * {@code > 0} = au moins un conducteur sans permis.
+     */
+    @Query("""
+            SELECT COUNT(*) FROM livreur
+             WHERE vehicule_id = :vehiculeId
+               AND anonymise_le IS NULL
+               AND (permis IS NULL OR permis = '')
+            """)
+    Mono<Long> comptageConducteursSansPermis(UUID vehiculeId);
+
+    /**
      * Variante PORTÉE PARTENAIRE de {@link #majExploitation}. Le périmètre est
      * imposé DANS la requête ({@code partenaire_id = :partenaireId}) : un
      * partenaire ne modifie que SES livreurs, sans fenêtre entre un contrôle et
