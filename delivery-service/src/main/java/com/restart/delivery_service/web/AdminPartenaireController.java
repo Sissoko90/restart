@@ -5,6 +5,8 @@ import com.restart.delivery_service.dto.request.AdhesionRequests.ConfigWebhook;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionApprobation;
 import com.restart.delivery_service.dto.request.AdhesionRequests.DecisionRefus;
 import com.restart.delivery_service.dto.request.AdhesionRequests.EmissionCleApi;
+import com.restart.delivery_service.dto.request.PenaliteRequests.EmettrePenalite;
+import com.restart.delivery_service.dto.response.PenaliteResponse;
 import com.restart.delivery_service.dto.response.PartenaireResponses.CleApiEmise;
 import com.restart.delivery_service.dto.response.PartenaireResponses.CleApiResume;
 import com.restart.delivery_service.dto.response.PartenaireResponses.PartenaireDetail;
@@ -12,6 +14,7 @@ import com.restart.delivery_service.dto.response.PartenaireResponses.WebhookConf
 import com.restart.delivery_service.dto.response.PartenaireResponses.WebhookConfigResume;
 import com.restart.delivery_service.service.AdhesionPartenaireService;
 import com.restart.delivery_service.service.PartenaireApiAdminService;
+import com.restart.delivery_service.service.PenaliteService;
 import com.restart.delivery_service.service.WebhookPartenaireService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
@@ -49,13 +52,16 @@ public class AdminPartenaireController {
     private final AdhesionPartenaireService adhesions;
     private final PartenaireApiAdminService clesApi;
     private final WebhookPartenaireService webhooks;
+    private final PenaliteService penalites;
 
     public AdminPartenaireController(AdhesionPartenaireService adhesions,
                                      PartenaireApiAdminService clesApi,
-                                     WebhookPartenaireService webhooks) {
+                                     WebhookPartenaireService webhooks,
+                                     PenaliteService penalites) {
         this.adhesions = adhesions;
         this.clesApi = clesApi;
         this.webhooks = webhooks;
+        this.penalites = penalites;
     }
 
     /** La file des adhésions, filtrable par statut (ex. EN_ATTENTE), paginée. */
@@ -103,6 +109,35 @@ public class AdminPartenaireController {
     public Mono<PartenaireDetail> modifierConditions(@PathVariable UUID id,
                                                      @Valid @RequestBody ConditionsPartenaire req) {
         return adhesions.modifierConditions(id, req);
+    }
+
+    // --- Pénalités du partenaire ---
+
+    /**
+     * Émettre une pénalité contre un partenaire (manquement aux conditions de
+     * service). 400 motif inconnu, 404 partenaire introuvable, 409 non approuvé /
+     * effacé. L'identité de l'admin décideur vient du jeton.
+     */
+    @PostMapping("/{id}/penalites")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Mono<PenaliteResponse> emettrePenalite(@PathVariable UUID id,
+                                                  @Valid @RequestBody EmettrePenalite req) {
+        return AppelantDelivery.identifiant().flatMap(admin -> penalites.emettre(id, req, admin));
+    }
+
+    /** Les pénalités d'un partenaire, plus récentes d'abord, paginées. */
+    @GetMapping("/{id}/penalites")
+    public Flux<PenaliteResponse> listerPenalites(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int taille) {
+        return penalites.lister(id, page, taille);
+    }
+
+    /** Annuler une pénalité émise par erreur. 409 si déjà annulée, 404 si inconnue. */
+    @PostMapping("/penalites/{penaliteId}/annuler")
+    public Mono<PenaliteResponse> annulerPenalite(@PathVariable UUID penaliteId) {
+        return penalites.annuler(penaliteId);
     }
 
     // --- Clés d'API du partenaire (intégration machine-à-machine, /partner/**) ---

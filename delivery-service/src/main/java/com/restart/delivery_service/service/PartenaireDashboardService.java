@@ -14,6 +14,7 @@ import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
+import com.restart.delivery_service.repository.PenaliteRepository;
 import com.restart.delivery_service.repository.ReglementLigneRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -43,17 +44,20 @@ public class PartenaireDashboardService {
     private final LivraisonRepository livraisons;
     private final ReglementLigneRepository reglements;
     private final LivreurRepository livreurs;
+    private final PenaliteRepository penalites;
     private final SuiviService suivi;
 
     public PartenaireDashboardService(PartenaireRepository partenaires,
                                       LivraisonRepository livraisons,
                                       ReglementLigneRepository reglements,
                                       LivreurRepository livreurs,
+                                      PenaliteRepository penalites,
                                       SuiviService suivi) {
         this.partenaires = partenaires;
         this.livraisons = livraisons;
         this.reglements = reglements;
         this.livreurs = livreurs;
+        this.penalites = penalites;
         this.suivi = suivi;
     }
 
@@ -108,15 +112,20 @@ public class PartenaireDashboardService {
 
     /** Mes indicateurs agrégés. */
     public Mono<StatsPartenaire> mesStats(String sub) {
+        // Le net à régler déduit les pénalités émises (déduction AGRÉGÉE : on ne
+        // réécrit pas les lignes de règlement immuables). Peut devenir négatif si
+        // les pénalités dépassent le dû — le partenaire doit alors à SanKadi.
         return resoudre(sub).flatMap(p -> Mono.zip(
                         livraisons.countByPartenaireId(p.getId()),
                         livraisons.countByPartenaireIdAndStatut(p.getId(), StatutLivraison.LIVREE),
                         livraisons.compterEnCoursDuPartenaire(p.getId()),
                         livreurs.countByPartenaireId(p.getId()),
                         reglements.countByPartenaireIdAndStatut(p.getId(), "A_REGLER"),
-                        reglements.sommeNetAReglerDuPartenaire(p.getId()))
+                        reglements.sommeNetAReglerDuPartenaire(p.getId()),
+                        penalites.sommeEmisesDuPartenaire(p.getId()))
                 .map(t -> new StatsPartenaire(
-                        t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5(), t.getT6())));
+                        t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5(),
+                        t.getT6() - t.getT7())));
     }
 
     /**

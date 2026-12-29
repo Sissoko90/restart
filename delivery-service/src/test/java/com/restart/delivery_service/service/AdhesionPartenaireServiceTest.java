@@ -52,7 +52,8 @@ class AdhesionPartenaireServiceTest {
     }
 
     private DemandeAdhesion demande() {
-        return new DemandeAdhesion("Rapido SARL", "contact@rapido.ml", "+22370000009", null);
+        return new DemandeAdhesion("Rapido SARL", "contact@rapido.ml", "+22370000009", null,
+                AdhesionPartenaireService.VERSION_CONDITIONS);
     }
 
     @Test
@@ -87,6 +88,21 @@ class AdhesionPartenaireServiceTest {
                     assertThat(a.nom()).isEqualTo("Rapido SARL");
                 })
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("une version de conditions périmée (ou absente) est refusée (400) sans toucher au dépôt")
+    void adhesionRefuseeSiConsentementPerime() {
+        DemandeAdhesion perimee = new DemandeAdhesion("Rapido SARL", "contact@rapido.ml",
+                "+22370000009", null, "2000-01-01");
+
+        StepVerifier.create(service.deposerDemande("u-rapido", perimee))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .verify();
+
+        verify(partenaires, never()).existsByAuthUserId(anyString());
+        verify(partenaires, never()).save(any());
     }
 
     @Test

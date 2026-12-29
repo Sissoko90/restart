@@ -11,12 +11,14 @@ import com.restart.delivery_service.dto.response.InvitationResponses.InvitationD
 import com.restart.delivery_service.dto.response.LivraisonResponse;
 import com.restart.delivery_service.dto.response.PartenaireResponses.MonAdhesion;
 import com.restart.delivery_service.dto.response.PartenaireResponses.StatsPartenaire;
+import com.restart.delivery_service.dto.response.PenaliteResponse;
 import com.restart.delivery_service.dto.response.ReglementLigneResponse;
 import com.restart.delivery_service.dto.response.SuiviActifResponse;
 import com.restart.delivery_service.service.AdhesionPartenaireService;
 import com.restart.delivery_service.service.InvitationLivreurService;
 import com.restart.delivery_service.service.PartenaireDashboardService;
 import com.restart.delivery_service.service.PartenaireFlotteService;
+import com.restart.delivery_service.service.PenaliteService;
 import com.restart.delivery_service.util.AppelantDelivery;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -57,15 +59,18 @@ public class PartenaireController {
     private final PartenaireDashboardService dashboard;
     private final PartenaireFlotteService flotte;
     private final InvitationLivreurService invitations;
+    private final PenaliteService penalites;
 
     public PartenaireController(AdhesionPartenaireService adhesions,
                                 PartenaireDashboardService dashboard,
                                 PartenaireFlotteService flotte,
-                                InvitationLivreurService invitations) {
+                                InvitationLivreurService invitations,
+                                PenaliteService penalites) {
         this.adhesions = adhesions;
         this.dashboard = dashboard;
         this.flotte = flotte;
         this.invitations = invitations;
+        this.penalites = penalites;
     }
 
     /** Je dépose une demande d'adhésion partenaire. 409 si j'en ai déjà une. */
@@ -119,6 +124,14 @@ public class PartenaireController {
     @GetMapping("/moi/stats")
     public Mono<StatsPartenaire> mesStats() {
         return AppelantDelivery.identifiant().flatMap(dashboard::mesStats);
+    }
+
+    /** Mes pénalités (celles infligées à mon partenaire), plus récentes d'abord. */
+    @GetMapping("/moi/penalites")
+    public Flux<PenaliteResponse> mesPenalites(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int taille) {
+        return AppelantDelivery.identifiant().flatMapMany(sub -> penalites.mesPenalites(sub, page, taille));
     }
 
     /**
