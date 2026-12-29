@@ -84,7 +84,12 @@ public interface InvitationLivreurRepository extends ReactiveCrudRepository<Invi
      *       saisis pour inviter.</li>
      * </ul>
      * Les lignes RESTENT (trace de l'invitation, statut), mais {@code nom},
-     * {@code telephone} et {@code email} passent à NULL. Idempotent.
+     * {@code telephone} et {@code email} passent à NULL — ainsi que les RÉFÉRENCES
+     * de pièces téléversées au moment de l'invitation ({@code piece_identite_ref},
+     * {@code permis_ref}, {@code photo_profil_ref}) : ce sont des pointeurs vers des
+     * documents personnels (pièce d'identité, permis, photo), de la PII au même
+     * titre que le nom, à ne pas laisser reconstituables après effacement.
+     * Idempotent.
      *
      * @return le nombre d'invitations anonymisées.
      */
@@ -94,6 +99,9 @@ public interface InvitationLivreurRepository extends ReactiveCrudRepository<Invi
                SET nom = NULL,
                    telephone = NULL,
                    email = NULL,
+                   piece_identite_ref = NULL,
+                   permis_ref = NULL,
+                   photo_profil_ref = NULL,
                    updated_at = CURRENT_TIMESTAMP
              WHERE accepte_par = :subjectId
                 OR partenaire_id IN (SELECT id FROM partenaire WHERE auth_user_id = :subjectId)

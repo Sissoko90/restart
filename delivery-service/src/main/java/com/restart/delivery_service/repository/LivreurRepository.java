@@ -264,6 +264,17 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
      * il reste {@code PARTNER_MANAGED}, un partenaire ne peut pas le changer. Zéro
      * ligne = pas le sien (ou effacé) → 404 opaque.
      *
+     * <h3>Un changement d'identité REMET en attente de validation</h3>
+     *
+     * Les pièces (identité, permis) validées par l'admin le sont pour une personne
+     * NOMMÉE. Si le partenaire change le nom ou le prénom d'un livreur déjà validé,
+     * on ne garde pas l'approbation : on repasse {@code statut_validation =
+     * 'EN_ATTENTE'} et on efface la trace de validation ({@code IS DISTINCT FROM}
+     * compare à l'ANCIENNE valeur de colonne, en PostgreSQL). Une édition qui ne
+     * touche que le contact, la zone, la capacité ou le véhicule ne déclenche pas de
+     * recontrôle. Le partenaire ne peut PAS éditer les pièces elles-mêmes par ce
+     * chemin (colonnes non touchées) ni le {@code type_prestation}.
+     *
      * @return le nombre de lignes modifiées (0 ou 1).
      */
     @Modifying
@@ -276,6 +287,18 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                    zone_base_id = :zoneBaseId,
                    capacite_max = :capaciteMax,
                    vehicule_id = :vehiculeId,
+                   statut_validation = CASE
+                       WHEN nom IS DISTINCT FROM :nom OR prenom IS DISTINCT FROM :prenom
+                       THEN 'EN_ATTENTE' ELSE statut_validation END,
+                   motif_rejet = CASE
+                       WHEN nom IS DISTINCT FROM :nom OR prenom IS DISTINCT FROM :prenom
+                       THEN NULL ELSE motif_rejet END,
+                   valide_par = CASE
+                       WHEN nom IS DISTINCT FROM :nom OR prenom IS DISTINCT FROM :prenom
+                       THEN NULL ELSE valide_par END,
+                   valide_le = CASE
+                       WHEN nom IS DISTINCT FROM :nom OR prenom IS DISTINCT FROM :prenom
+                       THEN NULL ELSE valide_le END,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND partenaire_id = :partenaireId
@@ -339,6 +362,7 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                    photo_profil = NULL,
                    permis = NULL,
                    permis_ref = NULL,
+                   motif_rejet = NULL,
                    actif = FALSE,
                    anonymise_le = COALESCE(anonymise_le, CURRENT_TIMESTAMP),
                    updated_at = CURRENT_TIMESTAMP

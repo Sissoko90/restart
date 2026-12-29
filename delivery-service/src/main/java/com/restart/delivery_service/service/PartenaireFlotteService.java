@@ -150,7 +150,9 @@ public class PartenaireFlotteService {
                         // conducteur ait un permis vérifié. 409 sinon.
                         .then(flotte.exigerPermisSiVoiture(type, id, req.livreurId()))
                         .then(Mono.defer(() -> vehicules.majExploitationDuPartenaire(id, partId, type,
-                                        req.immatriculation(), req.capacitePoidsGrammes(), req.livreurId())
+                                        req.immatriculation(), req.capacitePoidsGrammes(),
+                                        req.carteGriseRef(), req.vignetteRef(), req.stationnementRef(),
+                                        req.livreurId())
                                 .flatMap(lignes -> lignes > 0
                                         ? flotte.voirVehicule(id)
                                         : Mono.error(DeliveryException.introuvable()))));

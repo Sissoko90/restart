@@ -138,6 +138,18 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
      * ({@code partenaire_id = :partenaireId}) est imposé DANS la requête : un
      * partenaire ne modifie que SES véhicules, sans fenêtre entre contrôle et
      * écriture. Zéro ligne = pas le sien → 404 opaque.
+     *
+     * <h3>Une modification matérielle REMET en attente de validation</h3>
+     *
+     * Un partenaire ne doit pas pouvoir faire valider un véhicule puis en changer
+     * le type, la plaque, la capacité ou les pièces jointes (carte grise, vignette,
+     * stationnement) en gardant l'approbation : ce serait une validation périmée.
+     * Dès qu'un de ces champs CHANGE réellement ({@code IS DISTINCT FROM}, les
+     * références de colonne dans un {@code SET} PostgreSQL valant l'ANCIENNE ligne),
+     * on repasse {@code statut_validation = 'EN_ATTENTE'} et on efface la trace de
+     * validation (motif, auteur, instant) : l'admin recontrôle. Une édition qui ne
+     * touche que le rattachement livreur ne déclenche pas de recontrôle — les
+     * pièces du véhicule n'ont pas bougé.
      */
     @Modifying
     @Query("""
@@ -145,14 +157,51 @@ public interface VehiculeRepository extends ReactiveCrudRepository<Vehicule, UUI
                SET type = :type,
                    immatriculation = :immatriculation,
                    capacite_poids_grammes = :capacitePoidsGrammes,
+                   carte_grise_ref = :carteGriseRef,
+                   vignette_ref = :vignetteRef,
+                   stationnement_ref = :stationnementRef,
                    livreur_id = :livreurId,
+                   statut_validation = CASE
+                       WHEN type IS DISTINCT FROM :type
+                         OR immatriculation IS DISTINCT FROM :immatriculation
+                         OR capacite_poids_grammes IS DISTINCT FROM :capacitePoidsGrammes
+                         OR carte_grise_ref IS DISTINCT FROM :carteGriseRef
+                         OR vignette_ref IS DISTINCT FROM :vignetteRef
+                         OR stationnement_ref IS DISTINCT FROM :stationnementRef
+                       THEN 'EN_ATTENTE' ELSE statut_validation END,
+                   motif_rejet = CASE
+                       WHEN type IS DISTINCT FROM :type
+                         OR immatriculation IS DISTINCT FROM :immatriculation
+                         OR capacite_poids_grammes IS DISTINCT FROM :capacitePoidsGrammes
+                         OR carte_grise_ref IS DISTINCT FROM :carteGriseRef
+                         OR vignette_ref IS DISTINCT FROM :vignetteRef
+                         OR stationnement_ref IS DISTINCT FROM :stationnementRef
+                       THEN NULL ELSE motif_rejet END,
+                   valide_par = CASE
+                       WHEN type IS DISTINCT FROM :type
+                         OR immatriculation IS DISTINCT FROM :immatriculation
+                         OR capacite_poids_grammes IS DISTINCT FROM :capacitePoidsGrammes
+                         OR carte_grise_ref IS DISTINCT FROM :carteGriseRef
+                         OR vignette_ref IS DISTINCT FROM :vignetteRef
+                         OR stationnement_ref IS DISTINCT FROM :stationnementRef
+                       THEN NULL ELSE valide_par END,
+                   valide_le = CASE
+                       WHEN type IS DISTINCT FROM :type
+                         OR immatriculation IS DISTINCT FROM :immatriculation
+                         OR capacite_poids_grammes IS DISTINCT FROM :capacitePoidsGrammes
+                         OR carte_grise_ref IS DISTINCT FROM :carteGriseRef
+                         OR vignette_ref IS DISTINCT FROM :vignetteRef
+                         OR stationnement_ref IS DISTINCT FROM :stationnementRef
+                       THEN NULL ELSE valide_le END,
                    updated_at = CURRENT_TIMESTAMP
              WHERE id = :id
                AND partenaire_id = :partenaireId
             """)
     Mono<Integer> majExploitationDuPartenaire(UUID id, UUID partenaireId, String type,
                                               String immatriculation,
-                                              Integer capacitePoidsGrammes, UUID livreurId);
+                                              Integer capacitePoidsGrammes,
+                                              String carteGriseRef, String vignetteRef,
+                                              String stationnementRef, UUID livreurId);
 
     /**
      * (Dés)active un véhicule depuis le PORTAIL PARTENAIRE (périmètre imposé). C'est

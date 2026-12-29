@@ -7,6 +7,7 @@ import com.restart.delivery_service.entities.Livreur;
 import com.restart.delivery_service.enums.RoleDeTransition;
 import com.restart.delivery_service.enums.StatutAffectation;
 import com.restart.delivery_service.enums.StatutLivraison;
+import com.restart.delivery_service.enums.StatutValidation;
 import com.restart.delivery_service.enums.TypePrestation;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.AffectationRepository;
@@ -140,6 +141,15 @@ public class DispatchService {
                 .flatMap(l -> {
                     if (Boolean.FALSE.equals(l.getActif())) {
                         return Mono.error(DeliveryException.conflit("Livreur inactif"));
+                    }
+                    // On n'OFFRE pas une mission à un livreur dont les pièces n'ont pas
+                    // été validées par l'admin. Le dispatch auto l'exclut déjà en amont
+                    // (requête candidats filtrée sur VALIDE) ; ce chemin MANUEL doit
+                    // appliquer la même règle, sinon un dispatcheur contournerait la
+                    // validation en ciblant un livreur EN_ATTENTE / REJETE.
+                    if (l.getStatutValidation() != StatutValidation.VALIDE) {
+                        return Mono.error(DeliveryException.conflit(
+                                "Livreur non validé par l'administration : offre refusée"));
                     }
                     return enregistrerOffre(deliveryId, TypePrestation.INTERNAL_FLEET,
                             l.getId(), null, null, null, parQui);
@@ -313,7 +323,8 @@ public class DispatchService {
         UUID livreurId = offre.getLivreurId();
         UUID deliveryId = offre.getDeliveryId();
 
-        return livraisons.findById(deliveryId)
+        return gardeLivreurDispatchable(livreurId)
+                .then(livraisons.findById(deliveryId))
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .flatMap(mission -> vehiculeDe(livreurId)
                         .flatMap(vehiculeId -> livraisons.assignerRessources(
@@ -567,11 +578,47 @@ public class DispatchService {
                             return Mono.error(DeliveryException.conflit(
                                     "Livreur inactif : acceptation refusée"));
                         }
+                        // Même garde que l'activité : un livreur dont la validation a été
+                        // retirée (pièces resoumises après une modification, ou rejet
+                        // admin) ne peut plus accepter une offre en vol.
+                        if (exigerActif && l.getStatutValidation() != StatutValidation.VALIDE) {
+                            return Mono.error(DeliveryException.conflit(
+                                    "Livreur non validé : acceptation refusée"));
+                        }
                         return Mono.<Void>empty();
                     });
         }
         return Mono.error(DeliveryException.acteurNonAutorise(
                 role.name(), "réponse à une offre d'affectation"));
+    }
+
+    /**
+     * Garde DÉFINITIVE côté acceptation : au moment de poser les ressources, un
+     * livreur rattaché à l'offre doit être actif ET validé par l'admin. {@link
+     * #verifierAccepteur} couvre déjà le livreur qui accepte LUI-MÊME, mais une
+     * acceptation PAR UN ADMIN (rôle {@code ADMIN}) court-circuite cette garde ; on
+     * la rejoue donc ici, sur le chemin commun à TOUTES les acceptations, pour
+     * qu'aucune voie n'affecte une mission à un livreur non vérifié. {@code
+     * livreurId} nul (offre {@code PARTNER_MANAGED}) = rien à garder — c'est le
+     * partenaire qui exécute, pas un livreur de notre flotte.
+     */
+    private Mono<Void> gardeLivreurDispatchable(UUID livreurId) {
+        if (livreurId == null) {
+            return Mono.empty();
+        }
+        return livreurs.findById(livreurId)
+                .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
+                .flatMap(l -> {
+                    if (Boolean.FALSE.equals(l.getActif())) {
+                        return Mono.<Void>error(DeliveryException.conflit(
+                                "Livreur inactif : affectation refusée"));
+                    }
+                    if (l.getStatutValidation() != StatutValidation.VALIDE) {
+                        return Mono.<Void>error(DeliveryException.conflit(
+                                "Livreur non validé : affectation refusée"));
+                    }
+                    return Mono.<Void>empty();
+                });
     }
 
     private Mono<java.util.Optional<UUID>> vehiculeDe(UUID livreurId) {

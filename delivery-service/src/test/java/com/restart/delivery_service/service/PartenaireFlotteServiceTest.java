@@ -197,7 +197,8 @@ class PartenaireFlotteServiceTest {
 
         // L'UPDATE (dans un Mono.defer paresseux) n'est jamais atteint : pas d'écriture,
         // et la sortie 404 (et non 409) prouve l'absence d'oracle cross-tenant.
-        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(), any());
+        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(),
+                any(), any(), any(), any());
     }
 
     @Test
@@ -214,6 +215,7 @@ class PartenaireFlotteServiceTest {
                 .verify();
 
         // Type refusé AVANT propriété et UPDATE : rien n'est touché.
-        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(), any());
+        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(),
+                any(), any(), any(), any());
     }
 }
