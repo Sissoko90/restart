@@ -6,6 +6,7 @@ import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
 import com.restart.delivery_service.repository.PartenaireWebhookRepository;
+import com.restart.delivery_service.repository.PenaliteRepository;
 import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,7 @@ class DeliveryErasureServiceTest {
     private PartenaireWebhookRepository webhooks;
     private WebhookEnvoiRepository webhookEnvois;
     private EvaluationLivreurRepository evaluations;
+    private PenaliteRepository penalites;
     private DeliveryErasureService service;
 
     @BeforeEach
@@ -56,8 +58,9 @@ class DeliveryErasureServiceTest {
         traces = mock(TraceLivraisonRepository.class);
         webhooks = mock(PartenaireWebhookRepository.class);
         webhookEnvois = mock(WebhookEnvoiRepository.class);
+        penalites = mock(PenaliteRepository.class);
         service = new DeliveryErasureService(livraisons, livreurs, partenaires, invitations,
-                evaluations, traces, webhooks, webhookEnvois);
+                evaluations, traces, webhooks, webhookEnvois, penalites);
     }
 
     @Test
@@ -72,9 +75,10 @@ class DeliveryErasureServiceTest {
         when(webhooks.desactiverPourSujet(eq(SUJET))).thenReturn(Mono.just(1));
         when(webhookEnvois.annulerEnAttentePourSujet(eq(SUJET))).thenReturn(Mono.just(2));
         when(evaluations.anonymiserCommentairesPour(eq(SUJET))).thenReturn(Mono.just(4));
+        when(penalites.anonymiserNotesPour(eq(SUJET))).thenReturn(Mono.just(1));
 
         StepVerifier.create(service.erase(SUJET))
-                .expectNext(19)
+                .expectNext(20)
                 .verifyComplete();
 
         verify(livraisons).anonymiserDestinationPour(SUJET);
@@ -86,6 +90,8 @@ class DeliveryErasureServiceTest {
         // Un partenaire effacé ne doit plus être notifié : config coupée, envois annulés.
         verify(webhooks).desactiverPourSujet(SUJET);
         verify(webhookEnvois).annulerEnAttentePourSujet(SUJET);
+        // La note libre des pénalités du partenaire (PII possible) est vidée.
+        verify(penalites).anonymiserNotesPour(SUJET);
         // Le marqueur anti-recréation est posé AVANT la suppression des points :
         // sans cet ordre, un relevé en vol pourrait recréer un point effacé.
         InOrder ordre = inOrder(traces);
@@ -110,6 +116,7 @@ class DeliveryErasureServiceTest {
         when(webhooks.desactiverPourSujet(eq(SUJET))).thenReturn(Mono.just(0));
         when(webhookEnvois.annulerEnAttentePourSujet(eq(SUJET))).thenReturn(Mono.just(0));
         when(evaluations.anonymiserCommentairesPour(eq(SUJET))).thenReturn(Mono.just(0));
+        when(penalites.anonymiserNotesPour(eq(SUJET))).thenReturn(Mono.just(0));
 
         StepVerifier.create(service.erase(SUJET))
                 .expectNext(0)

@@ -6,6 +6,7 @@ import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
 import com.restart.delivery_service.repository.PartenaireWebhookRepository;
+import com.restart.delivery_service.repository.PenaliteRepository;
 import com.restart.delivery_service.repository.TraceLivraisonRepository;
 import com.restart.delivery_service.repository.WebhookEnvoiRepository;
 import lombok.RequiredArgsConstructor;
@@ -78,6 +79,7 @@ public class DeliveryErasureService {
     private final TraceLivraisonRepository traces;
     private final PartenaireWebhookRepository webhooks;
     private final WebhookEnvoiRepository webhookEnvois;
+    private final PenaliteRepository penalites;
 
     /**
      * @return le nombre d'enregistrements traités (missions + profil livreur +
@@ -107,7 +109,15 @@ public class DeliveryErasureService {
                         // est de la PII. Les notes chiffrées restent (anonymes), le
                         // commentaire est effacé. Sans cela, un avis nominatif
                         // survivait à l'effacement de son auteur.
-                        evaluations.anonymiserCommentairesPour(subjectId))
+                        // Textes libres de PII à anonymiser, regroupés en UNE source
+                        // (zipDelayError plafonne à 8 sources typées) : le commentaire
+                        // d'évaluation rédigé par l'acheteur, ET la note d'une pénalité
+                        // rédigée par l'admin au sujet du partenaire. Dans les deux cas
+                        // le texte est vidé, les données chiffrées/comptables restent.
+                        Mono.zipDelayError(
+                                evaluations.anonymiserCommentairesPour(subjectId),
+                                penalites.anonymiserNotesPour(subjectId))
+                                .map(x -> x.getT1() + x.getT2()))
                 .map(t -> t.getT1() + t.getT2() + t.getT3() + t.getT4() + t.getT5()
                         + t.getT6() + t.getT7() + t.getT8())
                 .doOnSuccess(n -> log.info("{} enregistrement(s) traité(s) pour {}", n, subjectId));

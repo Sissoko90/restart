@@ -7,6 +7,7 @@ import lombok.Setter;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -47,4 +48,15 @@ public class Penalite extends BaseEntity {
     /** Identifiant de l'admin qui a émis la pénalité. */
     @Column("emise_par")
     private String emisePar;
+
+    /**
+     * Qui a annulé la pénalité, et quand. Posés par l'écriture d'annulation
+     * (jamais à l'émission) : annuler une sanction financière est un acte qui
+     * doit être traçable (non-répudiation), symétrique de {@link #emisePar}.
+     */
+    @Column("annulee_par")
+    private String annuleePar;
+
+    @Column("annulee_le")
+    private LocalDateTime annuleeLe;
 }

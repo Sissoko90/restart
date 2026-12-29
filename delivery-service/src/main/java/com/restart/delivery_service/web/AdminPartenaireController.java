@@ -137,7 +137,9 @@ public class AdminPartenaireController {
     /** Annuler une pénalité émise par erreur. 409 si déjà annulée, 404 si inconnue. */
     @PostMapping("/penalites/{penaliteId}/annuler")
     public Mono<PenaliteResponse> annulerPenalite(@PathVariable UUID penaliteId) {
-        return penalites.annuler(penaliteId);
+        // L'annulateur est tracé (non-répudiation d'un acte financier), comme
+        // l'émetteur à l'émission — identité tirée du jeton, jamais d'un paramètre.
+        return AppelantDelivery.identifiant().flatMap(admin -> penalites.annuler(penaliteId, admin));
     }
 
     // --- Clés d'API du partenaire (intégration machine-à-machine, /partner/**) ---

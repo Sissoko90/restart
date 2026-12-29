@@ -7,6 +7,7 @@ import tools.jackson.databind.node.ObjectNode;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
 import com.restart.delivery_service.repository.PartenaireRepository;
+import com.restart.delivery_service.repository.PenaliteRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -42,6 +43,7 @@ public class DeliveryExportService {
     private final LivraisonRepository livraisons;
     private final LivreurRepository livreurs;
     private final PartenaireRepository partenaires;
+    private final PenaliteRepository penalites;
     private final ObjectMapper mapper;
 
     public Mono<JsonNode> exporter(String subjectId) {
@@ -61,13 +63,31 @@ public class DeliveryExportService {
                 .map(p -> (JsonNode) sansNew(p))
                 .defaultIfEmpty(mapper.nullNode());
 
-        return Mono.zip(missions, profilLivreur, adhesionPartenaire).map(t -> {
+        // Les pénalités infligées AU partenaire le concernent (droit d'accès) : on
+        // les restitue, MAIS sans l'identité de l'admin décideur/annulateur
+        // (emisePar/annuleePar), qui est un tiers.
+        Mono<ArrayNode> penalitesPartenaire = partenaires.findByAuthUserId(subjectId)
+                .flatMapMany(p -> penalites.findByPartenaireIdOrderByCreatedAtDesc(p.getId()))
+                .map(this::sansIdentiteAdmin)
+                .collect(mapper::createArrayNode, ArrayNode::add);
+
+        return Mono.zip(missions, profilLivreur, adhesionPartenaire, penalitesPartenaire).map(t -> {
             ObjectNode racine = mapper.createObjectNode();
             racine.set("livraisons", t.getT1());
             racine.set("profilLivreur", t.getT2());
             racine.set("adhesionPartenaire", t.getT3());
+            racine.set("penalites", t.getT4());
             return racine;
         });
+    }
+
+    /** Pénalité pour l'export : sans l'identité de l'admin (émetteur / annulateur). */
+    private ObjectNode sansIdentiteAdmin(Object penalite) {
+        ObjectNode n = sansNew(penalite);
+        n.remove("emisePar");
+        n.remove("annuleePar");
+        n.remove("annuleeLe");
+        return n;
     }
 
     /** Sérialise l'entité, en retirant l'artefact Persistable {@code new}. */

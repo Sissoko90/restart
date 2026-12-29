@@ -140,13 +140,13 @@ class PenaliteServiceTest {
     @DisplayName("annuler une pénalité déjà annulée (0 ligne, mais existante) répond 409")
     void annulerDejaAnnulee() {
         UUID penId = UUID.randomUUID();
-        when(penalites.annuler(penId)).thenReturn(Mono.just(0));
+        when(penalites.annuler(penId, "admin-1")).thenReturn(Mono.just(0));
         Penalite deja = new Penalite();
         deja.setId(penId);
         deja.setStatut(StatutPenalite.ANNULEE);
         when(penalites.findById(penId)).thenReturn(Mono.just(deja));
 
-        StepVerifier.create(service.annuler(penId))
+        StepVerifier.create(service.annuler(penId, "admin-1"))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT))
                 .verify();
@@ -156,10 +156,10 @@ class PenaliteServiceTest {
     @DisplayName("annuler une pénalité inexistante répond 404")
     void annulerIntrouvable() {
         UUID penId = UUID.randomUUID();
-        when(penalites.annuler(penId)).thenReturn(Mono.just(0));
+        when(penalites.annuler(penId, "admin-1")).thenReturn(Mono.just(0));
         when(penalites.findById(penId)).thenReturn(Mono.empty());
 
-        StepVerifier.create(service.annuler(penId))
+        StepVerifier.create(service.annuler(penId, "admin-1"))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.NOT_FOUND))
                 .verify();

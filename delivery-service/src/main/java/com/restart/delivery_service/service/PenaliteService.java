@@ -98,8 +98,8 @@ public class PenaliteService {
      * tranche la course ; 0 ligne → 409 si elle existe (déjà annulée), 404 sinon.
      */
     @Transactional
-    public Mono<PenaliteResponse> annuler(UUID penaliteId) {
-        return penalites.annuler(penaliteId)
+    public Mono<PenaliteResponse> annuler(UUID penaliteId, String admin) {
+        return penalites.annuler(penaliteId, admin)
                 .flatMap(lignes -> lignes > 0
                         ? penalites.findById(penaliteId).map(PenaliteService::versReponse)
                         : penalites.findById(penaliteId)
@@ -123,7 +123,9 @@ public class PenaliteService {
                 .switchIfEmpty(Mono.error(DeliveryException.introuvable()))
                 .flatMapMany(p -> penalites.findByPartenaireIdOrderByCreatedAtDesc(
                         p.getId(), pageable(page, taille)))
-                .map(PenaliteService::versReponse);
+                // Vue partenaire : l'identité de l'admin qui a décidé (emisePar) ne
+                // lui est PAS révélée — il voit la sanction, pas son auteur interne.
+                .map(PenaliteService::versReponseMasquee);
     }
 
     // ------------------------------------------------------------------
@@ -143,12 +145,21 @@ public class PenaliteService {
     }
 
     private static PenaliteResponse versReponse(Penalite p) {
+        return versReponse(p, p.getEmisePar());
+    }
+
+    /** Vue partenaire : identité de l'admin décideur ({@code emisePar}) masquée. */
+    private static PenaliteResponse versReponseMasquee(Penalite p) {
+        return versReponse(p, null);
+    }
+
+    private static PenaliteResponse versReponse(Penalite p, String emisePar) {
         return new PenaliteResponse(
                 p.getId(), p.getPartenaireId(), p.getLivraisonId(),
                 p.getMotif() == null ? null : p.getMotif().name(),
                 p.getMontant() == null ? 0L : p.getMontant(),
                 p.getDevise(),
                 p.getStatut() == null ? null : p.getStatut().name(),
-                p.getNote(), p.getEmisePar(), p.getCreatedAt());
+                p.getNote(), emisePar, p.getCreatedAt());
     }
 }
