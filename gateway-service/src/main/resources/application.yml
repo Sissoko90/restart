@@ -38,6 +38,20 @@ jwt:
 gateway:
   secret:
     key: ${GATEWAY_SECRET_KEY}
+  # Versions d'API prises en charge au bord (ApiVersionWebFilter).
+  #
+  # Le chemin public porte /api/v{N}. Toute version de l'intervalle est acceptée,
+  # normalisée vers /api/v1 pour l'aval (signature, routage), et retransmise au
+  # service dans l'en-tête X-API-Version — c'est là que le service choisit sa v1
+  # ou sa v2. Hors intervalle → 404.
+  #
+  # Défaut 1/1 : SEULE la v1 passe (comportement inchangé). Pour ouvrir une v2
+  # sur toute la plateforme, monter max-supported à 2 ; pour retirer la v1,
+  # monter min-supported.
+  api:
+    version:
+      min-supported: ${API_VERSION_MIN:1}
+      max-supported: ${API_VERSION_MAX:1}
   # Identifiants de lecture de la documentation agregee.
   #
   # Dedies : ils ne correspondent a aucun compte de la plateforme, donc les

@@ -41,7 +41,8 @@ class ApiVersionWebFilterTest {
 
     @BeforeEach
     void setUp() {
-        filtre = new ApiVersionWebFilter();
+        // Bornes par défaut de la plateforme : seule la v1 est prise en charge.
+        filtre = new ApiVersionWebFilter(1, 1);
     }
 
     private MockServerWebExchange appel(String chemin) {
@@ -157,6 +158,66 @@ class ApiVersionWebFilterTest {
                     .withFailMessage("une version a trois chiffres est traitee comme "
                             + "un chemin mal forme : le motif est trop etroit")
                     .isEqualTo(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Version transmise à l'aval, et chemin normalisé")
+    class VersionTransmise {
+
+        /** Ce que l'aval reçoit : chemin (éventuellement normalisé) + version résolue. */
+        private record Aval(String chemin, Object version) {}
+
+        private Aval traverser(ApiVersionWebFilter f, String chemin) {
+            MockServerWebExchange echange = MockServerWebExchange.from(
+                    MockServerHttpRequest.get(chemin).build());
+            var capture = new java.util.concurrent.atomic.AtomicReference<Aval>();
+            f.filter(echange, suite -> {
+                capture.set(new Aval(
+                        suite.getRequest().getPath().value(),
+                        suite.getAttribute(ApiVersionWebFilter.API_VERSION_ATTRIBUTE)));
+                return Mono.empty();
+            }).block();
+            return capture.get();
+        }
+
+        @Test
+        @DisplayName("v1 : chemin inchangé, version 1 exposée en attribut")
+        void v1Inchangee() {
+            Aval aval = traverser(new ApiVersionWebFilter(1, 1), "/api/v1/geo/zones");
+
+            assertThat(aval.chemin()).isEqualTo("/api/v1/geo/zones");
+            assertThat(aval.version()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("v2 (quand prise en charge) : chemin ramené sur /api/v1, version 2 exposée")
+        void v2Normalisee() {
+            // La signature et le routage ne voient JAMAIS /api/v2 : c'est ce qui
+            // rend l'ajout d'une v2 sûr. Seul l'attribut (puis l'en-tête
+            // X-API-Version) porte la version.
+            Aval aval = traverser(new ApiVersionWebFilter(1, 2), "/api/v2/geo/zones");
+
+            assertThat(aval.chemin())
+                    .withFailMessage("le chemin doit être normalisé vers /api/v1 pour l'aval")
+                    .isEqualTo("/api/v1/geo/zones");
+            assertThat(aval.version()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("bornes configurables : v2 refusée tant que max reste à 1")
+        void v2RefuseeSiMaxUn() {
+            var echange = MockServerWebExchange.from(
+                    MockServerHttpRequest.get("/api/v2/geo/zones").build());
+            var atteinte = new java.util.concurrent.atomic.AtomicBoolean(false);
+            new ApiVersionWebFilter(1, 1).filter(echange, suite -> {
+                atteinte.set(true);
+                return Mono.empty();
+            }).block();
+
+            assertThat(atteinte.get()).isFalse();
+            assertThat(echange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         }
     }
 }

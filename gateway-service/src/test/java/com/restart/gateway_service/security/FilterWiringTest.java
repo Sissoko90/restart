@@ -61,7 +61,13 @@ class FilterWiringTest {
             //     navigateur chargeant Swagger ne porte aucun jeton JWT. C'est
             //     donc ce filtre, et lui seul, qui juge — l'y déplacer ferait
             //     de permitAll une véritable ouverture.
-            "DocumentationBasicAuthWebFilter"
+            "DocumentationBasicAuthWebFilter",
+            // Valide/normalise la version d'API du chemin. Sa place est dans la
+            // chaîne GLOBALE (bean, Ordered HIGHEST_PRECEDENCE + 2) : il doit
+            // ramener /api/v{N} sur /api/v1 AVANT GatewaySignatureFilter, sinon
+            // la signature porterait un chemin que l'aval ne connaît pas. Dans
+            // la chaîne de sécurité (+100), il arriverait trop tard.
+            "ApiVersionWebFilter"
     );
 
     @Test
@@ -116,11 +122,13 @@ class FilterWiringTest {
         // du conteneur les laisserait avec des champs nuls.
         ClientIpResolver resolver = new ClientIpResolver("");
 
+        // ApiVersionWebFilter ne figure plus ici : il n'est plus un filtre de la
+        // chaîne de sécurité mais un bean de la chaîne globale (voir la liste
+        // blanche ci-dessus et son @Component).
         List<WebFilter> filters = List.of(
                 new PathTraversalWebFilter(resolver),
                 new XssProtectionWebFilter(resolver),
-                new BodyXssScannerWebFilter(resolver),
-                new com.restart.gateway_service.filter.ApiVersionWebFilter()
+                new BodyXssScannerWebFilter(resolver)
         );
 
         assertThat(filters).doesNotContainNull();

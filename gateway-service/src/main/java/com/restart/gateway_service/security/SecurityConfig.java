@@ -1,7 +1,6 @@
 package com.restart.gateway_service.security;
 
 import com.restart.commons.security.JwksKeyProvider;
-import com.restart.gateway_service.filter.ApiVersionWebFilter;
 import com.restart.gateway_service.service.GeoLocationService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -427,7 +426,12 @@ public class SecurityConfig {
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new BodyXssScannerWebFilter(clientIpResolver)
                         .avecEnregistreur(violationRecorder), SecurityWebFiltersOrder.FIRST)
-                .addFilterAfter(new ApiVersionWebFilter(), SecurityWebFiltersOrder.FIRST)
+                // ApiVersionWebFilter n'est PLUS enregistré ici : il est devenu
+                // un bean top-level (Ordered, HIGHEST_PRECEDENCE + 2) pour
+                // s'exécuter AVANT GatewaySignatureFilter — il normalise la
+                // version du chemin (/api/v{N} -> /api/v1) et doit l'avoir fait
+                // quand la signature est calculée. Dans cette chaîne (+100), il
+                // serait arrivé trop tard.
                 .addFilterAt(jwtWebFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 // Application des scopes aux jetons MACHINE, juste APRES
                 // l'authentification : JwtWebFilter a deja depose les claims

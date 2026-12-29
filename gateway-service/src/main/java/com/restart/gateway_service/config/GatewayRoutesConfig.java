@@ -62,7 +62,12 @@ public class GatewayRoutesConfig {
             // signature filter purge deja la version du client ; l'inscrire ici
             // aussi garantit qu'une valeur fournie par l'appelant ne passe pas,
             // meme si l'ordre des filtres changeait un jour.
-            "x-client-ip");
+            "x-client-ip",
+            // Version d'API resolue par ApiVersionWebFilter. Gateway-owned : un
+            // client ne doit pas pouvoir annoncer lui-meme la version vue par le
+            // service. La valeur entrante est purgee ici, et reposee plus bas a
+            // partir de l'attribut d'echange que le filtre a etabli.
+            "x-api-version");
 
     /**
      * Les en-tetes de CONTEXTE NAVIGATEUR, qui ne traversent pas la passerelle.
@@ -1110,6 +1115,15 @@ public class GatewayRoutesConfig {
 
         String clientIp = clientIpResolver.resolve(request.exchange());
 
+        // Version d'API résolue par ApiVersionWebFilter (en amont de la
+        // signature). Elle a été effacée du chemin (normalisé en /api/v1) ; on
+        // la retransmet au service dans un en-tête gateway-owned. Absente pour
+        // les chemins hors /api/v : on ne pose alors rien, le service applique
+        // son défaut (v1).
+        Object versionApi =
+                request.attributes().get(
+                        com.restart.gateway_service.filter.ApiVersionWebFilter.API_VERSION_ATTRIBUTE);
+
         // Détecter si c'est une requête multipart
         String contentType = request.headers().firstHeader("Content-Type");
         boolean isMultipart = contentType != null && contentType.startsWith("multipart/");
@@ -1182,6 +1196,14 @@ public class GatewayRoutesConfig {
                         // Le Gateway est le seul point capable de l'établir
                         // honnêtement : il l'écrase avec l'IP qu'il a résolue.
                         headers.set("X-Forwarded-For", clientIp);
+
+                        // Version d'API résolue au bord. Posée ici, depuis
+                        // l'attribut (jamais recopiée du client, voir
+                        // GATEWAY_OWNED_HEADERS), pour que le service choisisse
+                        // sa v1/v2 sans que le chemin n'ait eu à porter la version.
+                        if (versionApi instanceof Integer version) {
+                            headers.set("X-API-Version", String.valueOf(version));
+                        }
                     })
                     // Streamer le body sans le buffer en mémoire (crucial pour les fichiers volumineux)
                     .body(request.bodyToFlux(org.springframework.core.io.buffer.DataBuffer.class),
