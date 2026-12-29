@@ -7,9 +7,11 @@ import com.restart.auth_service.entities.RefreshToken;
 import com.restart.auth_service.entities.User;
 import com.restart.auth_service.exception.AuthException;
 import com.restart.auth_service.repository.RefreshTokenRepository;
+import com.restart.auth_service.event.SessionEventPublisher;
 import com.restart.auth_service.service.IRefreshTokenService;
 import com.restart.commons.security.EmpreinteDeSecret;
 import com.restart.commons.security.SecretMasking;
+import com.restart.commons.session.SessionRevokedEvent;
 import com.restart.auth_service.config.ParametresDeSession;
 import com.restart.auth_service.util.ReactiveRequestUtil;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,13 @@ public class RefreshTokenServiceImpl implements IRefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
 
     private final ParametresDeSession parametresDeSession;
+
+    /**
+     * Avertit notification-service des appareils révoqués, pour qu'il cesse d'y
+     * pousser. Best-effort (voir {@link SessionEventPublisher}) : son échec ne
+     * fait jamais échouer une révocation.
+     */
+    private final SessionEventPublisher sessionEventPublisher;
 
     @Override
     @Transactional
@@ -264,6 +273,21 @@ public class RefreshTokenServiceImpl implements IRefreshTokenService {
                     token.setRevokedAt(LocalDateTime.now());
                 })
                 .flatMap(refreshTokenRepository::save)
+                // Toute session serveur fermée déconnecte l'appareil : on prévient
+                // notification-service pour chaque appareil DISTINCT touché, afin
+                // qu'il cesse d'y pousser (verrouillage « ce n'était pas moi »,
+                // bannissement via lockAccount, changement de rôle, reset du mot de
+                // passe passent tous par ici). Le retrait aval est idempotent et le
+                // client ré-enregistre son jeton push à sa prochaine connexion, donc
+                // prévenir même pour une révocation « bénigne » ne coûte rien.
+                // Filtrer AVANT de projeter : Reactor interdit un null dans le
+                // flux, et une session sans appareil (ancien client) en produirait.
+                .filter(token -> token.getDeviceId() != null && !token.getDeviceId().isBlank())
+                .map(RefreshToken::getDeviceId)
+                .distinct()
+                .flatMap(deviceId -> sessionEventPublisher.publishRevoked(
+                        SessionRevokedEvent.of(user.getId(), deviceId,
+                                SessionRevokedEvent.Reason.REVOCATION_DISTANTE)))
                 .then();
     }
 

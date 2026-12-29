@@ -69,7 +69,10 @@ public class EcouteurDeRevocationDeSession {
 
         KafkaReceiver.create(options)
                 .receive()
-                .flatMap(this::traiter)
+                // concatMap et non flatMap : on traite les révocations une par une,
+                // dans l'ordre des décalages. Un retrait lent ne laisse pas un
+                // décalage ultérieur être acquitté avant lui.
+                .concatMap(this::traiter)
                 .retryWhen(Retry.fixedDelay(3, Duration.ofSeconds(5)))
                 .onErrorResume(panne -> {
                     log.error("Consommateur de révocation de session arrêté : {}",
@@ -87,10 +90,14 @@ public class EcouteurDeRevocationDeSession {
                 .flatMap(this::retirerLeJetonDeLAppareil)
                 .doOnSuccess(rien -> enregistrement.receiverOffset().acknowledge())
                 .onErrorResume(panne -> {
-                    // Décalage NON acquitté : la révocation sera relue. Le retrait
-                    // est idempotent, donc un second passage ne coûte rien — alors
-                    // qu'un acquittement sur échec perdrait la demande sans trace.
-                    log.error("Retrait du jeton push impossible pour cette révocation : {}",
+                    // On arrive ici APRÈS les tentatives bornées du retrait
+                    // (voir retirerLeJetonDeLAppareil) : la panne est donc durable.
+                    // On NE l'acquitte pas, mais on ne bloque pas non plus le flux
+                    // sur un enregistrement empoisonné — le push reste une hygiène
+                    // best-effort, et le jeton finira retiré par la purge des
+                    // dormants ou par un UNREGISTERED de FCM. (Un vrai filet
+                    // nécessiterait une file de rebut dédiée.)
+                    log.error("Retrait du jeton push abandonné pour cette révocation : {}",
                             panne.getMessage());
                     return Mono.empty();
                 });
@@ -102,6 +109,11 @@ public class EcouteurDeRevocationDeSession {
             return Mono.empty();
         }
         return appareils.retirerParAppareil(evenement.userId(), evenement.deviceId())
+                // Retrait idempotent : on le retente sur une panne TRANSITOIRE
+                // (coupure base) avant d'abandonner, plutôt que de perdre d'emblée
+                // la demande parce qu'un décalage ultérieur acquitté commiterait
+                // au-delà d'elle.
+                .retryWhen(Retry.backoff(3, Duration.ofMillis(200)))
                 .doOnNext(retires -> {
                     if (retires > 0) {
                         log.info("{} jeton(s) push retiré(s) pour un appareil révoqué", retires);

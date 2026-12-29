@@ -15,8 +15,10 @@ import com.restart.auth_service.mappers.AuthResponseMapper;
 import com.restart.auth_service.mappers.VerificationResponseMapper;
 import com.restart.auth_service.metrics.AuthMetrics;
 import com.restart.auth_service.repository.UserRepository;
+import com.restart.auth_service.event.SessionEventPublisher;
 import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
 import com.restart.auth_service.service.impl.AuthServiceImpl;
+import com.restart.commons.session.SessionRevokedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -88,6 +90,9 @@ class AuthServiceImplLoginTest {
     private AuthMetrics authMetrics;
 
     @Mock
+    private SessionEventPublisher sessionEventPublisher;
+
+    @Mock
     private com.restart.commons.totp.TotpService totpService;
 
     private AuthServiceImpl authService;
@@ -107,7 +112,7 @@ class AuthServiceImplLoginTest {
                 userRepository, verificationCodeService, jwtService, refreshTokenService,
                 authenticationLogService, authResponseMapper, verificationResponseMapper,
                 motDePasseReel(), eventPublisher,
-                org.mockito.Mockito.mock(com.restart.auth_service.event.SessionEventPublisher.class),
+                sessionEventPublisher,
                 geoLocationClient, authMetrics,
                 serviceDeVerrouillage(), messagerieSimulee(), secondFacteurReel(),
                 aucunAppareilDeConfiance(),
@@ -1048,6 +1053,81 @@ class AuthServiceImplLoginTest {
                     .verifyError();
 
             assertThat(alertes.evenements()).isEmpty();
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Déconnexion : fermeture de l'appareil et avis à notification-service")
+    class Deconnexion {
+
+        private static final String DEVICE = "dev-X";
+
+        private void journalisationNeutre() {
+            // La version à 7 arguments passe null en dernier : anyString() ne
+            // matcherait pas, d'où any() ici, sinon la chaîne tombe sur un null.
+            when(authenticationLogService.logAuthenticationEvent(
+                    any(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(Mono.empty());
+        }
+
+        @Test
+        @DisplayName("Publie l'événement même quand AUCUNE session active n'est coupée")
+        void publieMemeSansSessionCoupee() {
+            // Le piège corrigé : au logout courant, le jeton présenté vient d'être
+            // révoqué, donc la famille de l'appareil ne compte plus rien à couper.
+            // Conditionner l'avis au nombre coupé laisserait le jeton push en place
+            // sur un appareil qui vient pourtant de se déconnecter.
+            journalisationNeutre();
+            when(refreshTokenService.revoquerSessionsDeLAppareil("user-1", DEVICE))
+                    .thenReturn(Mono.just(0L));
+            when(refreshTokenService.revokeToken(anyString())).thenReturn(Mono.empty());
+            when(sessionEventPublisher.publishRevoked(any())).thenReturn(Mono.empty());
+
+            StepVerifier.create(authService.logout("jeton", "user-1", DEVICE, IP, USER_AGENT))
+                    .verifyComplete();
+
+            ArgumentCaptor<SessionRevokedEvent> capteur =
+                    ArgumentCaptor.forClass(SessionRevokedEvent.class);
+            verify(sessionEventPublisher).publishRevoked(capteur.capture());
+            assertThat(capteur.getValue().deviceId()).isEqualTo(DEVICE);
+            assertThat(capteur.getValue().userId()).isEqualTo("user-1");
+            assertThat(capteur.getValue().reason())
+                    .isEqualTo(SessionRevokedEvent.Reason.LOGOUT);
+        }
+
+        @Test
+        @DisplayName("Ferme la famille et publie MÊME si le jeton présenté est invalide")
+        void familleFermeeMalgreJetonPresenteInvalide() {
+            // Un jeton déjà révoqué/inconnu (déconnexion tardive) ne doit pas
+            // empêcher la fermeture de la famille de l'appareil ni l'avis push.
+            journalisationNeutre();
+            when(refreshTokenService.revoquerSessionsDeLAppareil("user-1", DEVICE))
+                    .thenReturn(Mono.just(1L));
+            when(refreshTokenService.revokeToken(anyString()))
+                    .thenReturn(Mono.error(new AuthException(ErrorCode.TOKEN_INVALID)));
+            when(sessionEventPublisher.publishRevoked(any())).thenReturn(Mono.empty());
+
+            StepVerifier.create(authService.logout("jeton-mort", "user-1", DEVICE, IP, USER_AGENT))
+                    .verifyComplete();
+
+            verify(refreshTokenService).revoquerSessionsDeLAppareil("user-1", DEVICE);
+            verify(sessionEventPublisher).publishRevoked(any(SessionRevokedEvent.class));
+        }
+
+        @Test
+        @DisplayName("Sans identifiant d'appareil : aucune fermeture par appareil, aucun avis")
+        void sansAppareilAucunAvis() {
+            // Client ancien / OAuth2 : seul le jeton présenté est identifiable. On
+            // ne doit ni interroger la famille d'un appareil inconnu, ni publier.
+            journalisationNeutre();
+            when(refreshTokenService.revokeToken(anyString())).thenReturn(Mono.empty());
+
+            StepVerifier.create(authService.logout("jeton", "user-1", null, IP, USER_AGENT))
+                    .verifyComplete();
+
+            verify(refreshTokenService, never()).revoquerSessionsDeLAppareil(anyString(), any());
+            verify(sessionEventPublisher, never()).publishRevoked(any());
         }
     }
 

@@ -4,10 +4,12 @@ import com.restart.auth_service.client.InterfaceServiceClient;
 import com.restart.auth_service.constants.ErrorCode;
 import com.restart.auth_service.dto.response.SessionResponse;
 import com.restart.auth_service.entities.RefreshToken;
+import com.restart.auth_service.event.SessionEventPublisher;
 import com.restart.auth_service.exception.AuthException;
 import com.restart.auth_service.repository.RefreshTokenRepository;
 import com.restart.auth_service.service.ISessionService;
 import com.restart.commons.security.EmpreinteDeSecret;
+import com.restart.commons.session.SessionRevokedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -37,6 +40,12 @@ public class SessionServiceImpl implements ISessionService {
 
     private final RefreshTokenRepository refreshTokenRepository;
     private final InterfaceServiceClient interfaceServiceClient;
+
+    /**
+     * Avertit notification-service des appareils dont la session est fermée, pour
+     * qu'il cesse d'y pousser. Best-effort (voir {@link SessionEventPublisher}).
+     */
+    private final SessionEventPublisher sessionEventPublisher;
 
     @Override
     public Flux<SessionResponse> sessions(String userId, String jetonCourant) {
@@ -68,6 +77,7 @@ public class SessionServiceImpl implements ISessionService {
                     return Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND));
                 }))
                 .flatMap(this::revoquer)
+                .flatMap(session -> publierAppareilRevoque(userId, session.getDeviceId()))
                 .then();
     }
 
@@ -86,7 +96,9 @@ public class SessionServiceImpl implements ISessionService {
                 .filter(session -> !(conserverLaCourante
                         && estLaCourante(session, jetonCourant)))
                 .flatMap(this::revoquer)
-                .count()
+                .collectList()
+                .flatMap(revoquees -> publierAppareilsRevoques(userId, revoquees)
+                        .thenReturn((long) revoquees.size()))
                 .doOnSuccess(nombre -> log.info(
                         "{} session(s) fermee(s) pour {} (courante conservee : {})",
                         nombre, userId, conserverLaCourante));
@@ -101,9 +113,37 @@ public class SessionServiceImpl implements ISessionService {
                 .filter(session -> deviceId.equals(session.getDeviceId()))
                 .flatMap(this::revoquer)
                 .count()
+                // Prévenir même quand rien n'a été coupé (session déjà expirée) :
+                // « ce n'était pas moi » doit cesser le push sur l'appareil suspect
+                // quoi qu'il arrive. Le retrait aval est idempotent.
+                .flatMap(nombre -> publierAppareilRevoque(userId, deviceId).thenReturn(nombre))
                 .doOnSuccess(nombre -> log.info(
                         "{} session(s) de l'appareil fermée(s) pour {} (« ce n'est pas moi »)",
                         nombre, userId));
+    }
+
+    /**
+     * Avertit notification-service qu'un appareil est révoqué, s'il est identifié.
+     * Best-effort : la publication ne doit jamais faire échouer la fermeture.
+     */
+    private Mono<Void> publierAppareilRevoque(String userId, String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            return Mono.empty();
+        }
+        return sessionEventPublisher.publishRevoked(SessionRevokedEvent.of(
+                userId, deviceId, SessionRevokedEvent.Reason.REVOCATION_DISTANTE));
+    }
+
+    /** Un événement par appareil DISTINCT effectivement révoqué. */
+    private Mono<Void> publierAppareilsRevoques(String userId, List<RefreshToken> revoquees) {
+        return Flux.fromIterable(revoquees)
+                // Filtrer AVANT de projeter : Reactor interdit un null dans le flux.
+                .filter(session -> session.getDeviceId() != null
+                        && !session.getDeviceId().isBlank())
+                .map(RefreshToken::getDeviceId)
+                .distinct()
+                .flatMap(deviceId -> publierAppareilRevoque(userId, deviceId))
+                .then();
     }
 
     private Mono<RefreshToken> revoquer(RefreshToken session) {

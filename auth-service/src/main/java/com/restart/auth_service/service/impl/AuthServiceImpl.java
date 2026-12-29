@@ -839,29 +839,38 @@ public class AuthServiceImpl implements IAuthService {
                              String ipAddress, String userAgent) {
         log.info(ServiceConstants.LOG_INFO_LOGOUT_SUCCESS, userId);
 
-        // 1) Le jeton présenté, quand il y en a un. Couvre les clients sans
-        //    identifiant d'appareil (ancien client, OAuth2) : pour eux, c'est
-        //    la seule session identifiable.
-        Mono<Void> revoquerLePresente = refreshTokenString != null
-                ? refreshTokenService.revokeToken(refreshTokenString)
+        boolean appareilConnu = deviceId != null && !deviceId.isBlank();
+
+        // 1) TOUTE la famille de l'appareil, EN PREMIER et indépendamment du
+        //    jeton présenté. Un renouvellement en vol a pu faire tourner le
+        //    jeton de rafraîchissement : fermer par (userId, deviceId) coupe la
+        //    session quoi qu'il arrive et couvre le jeton présenté lui-même s'il
+        //    appartient à cet appareil.
+        //
+        //    Puis on avertit notification-service pour qu'il cesse de pousser
+        //    vers cet appareil. On NE conditionne PAS l'événement au nombre de
+        //    sessions coupées : le retrait aval est idempotent et borné à
+        //    (userId, deviceId), et au logout courant le jeton présenté vient
+        //    d'être révoqué — il ne compterait plus, ce qui laisserait le jeton
+        //    push en place alors que l'appareil vient de se déconnecter.
+        Mono<Void> revoquerLAppareil = appareilConnu
+                ? refreshTokenService.revoquerSessionsDeLAppareil(userId, deviceId)
+                        .then(sessionEventPublisher.publishRevoked(SessionRevokedEvent.of(
+                                userId, deviceId, SessionRevokedEvent.Reason.LOGOUT)))
                 : Mono.empty();
 
-        // 2) TOUTE la famille de l'appareil. Un renouvellement en vol a pu faire
-        //    tourner le jeton de rafraîchissement : révoquer le seul jeton
-        //    présenté laisserait la famille rotée vivante jusqu'à son échéance.
-        //    Fermer par (userId, deviceId) coupe la session quoi qu'il arrive.
-        //    Puis on avertit notification-service pour qu'il cesse de pousser
-        //    vers cet appareil (le client vient d'en retirer le jeton push,
-        //    mais une révocation subie — sans client — n'aurait pas pu le faire).
-        Mono<Void> revoquerLAppareil = refreshTokenService
-                .revoquerSessionsDeLAppareil(userId, deviceId)
-                .flatMap(coupees -> coupees > 0 && deviceId != null && !deviceId.isBlank()
-                        ? sessionEventPublisher.publishRevoked(SessionRevokedEvent.of(
-                                userId, deviceId, SessionRevokedEvent.Reason.LOGOUT))
-                        : Mono.empty());
+        // 2) Le jeton présenté : seule session identifiable d'un client SANS
+        //    identifiant d'appareil (ancien client, OAuth2). NON FATAL : un jeton
+        //    déjà révoqué ou inconnu (déconnexion tardive, session déjà fermée)
+        //    ne doit faire échouer ni la déconnexion ni la fermeture de la
+        //    famille ci-dessus — sinon l'appareil resterait ouvert.
+        Mono<Void> revoquerLePresente = refreshTokenString != null
+                ? refreshTokenService.revokeToken(refreshTokenString)
+                        .onErrorResume(AuthException.class, erreur -> Mono.empty())
+                : Mono.empty();
 
-        return revoquerLePresente
-                .then(revoquerLAppareil)
+        return revoquerLAppareil
+                .then(revoquerLePresente)
                 .then(authenticationLogService.logAuthenticationEvent(
                         userId, null, EventType.LOGOUT, Status.SUCCESS, ipAddress, userAgent, null));
     }

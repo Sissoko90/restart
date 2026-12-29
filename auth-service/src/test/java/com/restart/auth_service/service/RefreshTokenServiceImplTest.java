@@ -5,10 +5,12 @@ import com.restart.auth_service.constants.ErrorCode;
 import com.restart.auth_service.entities.RefreshToken;
 import com.restart.auth_service.util.ReactiveRequestUtil;
 import com.restart.auth_service.entities.User;
+import com.restart.auth_service.event.SessionEventPublisher;
 import com.restart.auth_service.exception.AuthException;
 import com.restart.auth_service.repository.RefreshTokenRepository;
 import com.restart.auth_service.service.impl.RefreshTokenServiceImpl;
 import com.restart.commons.security.EmpreinteDeSecret;
+import com.restart.commons.session.SessionRevokedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -76,6 +78,9 @@ class RefreshTokenServiceImplTest {
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
+    @Mock
+    private SessionEventPublisher sessionEventPublisher;
+
     private RefreshTokenServiceImpl service;
 
     @BeforeEach
@@ -84,7 +89,8 @@ class RefreshTokenServiceImplTest {
         // ne voient aucun appel supplementaire. Son comportement est verifie a
         // part, dans PlafondDeSessions.
         service = new RefreshTokenServiceImpl(refreshTokenRepository,
-                new com.restart.auth_service.config.ParametresDeSession(0));
+                new com.restart.auth_service.config.ParametresDeSession(0),
+                sessionEventPublisher);
     }
 
     private User user() {
@@ -353,6 +359,46 @@ class RefreshTokenServiceImplTest {
             assertThat(premiere.getIsRevoked()).isTrue();
             assertThat(seconde.getIsRevoked()).isTrue();
         }
+
+        @Test
+        @DisplayName("Revocation globale : UN evenement par appareil DISTINCT touche")
+        void revokeAllPublieParAppareilDistinct() {
+            // Quatre sessions actives : deux sur le MEME appareil, une sur un
+            // autre, une SANS appareil (ancien client). On attend un evenement par
+            // appareil identifie et distinct — pas un par session, et rien pour la
+            // session sans appareil : c'est ainsi que notification-service cesse de
+            // pousser vers CHAQUE appareil deconnecte, sans en couper un au hasard.
+            RefreshToken a1 = ligneEnBase();
+            a1.setDeviceId("dev-A");
+            RefreshToken a2 = ligneEnBase();
+            a2.setEmpreinte(EmpreinteDeSecret.empreinte("secret-2"));
+            a2.setDeviceId("dev-A");
+            RefreshToken b = ligneEnBase();
+            b.setEmpreinte(EmpreinteDeSecret.empreinte("secret-3"));
+            b.setDeviceId("dev-B");
+            RefreshToken sansAppareil = ligneEnBase();
+            sansAppareil.setEmpreinte(EmpreinteDeSecret.empreinte("secret-4"));
+
+            when(refreshTokenRepository.findByUserIdAndIsRevokedFalse(USER_ID))
+                    .thenReturn(Flux.just(a1, a2, b, sansAppareil));
+            when(refreshTokenRepository.save(any(RefreshToken.class)))
+                    .thenAnswer(appel -> Mono.just(appel.getArgument(0)));
+            when(sessionEventPublisher.publishRevoked(any())).thenReturn(Mono.empty());
+
+            StepVerifier.create(service.revokeAllUserTokens(user())).verifyComplete();
+
+            ArgumentCaptor<SessionRevokedEvent> capteur =
+                    ArgumentCaptor.forClass(SessionRevokedEvent.class);
+            verify(sessionEventPublisher, times(2)).publishRevoked(capteur.capture());
+            assertThat(capteur.getAllValues())
+                    .extracting(SessionRevokedEvent::deviceId)
+                    .containsExactlyInAnyOrder("dev-A", "dev-B");
+            assertThat(capteur.getAllValues()).allSatisfy(evenement -> {
+                assertThat(evenement.userId()).isEqualTo(USER_ID);
+                assertThat(evenement.reason())
+                        .isEqualTo(SessionRevokedEvent.Reason.REVOCATION_DISTANTE);
+            });
+        }
     }
 
     @Test
@@ -389,7 +435,8 @@ class RefreshTokenServiceImplTest {
             // doit en revoquer UNE — la plus ancienne.
             RefreshTokenServiceImpl avecPlafond = new RefreshTokenServiceImpl(
                     refreshTokenRepository,
-                    new com.restart.auth_service.config.ParametresDeSession(2));
+                    new com.restart.auth_service.config.ParametresDeSession(2),
+                    sessionEventPublisher);
 
             LocalDateTime maintenant = LocalDateTime.now();
             RefreshToken ancienne = session("ancienne", maintenant.minusHours(2));
@@ -425,7 +472,8 @@ class RefreshTokenServiceImplTest {
         void plafondDesactive() {
             RefreshTokenServiceImpl sansPlafond = new RefreshTokenServiceImpl(
                     refreshTokenRepository,
-                    new com.restart.auth_service.config.ParametresDeSession(0));
+                    new com.restart.auth_service.config.ParametresDeSession(0),
+                    sessionEventPublisher);
             when(refreshTokenRepository.save(any(RefreshToken.class)))
                     .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
 
@@ -440,7 +488,8 @@ class RefreshTokenServiceImplTest {
             // Plafond desactive : on isole la deduplication PAR APPAREIL.
             RefreshTokenServiceImpl svc = new RefreshTokenServiceImpl(
                     refreshTokenRepository,
-                    new com.restart.auth_service.config.ParametresDeSession(0));
+                    new com.restart.auth_service.config.ParametresDeSession(0),
+                    sessionEventPublisher);
 
             RefreshToken memeAppareil = session("meme", LocalDateTime.now().minusHours(1));
             memeAppareil.setDeviceId("dev-X");
