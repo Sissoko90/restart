@@ -77,14 +77,21 @@ public class PartenaireFlotteService {
                         // contournait deux règles que l'admin applique. Le partenaire ne
                         // transmet pas de permis : on prend CELUI STOCKÉ sur le livreur.
                         // La lecture est scopée au partenaire (IDOR-safe) ; l'UPDATE
-                        // final reste gardé WHERE partenaire_id = :sien.
+                        // final reste gardé WHERE partenaire_id = :sien. Le permis est
+                        // désormais éditable par le partenaire : on valide contre la
+                        // valeur TRANSMISE (req.permis()), comme l'admin — le partenaire
+                        // peut renseigner le permis dans la même édition qu'il affecte la
+                        // voiture.
                         .then(livreurs.findById(id)
                                 .filter(l -> partId.equals(l.getPartenaireId()))
                                 .switchIfEmpty(Mono.error(DeliveryException.introuvable())))
-                        .flatMap(livreur -> flotte.validerPermis(req.vehiculeId(), livreur.getPermis())
+                        .flatMap(livreur -> flotte.validerPermis(req.vehiculeId(), req.permis())
                                 .then(flotte.validerVehiculeLibre(req.vehiculeId(), id))
                                 .then(livreurs.majExploitationDuPartenaire(id, partId, req.nom(),
-                                        req.telephone(), req.zoneBaseId(), req.capaciteMax(), req.vehiculeId()))
+                                        req.prenom(), req.telephone(), req.email(), req.pieceIdentite(),
+                                        req.pieceIdentiteRef(), req.photoProfil(), req.permis(),
+                                        req.permisRef(), req.zoneBaseId(), req.capaciteMax(),
+                                        req.vehiculeId()))
                                 .flatMap(lignes -> lignes > 0
                                         ? flotte.voirLivreur(id)
                                         : Mono.error(DeliveryException.introuvable()))));

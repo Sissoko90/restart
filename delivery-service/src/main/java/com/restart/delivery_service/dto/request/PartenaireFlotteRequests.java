@@ -1,5 +1,6 @@
 package com.restart.delivery_service.dto.request;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -26,10 +27,24 @@ public final class PartenaireFlotteRequests {
     private PartenaireFlotteRequests() {
     }
 
-    /** Modifier un livreur du partenaire. Son compte n'est jamais modifié. */
+    /**
+     * Modifier un livreur du partenaire. Son compte n'est jamais modifié.
+     *
+     * <p>Champs d'identité (prénom, e-mail, pièce, photo, permis) alignés sur la
+     * fiche admin : le partenaire entretient la fiche de SON livreur. En revanche
+     * {@code partenaireId} et {@code typePrestation} restent imposés par le serveur
+     * (cf. l'en-tête de cette classe).
+     */
     public record MajLivreurDuPartenaire(
             @NotBlank @Size(max = 200) String nom,
+            @Size(max = 200) String prenom,
             @Size(max = 40) String telephone,
+            @Email @Size(max = 100) String email,
+            @Size(max = 120) String pieceIdentite,
+            @Size(max = 80) String pieceIdentiteRef,
+            @Size(max = 300) String photoProfil,
+            @Size(max = 120) String permis,
+            @Size(max = 80) String permisRef,
             UUID zoneBaseId,
             @PositiveOrZero Integer capaciteMax,
             UUID vehiculeId) {

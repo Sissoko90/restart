@@ -210,7 +210,14 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
     @Query("""
             UPDATE livreur
                SET nom = :nom,
+                   prenom = :prenom,
                    telephone = :telephone,
+                   email = :email,
+                   piece_identite = :pieceIdentite,
+                   piece_identite_ref = :pieceIdentiteRef,
+                   photo_profil = :photoProfil,
+                   permis = :permis,
+                   permis_ref = :permisRef,
                    zone_base_id = :zoneBaseId,
                    capacite_max = :capaciteMax,
                    vehicule_id = :vehiculeId,
@@ -220,8 +227,10 @@ public interface LivreurRepository extends ReactiveCrudRepository<Livreur, UUID>
                AND anonymise_le IS NULL
             """)
     Mono<Integer> majExploitationDuPartenaire(UUID id, UUID partenaireId, String nom,
-                                              String telephone, UUID zoneBaseId,
-                                              Integer capaciteMax, UUID vehiculeId);
+                                              String prenom, String telephone, String email,
+                                              String pieceIdentite, String pieceIdentiteRef,
+                                              String photoProfil, String permis, String permisRef,
+                                              UUID zoneBaseId, Integer capaciteMax, UUID vehiculeId);
 
     /**
      * (Dés)active un livreur depuis le PORTAIL PARTENAIRE. Périmètre imposé dans la
