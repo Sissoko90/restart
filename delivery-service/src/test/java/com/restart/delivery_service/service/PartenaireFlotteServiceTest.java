@@ -199,4 +199,21 @@ class PartenaireFlotteServiceTest {
         // et la sortie 404 (et non 409) prouve l'absence d'oracle cross-tenant.
         verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("le portail partenaire rejette aussi un type de véhicule hors liste fermée (400)")
+    void modifierVehiculeTypeInconnu() {
+        when(partenaires.findByAuthUserId("u-part"))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
+
+        VehiculeDuPartenaire req = new VehiculeDuPartenaire("TANK", "AB-123-CD", 500, null);
+
+        StepVerifier.create(service.modifierVehicule("u-part", UUID.randomUUID(), req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .verify();
+
+        // Type refusé AVANT propriété et UPDATE : rien n'est touché.
+        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(), any());
+    }
 }

@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -45,6 +47,17 @@ import java.util.UUID;
 public class FleetService {
 
     private static final int TAILLE_MAX = 200;
+
+    /**
+     * Liste FERMÉE des types de véhicule. Le type étant une colonne texte libre,
+     * un invariant du genre « permis obligatoire SI type == VOITURE » échoue ouvert
+     * sur toute autre valeur (faute de frappe, synonyme, lookalike Unicode) : un
+     * conducteur sans permis passe. On canonise donc (trim + majuscules) et on
+     * REJETTE (400) toute valeur hors liste à l'écriture, côté admin ET partenaire.
+     * Seules ces quatre valeurs peuvent être stockées : l'invariant VOITURE devient
+     * fiable (fail-closed). Le frontend n'envoie déjà que ces quatre types.
+     */
+    static final Set<String> TYPES_VEHICULE = Set.of("VELO", "MOTO", "VOITURE", "CAMIONNETTE");
 
     private final LivreurRepository livreurs;
     private final VehiculeRepository vehicules;
@@ -125,6 +138,20 @@ public class FleetService {
      * sinon. Contrôle croisé : on lit le type du véhicule affecté. Véhicule non
      * affecté ou introuvable → aucune exigence (l'affectation elle-même est libre).
      */
+    /**
+     * Canonise un type de véhicule et le valide contre la liste fermée
+     * {@link #TYPES_VEHICULE}. Rejette (400) toute valeur inconnue : c'est ce
+     * rejet qui ferme le différentiel de l'invariant permis↔voiture (plus de
+     * type hors liste traité comme exempt). Rend la valeur canonique à stocker.
+     */
+    static String canoniserType(String type) {
+        String c = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+        if (!TYPES_VEHICULE.contains(c)) {
+            throw RefusExplique.demandeInvalide("Type de véhicule inconnu");
+        }
+        return c;
+    }
+
     Mono<Void> validerPermis(UUID vehiculeId, String permis) {
         boolean aPermis = permis != null && !permis.isBlank();
         if (vehiculeId == null || aPermis) {
@@ -297,12 +324,17 @@ public class FleetService {
      */
     @Transactional
     public Mono<Vehicule> creerVehicule(VehiculeCreate req) {
+        return Mono.defer(() -> {
+        // Type canonisé et validé (liste fermée) AVANT toute écriture : un type
+        // inconnu rend 400 et ne peut pas être stocké. L'erreur synchrone de
+        // canoniserType devient un onError grâce au Mono.defer englobant.
+        String type = canoniserType(req.type());
         String numero = (req.numero() == null || req.numero().isBlank())
                 ? "V-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase()
                 : req.numero().trim();
         // Invariant permis↔voiture : une voiture neuve ne peut pas être rattachée à
         // un livreur sans permis (véhicule pas encore créé → pas d'autres conducteurs).
-        return exigerPermisSiVoiture(req.type(), null, req.livreurId()).then(Mono.defer(() ->
+        return exigerPermisSiVoiture(type, null, req.livreurId()).then(Mono.defer(() ->
                 vehicules.existsByNumero(numero)
                 .flatMap(existe -> Boolean.TRUE.equals(existe)
                         ? Mono.<com.restart.delivery_service.entities.Vehicule>error(
@@ -311,7 +343,7 @@ public class FleetService {
                             com.restart.delivery_service.entities.Vehicule v =
                                     new com.restart.delivery_service.entities.Vehicule();
                             v.setNumero(numero);
-                            v.setType(req.type());
+                            v.setType(type);
                             v.setImmatriculation(req.immatriculation());
                             v.setCapacitePoidsGrammes(req.capacitePoidsGrammes());
                             v.setCouleur(req.couleur());
@@ -332,14 +364,18 @@ public class FleetService {
                 .onErrorResume(DataIntegrityViolationException.class, e ->
                         Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")))
                 .map(FleetService::versVehicule)));
+        });
     }
 
     @Transactional
     public Mono<Vehicule> modifierVehicule(UUID id, VehiculeUpdate req) {
+        return Mono.defer(() -> {
+        // Type canonisé et validé (liste fermée) : un type inconnu rend 400.
+        String type = canoniserType(req.type());
         // Invariant permis↔voiture : si le véhicule est (ou devient) une voiture, le
         // livreur rattaché ET tout conducteur déjà sur ce véhicule doivent avoir un permis.
-        return exigerPermisSiVoiture(req.type(), id, req.livreurId()).then(Mono.defer(() ->
-                vehicules.majExploitation(id, req.numero(), req.type(), req.immatriculation(),
+        return exigerPermisSiVoiture(type, id, req.livreurId()).then(Mono.defer(() ->
+                vehicules.majExploitation(id, req.numero(), type, req.immatriculation(),
                         req.capacitePoidsGrammes(), req.couleur(), req.photoRef(),
                         req.carteGrise(), req.carteGriseRef(), req.vignette(), req.vignetteRef(),
                         req.stationnement(), req.stationnementRef(), req.livreurId())
@@ -349,6 +385,7 @@ public class FleetService {
                 // Numéro repris par un autre véhicule : l'index unique le refuse.
                 .onErrorResume(DataIntegrityViolationException.class, e ->
                         Mono.error(RefusExplique.conflit("Ce numéro de véhicule est déjà utilisé")))));
+        });
     }
 
     @Transactional

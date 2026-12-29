@@ -132,22 +132,26 @@ public class PartenaireFlotteService {
 
     /** Modifie un de MES véhicules (UPDATE gardé sur mon partenaire ; 404 sinon). */
     public Mono<Vehicule> modifierVehicule(String sub, UUID id, VehiculeDuPartenaire req) {
-        return resoudreId(sub).flatMap(partId ->
+        return resoudreId(sub).flatMap(partId -> {
+                // Type canonisé et validé (liste fermée, même règle que l'admin) : un
+                // type inconnu rend 400. flatMap traduit l'exception en onError.
+                String type = FleetService.canoniserType(req.type());
                 // PROPRIÉTÉ D'ABORD (IDOR) : un véhicule qui n'est pas le mien rend 404
                 // AVANT tout contrôle métier. Sans cela, exigerPermisSiVoiture compterait
                 // les conducteurs du véhicule d'AUTRUI et un 409 (voiture + conducteur sans
                 // permis) servirait d'oracle cross-tenant face au 404 de l'UPDATE gardé.
-                verifierVehicule(id, partId)
+                return verifierVehicule(id, partId)
                         .then(verifierLivreur(req.livreurId(), partId))
                         // Invariant permis↔voiture (miroir du chemin livreur) : passer un
                         // véhicule en VOITURE, ou y rattacher un livreur, exige que chaque
                         // conducteur ait un permis vérifié. 409 sinon.
-                        .then(flotte.exigerPermisSiVoiture(req.type(), id, req.livreurId()))
-                        .then(Mono.defer(() -> vehicules.majExploitationDuPartenaire(id, partId, req.type(),
+                        .then(flotte.exigerPermisSiVoiture(type, id, req.livreurId()))
+                        .then(Mono.defer(() -> vehicules.majExploitationDuPartenaire(id, partId, type,
                                         req.immatriculation(), req.capacitePoidsGrammes(), req.livreurId())
                                 .flatMap(lignes -> lignes > 0
                                         ? flotte.voirVehicule(id)
-                                        : Mono.error(DeliveryException.introuvable())))));
+                                        : Mono.error(DeliveryException.introuvable()))));
+        });
     }
 
     /** Active ou désactive un de MES véhicules (404 si ce n'est pas le mien). */

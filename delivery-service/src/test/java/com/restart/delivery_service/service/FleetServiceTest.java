@@ -173,4 +173,34 @@ class FleetServiceTest {
         verify(vehicules, never()).majExploitation(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("créer un véhicule d'un type hors liste fermée est refusé (400), rien n'est écrit")
+    void creerTypeInconnuRefuse() {
+        VehiculeCreate req = new VehiculeCreate("V-TEST", "TANK", null, null,
+                null, null, null, null, null, null, null, null, null, null);
+
+        StepVerifier.create(service.creerVehicule(req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .verify();
+
+        verify(vehicules, never()).existsByNumero(any());
+        verify(vehicules, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("modifier un véhicule vers un type hors liste fermée est refusé (400)")
+    void modifierTypeInconnuRefuse() {
+        VehiculeUpdate req = new VehiculeUpdate("V-TEST", "trottinette", null, null,
+                null, null, null, null, null, null, null, null, null);
+
+        StepVerifier.create(service.modifierVehicule(UUID.randomUUID(), req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .verify();
+
+        verify(vehicules, never()).majExploitation(any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any());
+    }
 }
