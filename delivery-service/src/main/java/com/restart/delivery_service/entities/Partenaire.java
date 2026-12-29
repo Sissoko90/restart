@@ -69,4 +69,16 @@ public class Partenaire extends BaseEntity {
     /** Horodatage d'effacement RGPD (nul tant que l'identité est intacte). */
     @Column("anonymise_le")
     private java.time.LocalDateTime anonymiseLe;
+
+    /**
+     * Version des conditions du partenariat acceptée au dépôt de la demande
+     * (preuve, comme la boutique). Nul pour les partenaires antérieurs au
+     * consentement. Alignée sur {@code AdhesionPartenaireService.VERSION_CONDITIONS}.
+     */
+    @Column("conditions_version")
+    private String conditionsVersion;
+
+    /** Horodatage de l'acceptation des conditions (preuve). */
+    @Column("conditions_acceptees_le")
+    private java.time.LocalDateTime conditionsAccepteesLe;
 }

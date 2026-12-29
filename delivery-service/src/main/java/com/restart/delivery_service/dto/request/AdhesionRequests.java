@@ -31,7 +31,13 @@ public final class AdhesionRequests {
             @Email @Size(max = 320) String contactEmail,
             @Size(max = 40) String contactTelephone,
             /** JSON des zones geo couvertes (null = partout). Finalisé par l'admin. */
-            @Size(max = 4000) String zonesCouvertes) {
+            @Size(max = 4000) String zonesCouvertes,
+            /**
+             * Version des conditions du partenariat que le demandeur déclare avoir
+             * lue et acceptée. Le service refuse le dépôt si elle ne correspond pas
+             * à la version courante (on ne peut pas accepter un texte périmé).
+             */
+            @Size(max = 32) String conditionsVersion) {
     }
 
     /**

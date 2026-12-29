@@ -51,6 +51,15 @@ public class AdhesionPartenaireService {
 
     private static final int TAILLE_MAX = 200;
 
+    /**
+     * Version courante des conditions du partenariat. DOIT rester STRICTEMENT
+     * alignée avec le frontend (SanKadi : {@code src/data/conditionsPartenaire.ts}
+     * → {@code VERSION_CONDITIONS_PARTENAIRE}). On refuse un dépôt dont la version
+     * ne correspond pas : on ne peut pas accepter un texte périmé. Changer le texte
+     * ⇒ incrémenter des DEUX côtés ⇒ force une nouvelle acceptation.
+     */
+    static final String VERSION_CONDITIONS = "2026-12-29";
+
     private final PartenaireRepository partenaires;
     private final ClientMedia media;
     private final ClientMarket market;
@@ -90,6 +99,12 @@ public class AdhesionPartenaireService {
      */
     @Transactional
     public Mono<MonAdhesion> deposerDemande(String sub, DemandeAdhesion req) {
+        // Consentement forcé : on n'ouvre pas de dossier sans acceptation de la
+        // version COURANTE des conditions (version périmée ou absente = refus).
+        if (!VERSION_CONDITIONS.equals(req.conditionsVersion())) {
+            return Mono.error(new RefusExplique(HttpStatus.BAD_REQUEST,
+                    "Vous devez lire et accepter la version courante des conditions du partenariat"));
+        }
         return partenaires.existsByAuthUserId(sub)
                 .flatMap(existe -> Boolean.TRUE.equals(existe)
                         ? Mono.<Partenaire>error(new RefusExplique(HttpStatus.CONFLICT,
@@ -107,6 +122,9 @@ public class AdhesionPartenaireService {
                             p.setZonesCouvertes(req.zonesCouvertes());
                             p.setStatut(StatutPartenaire.EN_ATTENTE);
                             p.setActif(false);
+                            // Preuve du consentement (version + horodatage), comme la boutique.
+                            p.setConditionsVersion(VERSION_CONDITIONS);
+                            p.setConditionsAccepteesLe(java.time.LocalDateTime.now());
                             p.preparerAvantEcriture();
                             return partenaires.save(p);
                         })))
@@ -276,7 +294,9 @@ public class AdhesionPartenaireService {
                 !Boolean.FALSE.equals(p.getActif()),
                 p.getContactEmail(), p.getContactTelephone(), p.getZonesCouvertes(),
                 p.getPartRemunerationPourcent(), p.getForfait(), p.getMotifRefus(),
-                p.getDecideLe(), p.getDecidePar(), p.getCreatedAt(), p.getUpdatedAt());
+                p.getDecideLe(), p.getDecidePar(),
+                p.getConditionsVersion(), p.getConditionsAccepteesLe(),
+                p.getCreatedAt(), p.getUpdatedAt());
     }
 
     private static MonAdhesion versMonAdhesion(Partenaire p) {
@@ -286,6 +306,8 @@ public class AdhesionPartenaireService {
                 !Boolean.FALSE.equals(p.getActif()),
                 p.getContactEmail(), p.getContactTelephone(), p.getZonesCouvertes(),
                 p.getPartRemunerationPourcent(), p.getForfait(), p.getMotifRefus(),
-                p.getDecideLe(), p.getCreatedAt());
+                p.getDecideLe(),
+                p.getConditionsVersion(), p.getConditionsAccepteesLe(),
+                p.getCreatedAt());
     }
 }

@@ -36,6 +36,8 @@ public final class PartenaireResponses {
             String motifRefus,
             LocalDateTime decideLe,
             String decidePar,
+            String conditionsVersion,
+            LocalDateTime conditionsAccepteesLe,
             LocalDateTime createdAt,
             LocalDateTime updatedAt) {
     }
@@ -110,6 +112,8 @@ public final class PartenaireResponses {
             Long forfait,
             String motifRefus,
             LocalDateTime decideLe,
+            String conditionsVersion,
+            LocalDateTime conditionsAccepteesLe,
             LocalDateTime createdAt) {
     }
 }
