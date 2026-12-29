@@ -221,4 +221,55 @@ class PartenaireFlotteServiceTest {
         verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(),
                 any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("ajouter un véhicule en réutilisant le même document pour deux pièces → 400")
+    void ajouterVehiculeCollisionDocument() {
+        when(partenaires.findByAuthUserId("u-part"))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
+
+        // Même documentId posé comme carte grise ET vignette : la clé de la carte
+        // documentId→type entrerait en collision et n'en vérifierait qu'un seul type.
+        VehiculeDuPartenaire req = new VehiculeDuPartenaire(
+                "VOITURE", "AB-123-CD", 500, null, "doc-X", "doc-X", null);
+
+        StepVerifier.create(service.ajouterVehicule("u-part", req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .verify();
+
+        // Refus AVANT tout appel media et toute écriture.
+        verify(media, never()).exigerProprietaire(any(), any());
+        verify(flotte, never()).creerVehicule(any(), any());
+    }
+
+    @Test
+    @DisplayName("modifier un véhicule en réutilisant un document déjà stocké dans un autre champ → 400")
+    void modifierVehiculeCollisionAvecChampInchange() {
+        when(partenaires.findByAuthUserId("u-part"))
+                .thenReturn(Mono.just(partenaire(StatutPartenaire.APPROUVE, true)));
+        UUID vehicule = UUID.randomUUID();
+
+        // Le véhicule stocké a déjà "doc-cg" en carte grise (posée/validée par l'admin).
+        com.restart.delivery_service.entities.Vehicule v =
+                new com.restart.delivery_service.entities.Vehicule();
+        v.setId(vehicule);
+        v.setPartenaireId(partId);
+        v.setCarteGriseRef("doc-cg");
+        when(vehicules.findById(vehicule)).thenReturn(Mono.just(v));
+
+        // Le partenaire laisse la carte grise inchangée mais pose le MÊME document en
+        // vignette : collision sur l'état résultant, même si la vignette « change ».
+        VehiculeDuPartenaire req = new VehiculeDuPartenaire(
+                "MOTO", "AB-123-CD", 500, null, "doc-cg", "doc-cg", null);
+
+        StepVerifier.create(service.modifierVehicule("u-part", vehicule, req))
+                .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_REQUEST))
+                .verify();
+
+        verify(media, never()).exigerProprietaire(any(), any());
+        verify(vehicules, never()).majExploitationDuPartenaire(any(), any(), any(), any(), any(),
+                any(), any(), any(), any());
+    }
 }

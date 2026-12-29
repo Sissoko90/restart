@@ -106,7 +106,14 @@ public class InvitationLivreurService {
 
     private static void ajouterSiPresent(Map<String, String> cible, String ref, String type) {
         if (ref != null && !ref.isBlank()) {
-            cible.put(ref, type);
+            // Clé = documentId : réutiliser le MÊME document pour deux pièces de types
+            // différents écraserait silencieusement le type attendu (collision de clé),
+            // et la pièce non retenue ne serait jamais vérifiée. On refuse (400).
+            String precedent = cible.putIfAbsent(ref, type);
+            if (precedent != null && !precedent.equals(type)) {
+                throw com.restart.delivery_service.exception.RefusExplique.demandeInvalide(
+                        "Un même document ne peut pas servir pour deux pièces différentes");
+            }
         }
     }
 

@@ -252,23 +252,49 @@ public class PartenaireFlotteService {
      */
     private static java.util.Map<String, String> piecesVehiculeChangees(
             com.restart.delivery_service.entities.Vehicule stocke, VehiculeDuPartenaire req) {
-        java.util.Map<String, String> pieces = new java.util.LinkedHashMap<>();
-        ajouterSiChange(pieces, req.carteGriseRef(), stocke.getCarteGriseRef(), TYPE_CARTE_GRISE);
-        ajouterSiChange(pieces, req.vignetteRef(), stocke.getVignetteRef(), TYPE_VIGNETTE);
-        ajouterSiChange(pieces, req.stationnementRef(), stocke.getStationnementRef(), TYPE_STATIONNEMENT);
-        return pieces;
+        // D'abord refuser toute collision sur l'ÉTAT RÉSULTANT : les trois champs
+        // soumis forment l'état final du véhicule (UPDATE complet). Un même document
+        // ne peut pas y occuper deux champs — même si l'un n'a pas changé, car on ne
+        // re-vérifie pas les champs inchangés et la collision passerait sinon
+        // inaperçue. refuserCollision (via ajouterSiPresent) lève 400 au besoin.
+        java.util.Map<String, String> resultant = new java.util.LinkedHashMap<>();
+        ajouterSiPresent(resultant, req.carteGriseRef(), TYPE_CARTE_GRISE);
+        ajouterSiPresent(resultant, req.vignetteRef(), TYPE_VIGNETTE);
+        ajouterSiPresent(resultant, req.stationnementRef(), TYPE_STATIONNEMENT);
+
+        // Puis ne VÉRIFIER auprès de media QUE les scans réellement modifiés : une
+        // référence posée par l'admin et inchangée n'appartient pas forcément au
+        // partenaire et la re-vérifier bloquerait à tort.
+        java.util.Map<String, String> aVerifier = new java.util.LinkedHashMap<>();
+        ajouterSiChange(aVerifier, req.carteGriseRef(), stocke.getCarteGriseRef(), TYPE_CARTE_GRISE);
+        ajouterSiChange(aVerifier, req.vignetteRef(), stocke.getVignetteRef(), TYPE_VIGNETTE);
+        ajouterSiChange(aVerifier, req.stationnementRef(), stocke.getStationnementRef(), TYPE_STATIONNEMENT);
+        return aVerifier;
     }
 
     private static void ajouterSiPresent(java.util.Map<String, String> cible, String ref, String type) {
         if (ref != null && !ref.isBlank()) {
-            cible.put(ref, type);
+            refuserCollision(cible, ref, type);
         }
     }
 
     private static void ajouterSiChange(
             java.util.Map<String, String> cible, String ref, String stocke, String type) {
         if (ref != null && !ref.isBlank() && !ref.equals(stocke)) {
-            cible.put(ref, type);
+            refuserCollision(cible, ref, type);
+        }
+    }
+
+    /**
+     * Pose {@code ref → type} en refusant (400) qu'un MÊME document serve pour deux
+     * pièces de types différents : clé = documentId, une collision écraserait
+     * silencieusement le type attendu et la pièce non retenue ne serait pas vérifiée.
+     */
+    private static void refuserCollision(java.util.Map<String, String> cible, String ref, String type) {
+        String precedent = cible.putIfAbsent(ref, type);
+        if (precedent != null && !precedent.equals(type)) {
+            throw com.restart.delivery_service.exception.RefusExplique.demandeInvalide(
+                    "Un même document ne peut pas servir pour deux pièces différentes");
         }
     }
 }
