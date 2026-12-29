@@ -84,8 +84,7 @@ class PartenaireFlotteServiceTest {
         // gardé rendrait 0 de toute façon ; ici il n'est même pas atteint.
         when(livreurs.findById(autre)).thenReturn(Mono.empty());
 
-        MajLivreurDuPartenaire req = new MajLivreurDuPartenaire("Awa", null, null, null, null,
-                null, null, null, null, null, null, null);
+        MajLivreurDuPartenaire req = new MajLivreurDuPartenaire("Awa", null, null, null, null, null, null);
 
         StepVerifier.create(service.modifierLivreur("u-part", autre, req))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
@@ -153,11 +152,10 @@ class PartenaireFlotteServiceTest {
         // écriture : le Mono d'UPDATE n'est pas souscrit.)
         when(flotte.validerVehiculeLibre(vehicule, monLivreur)).thenReturn(Mono.empty());
         when(livreurs.majExploitationDuPartenaire(any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), any()))
+                any(), any()))
                 .thenReturn(Mono.just(1));
 
-        MajLivreurDuPartenaire req = new MajLivreurDuPartenaire("Awa", null, null, null, null,
-                null, null, null, null, null, null, vehicule);
+        MajLivreurDuPartenaire req = new MajLivreurDuPartenaire("Awa", null, null, null, null, null, vehicule);
 
         StepVerifier.create(service.modifierLivreur("u-part", monLivreur, req))
                 .expectErrorSatisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())

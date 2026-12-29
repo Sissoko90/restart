@@ -30,21 +30,21 @@ public final class PartenaireFlotteRequests {
     /**
      * Modifier un livreur du partenaire. Son compte n'est jamais modifié.
      *
-     * <p>Champs d'identité (prénom, e-mail, pièce, photo, permis) alignés sur la
-     * fiche admin : le partenaire entretient la fiche de SON livreur. En revanche
-     * {@code partenaireId} et {@code typePrestation} restent imposés par le serveur
-     * (cf. l'en-tête de cette classe).
+     * <p>Le partenaire entretient les champs OPÉRATIONNELS / de contact de SON
+     * livreur (nom, prénom, téléphone, e-mail, capacité, véhicule). Les champs
+     * d'IDENTITÉ / KYC — numéro de pièce, numéro de permis, et les documents
+     * (pièce, permis, photo) — restent du ressort de l'ADMIN : les exposer ici
+     * laisserait un partenaire auto-certifier un permis (pour débloquer
+     * l'affectation d'une voiture) ou pointer un document d'autrui. Ces colonnes
+     * ne figurent donc pas dans l'UPDATE partenaire (préservées telles quelles).
+     * {@code partenaireId} et {@code typePrestation} restent, eux aussi, imposés
+     * par le serveur (cf. l'en-tête de cette classe).
      */
     public record MajLivreurDuPartenaire(
             @NotBlank @Size(max = 200) String nom,
             @Size(max = 200) String prenom,
             @Size(max = 40) String telephone,
             @Email @Size(max = 100) String email,
-            @Size(max = 120) String pieceIdentite,
-            @Size(max = 80) String pieceIdentiteRef,
-            @Size(max = 300) String photoProfil,
-            @Size(max = 120) String permis,
-            @Size(max = 80) String permisRef,
             UUID zoneBaseId,
             @PositiveOrZero Integer capaciteMax,
             UUID vehiculeId) {
