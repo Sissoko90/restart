@@ -30,11 +30,13 @@ import java.util.UUID;
  * <p>La meme faute avait ete faite une heure plus tot chez market-service.
  * Deux responsabilites, deux controleurs, deux prefixes propres.
  *
- * <h2>La boutique n'a aucune route ici, et c'est le principe</h2>
+ * <h2>La boutique n'ARBITRE pas ici, et c'est le principe</h2>
  *
- * Sankadi arbitre. Un retour accepte ne se refuse pas : la boutique en est
- * informee, pas consultee. C'est tout l'interet de l'intermediaire, et le
- * rendre possible aurait suffi a le vider de son sens.
+ * Sankadi arbitre, seul : un retour accepte ne se refuse pas. La boutique n'a
+ * donc aucune route de DECISION — ni ici, ni ailleurs. Elle est en revanche
+ * informee ET consultee : elle voit ses retours et depose sa version via
+ * {@code BoutiqueRetourController}, que l'agent lit avant de trancher. Une voix,
+ * pas un veto — lui donner la decision aurait vide l'intermediaire de son sens.
  *
  * <h2>Quatre etapes, dans l'ordre, et aucune n'est sautable</h2>
  *

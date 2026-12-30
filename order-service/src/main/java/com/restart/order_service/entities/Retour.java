@@ -56,6 +56,24 @@ public class Retour extends BaseEntity {
     @Column("rembourse_le")
     private LocalDateTime rembourseLe;
 
+    /**
+     * La version de la boutique, et quand elle l'a deposee.
+     *
+     * <p>La boutique n'arbitre pas, mais elle est CONSULTEE : elle peut donner
+     * sa version tant que Sankadi n'a pas tranche. {@code observationVendeur}
+     * est le texte, {@code observationVendeurPreuves} les references media des
+     * preuves (une par ligne, separateur « \n » ; jamais le binaire). Nuls par
+     * defaut : la plupart des retours n'en portent pas.
+     */
+    @Column("observation_vendeur")
+    private String observationVendeur;
+
+    @Column("observation_vendeur_le")
+    private LocalDateTime observationVendeurLe;
+
+    @Column("observation_vendeur_preuves")
+    private String observationVendeurPreuves;
+
     public UUID getCommandeId() {
         return commandeId;
     }
@@ -142,5 +160,29 @@ public class Retour extends BaseEntity {
 
     public void setRembourseLe(LocalDateTime rembourseLe) {
         this.rembourseLe = rembourseLe;
+    }
+
+    public String getObservationVendeur() {
+        return observationVendeur;
+    }
+
+    public void setObservationVendeur(String observationVendeur) {
+        this.observationVendeur = observationVendeur;
+    }
+
+    public LocalDateTime getObservationVendeurLe() {
+        return observationVendeurLe;
+    }
+
+    public void setObservationVendeurLe(LocalDateTime observationVendeurLe) {
+        this.observationVendeurLe = observationVendeurLe;
+    }
+
+    public String getObservationVendeurPreuves() {
+        return observationVendeurPreuves;
+    }
+
+    public void setObservationVendeurPreuves(String observationVendeurPreuves) {
+        this.observationVendeurPreuves = observationVendeurPreuves;
     }
 }

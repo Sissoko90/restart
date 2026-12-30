@@ -2,6 +2,7 @@ package com.restart.order_service.service.impl;
 
 import com.restart.order_service.dto.request.DecisionDeRetourRequest;
 import com.restart.order_service.dto.request.DemandeDeRetourRequest;
+import com.restart.order_service.dto.request.ObservationVendeurRequest;
 import com.restart.order_service.dto.response.RetourResponse;
 import com.restart.order_service.entities.Commande;
 import com.restart.order_service.entities.Retour;
@@ -25,7 +26,10 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Les retours, arbitres par Sankadi.
@@ -314,6 +318,60 @@ public class RetourServiceImpl implements IRetourService {
                         .defaultIfEmpty(rendre(retour, null)));
     }
 
+    @Override
+    public Flux<RetourResponse> retoursDeLaBoutique(UUID boutiqueId) {
+        return retours.retoursDeLaBoutique(boutiqueId)
+                .concatMap(retour -> commandes.findById(retour.getCommandeId())
+                        .map(commande -> rendrePourBoutique(retour, commande.getNumero()))
+                        // Une commande introuvable ne doit pas faire disparaitre
+                        // le retour : la boutique a le droit de le voir quand meme.
+                        .defaultIfEmpty(rendrePourBoutique(retour, null)));
+    }
+
+    @Override
+    public Mono<RetourResponse> deposerObservationVendeur(UUID boutiqueId, UUID retourId,
+                                                          ObservationVendeurRequest observation) {
+        boolean texteVide = observation.observation() == null || observation.observation().isBlank();
+        boolean preuvesVides = observation.preuves() == null || observation.preuves().isEmpty();
+        if (texteVide && preuvesVides) {
+            // Une version sans texte ni preuve n'apporte rien a l'arbitrage.
+            return Mono.error(new RefusExplique(HttpStatus.BAD_REQUEST,
+                    "Votre version doit porter un texte ou au moins une preuve"));
+        }
+
+        return retours.findById(retourId)
+                .switchIfEmpty(Mono.error(OrderException::introuvable))
+                .flatMap(retour -> commandes.findById(retour.getCommandeId())
+                        .switchIfEmpty(Mono.error(OrderException::introuvable))
+                        // L'APPARTENANCE, et 404 en cas de refus : une boutique
+                        // tierce ne doit pas meme apprendre que ce dossier existe.
+                        .filter(commande -> boutiqueId.equals(commande.getBoutiqueId()))
+                        .switchIfEmpty(Mono.error(OrderException::introuvable))
+                        .flatMap(commande -> {
+                            // La boutique donne sa version AVANT l'arbitrage : une
+                            // fois Sankadi a tranche, elle serait sans objet. Et
+                            // elle ne touche JAMAIS le statut.
+                            if (retour.getStatut() != StatutRetour.DEMANDE) {
+                                return Mono.error(new RefusExplique(HttpStatus.CONFLICT,
+                                        "Votre version ne peut etre ajoutee que tant que "
+                                                + "Sankadi n'a pas tranche"));
+                            }
+                            retour.setObservationVendeur(
+                                    texteVide ? null : observation.observation());
+                            retour.setObservationVendeurPreuves(
+                                    joindrePreuves(observation.preuves()));
+                            retour.setObservationVendeurLe(LocalDateTime.now());
+                            retour.preparerAvantEcriture();
+                            return retours.save(retour)
+                                    .doOnNext(ecrit -> {
+                                        metriques.retour("observation");
+                                        log.info("Observation vendeur deposee sur le retour {} "
+                                                + "(commande {})", retourId, commande.getNumero());
+                                    })
+                                    .map(ecrit -> rendrePourBoutique(ecrit, commande.getNumero()));
+                        }));
+    }
+
     /**
      * La transition d'un retour, sous verrou optimiste.
      *
@@ -350,20 +408,69 @@ public class RetourServiceImpl implements IRetourService {
                 });
     }
 
+    /** Le rendu COMPLET : administration (agent nomme + version de la boutique). */
     private RetourResponse rendre(Retour retour, String numeroDeCommande) {
-        return new RetourResponse(retour.getId(), retour.getCommandeId(), numeroDeCommande,
-                retour.getMotif(), retour.getCommentaire(), retour.getStatut(),
-                retour.getDecidePar(), retour.getDecideLe(), retour.getMotifDecision(),
-                retour.getRecuLe(), retour.getMontantRembourse(), retour.getRembourseLe(),
-                retour.getCreatedAt());
+        return construire(retour, numeroDeCommande, true, true);
     }
 
-    /** La meme reponse, sans l'identite de l'agent qui a tranche. */
+    /**
+     * Le rendu de l'ACHETEUR : sans l'identite de l'agent qui a tranche, et sans
+     * la version de la boutique. Nommer l'agent l'expose a la pression d'un
+     * vendeur ; la version de la boutique est une piece d'arbitrage versee a
+     * Sankadi, pas un debat direct acheteur-vendeur.
+     */
     private RetourResponse rendreSansLAgent(Retour retour, String numeroDeCommande) {
+        return construire(retour, numeroDeCommande, false, false);
+    }
+
+    /**
+     * Le rendu de la BOUTIQUE : sans l'agent Sankadi, mais AVEC sa propre
+     * version (c'est elle qui l'a deposee).
+     */
+    private RetourResponse rendrePourBoutique(Retour retour, String numeroDeCommande) {
+        return construire(retour, numeroDeCommande, false, true);
+    }
+
+    /**
+     * Le constructeur commun des trois rendus. {@code avecAgent} decide si
+     * {@code decidePar} est rendu ; {@code avecObservation} si la version de la
+     * boutique l'est — car ces deux champs sont les seuls qui changent d'un
+     * destinataire a l'autre.
+     */
+    private RetourResponse construire(Retour retour, String numeroDeCommande,
+                                      boolean avecAgent, boolean avecObservation) {
         return new RetourResponse(retour.getId(), retour.getCommandeId(), numeroDeCommande,
                 retour.getMotif(), retour.getCommentaire(), retour.getStatut(),
-                null, retour.getDecideLe(), retour.getMotifDecision(),
+                avecAgent ? retour.getDecidePar() : null,
+                retour.getDecideLe(), retour.getMotifDecision(),
                 retour.getRecuLe(), retour.getMontantRembourse(), retour.getRembourseLe(),
-                retour.getCreatedAt());
+                retour.getCreatedAt(),
+                avecObservation ? retour.getObservationVendeur() : null,
+                avecObservation ? retour.getObservationVendeurLe() : null,
+                avecObservation ? decouperPreuves(retour.getObservationVendeurPreuves()) : List.of());
+    }
+
+    /** Les preuves sont stockees une par ligne ; on en rend une liste propre. */
+    private static List<String> decouperPreuves(String brut) {
+        if (brut == null || brut.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(brut.split("\n"))
+                .map(String::trim)
+                .filter(ligne -> !ligne.isEmpty())
+                .toList();
+    }
+
+    /** L'inverse : une liste de references bornee, recollee ligne par ligne. */
+    private static String joindrePreuves(List<String> references) {
+        if (references == null || references.isEmpty()) {
+            return null;
+        }
+        String joint = references.stream()
+                .filter(ref -> ref != null && !ref.isBlank())
+                .map(String::trim)
+                .limit(8)
+                .collect(Collectors.joining("\n"));
+        return joint.isEmpty() ? null : joint;
     }
 }

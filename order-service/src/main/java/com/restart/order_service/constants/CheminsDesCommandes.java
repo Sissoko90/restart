@@ -41,6 +41,14 @@ public final class CheminsDesCommandes {
     /** Les demandes de code promo d'une boutique (son espace vendeur). */
     public static final String BOUTIQUE_PROMOS = "/orders/boutique/promotions";
 
+    /**
+     * Les retours des commandes d'une boutique (visibilite + depot de sa
+     * version). Sous-chemin de {@code /orders/boutique} : la passerelle route
+     * deja {@code /orders/**} par prefixe, donc rien a declarer ailleurs — comme
+     * {@code BOUTIQUE_PROMOS}.
+     */
+    public static final String BOUTIQUE_RETOURS = "/orders/boutique/retours";
+
     private CheminsDesCommandes() {
     }
 }

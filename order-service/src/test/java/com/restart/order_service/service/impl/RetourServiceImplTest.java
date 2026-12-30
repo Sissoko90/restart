@@ -2,6 +2,7 @@ package com.restart.order_service.service.impl;
 
 import com.restart.order_service.dto.request.DecisionDeRetourRequest;
 import com.restart.order_service.dto.request.DemandeDeRetourRequest;
+import com.restart.order_service.dto.request.ObservationVendeurRequest;
 import com.restart.order_service.entities.Commande;
 import com.restart.order_service.entities.Retour;
 import com.restart.order_service.enums.MotifRetour;
@@ -570,8 +571,146 @@ class RetourServiceImplTest {
                                 .withFailMessage("Le motif est masque : l'acheteur ne "
                                         + "sait pas pourquoi on a refuse.")
                                 .isEqualTo("trace d'usage");
+                        assertThat(rendu.observationVendeur())
+                                .withFailMessage("""
+                                        La version du vendeur est rendue a l'acheteur.
+
+                                        C'est une piece d'arbitrage versee a Sankadi, \
+                                        pas un debat direct acheteur-vendeur.""")
+                                .isNull();
                     })
                     .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("La version du vendeur — une voix, pas un veto")
+    class VersionDuVendeur {
+
+        private static final UUID BOUTIQUE = UUID.randomUUID();
+        private static final UUID AUTRE_BOUTIQUE = UUID.randomUUID();
+
+        /**
+         * La boutique VOIT ses retours, avec sa propre version — mais jamais
+         * l'identite de l'agent Sankadi qui tranche.
+         */
+        @Test
+        @DisplayName("la boutique voit sa version, pas l'agent Sankadi")
+        void laBoutiqueVoitSaVersionPasLAgent() {
+            commande.setBoutiqueId(BOUTIQUE);
+            Retour r = retour(StatutRetour.DEMANDE);
+            r.setDecidePar("agent-secret");
+            r.setObservationVendeur("le colis est parti scelle");
+
+            when(retours.retoursDeLaBoutique(BOUTIQUE))
+                    .thenReturn(reactor.core.publisher.Flux.just(r));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            StepVerifier.create(service.retoursDeLaBoutique(BOUTIQUE))
+                    .assertNext(rendu -> {
+                        assertThat(rendu.observationVendeur()).isEqualTo("le colis est parti scelle");
+                        assertThat(rendu.decidePar())
+                                .withFailMessage("L'identite de l'agent fuit vers la boutique.")
+                                .isNull();
+                    })
+                    .verifyComplete();
+        }
+
+        /**
+         * Le depot ecrit la version SANS toucher le statut : la boutique donne
+         * sa version, Sankadi tranche. Le verrou de transition n'est jamais
+         * appele.
+         */
+        @Test
+        @DisplayName("deposer sa version n'altere JAMAIS le statut du retour")
+        void deposerNeChangePasLeStatut() {
+            commande.setBoutiqueId(BOUTIQUE);
+            Retour demande = retour(StatutRetour.DEMANDE);
+            when(retours.findById(any(UUID.class))).thenReturn(Mono.just(demande));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            java.util.concurrent.atomic.AtomicReference<Retour> ecrit =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            when(retours.save(any(Retour.class))).thenAnswer(appel -> {
+                ecrit.set(appel.getArgument(0));
+                return Mono.just(appel.getArgument(0));
+            });
+
+            service.deposerObservationVendeur(BOUTIQUE, demande.getId(),
+                    new ObservationVendeurRequest("ma version", java.util.List.of("ref-1"))).block();
+
+            assertThat(ecrit.get().getObservationVendeur()).isEqualTo("ma version");
+            assertThat(ecrit.get().getObservationVendeurPreuves()).contains("ref-1");
+            assertThat(ecrit.get().getObservationVendeurLe()).isNotNull();
+            assertThat(ecrit.get().getStatut())
+                    .withFailMessage("Le depot d'une version a change le statut du retour.")
+                    .isEqualTo(StatutRetour.DEMANDE);
+            verify(retours, never()).changerStatut(any(), any(), any());
+        }
+
+        /**
+         * 404, et non 403 : une boutique tierce ne doit pas meme apprendre que
+         * ce dossier existe. Meme garde que le filtre d'appartenance acheteur.
+         */
+        @Test
+        @DisplayName("une boutique TIERCE ne peut pas deposer : 404 et aucune ecriture")
+        void boutiqueTierceRend404() {
+            commande.setBoutiqueId(BOUTIQUE);
+            Retour demande = retour(StatutRetour.DEMANDE);
+            when(retours.findById(any(UUID.class))).thenReturn(Mono.just(demande));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            StepVerifier.create(service.deposerObservationVendeur(AUTRE_BOUTIQUE, demande.getId(),
+                            new ObservationVendeurRequest("pas la mienne", null)))
+                    .expectErrorSatisfies(erreur -> assertThat(
+                                    ((OrderException) erreur).getStatusCode())
+                            .isEqualTo(HttpStatus.NOT_FOUND))
+                    .verify();
+
+            verify(retours, never()).save(any());
+        }
+
+        /**
+         * Apres l'arbitrage, la version du vendeur est sans objet : on la refuse
+         * avec un 409 lisible plutot que de l'ecrire pour rien.
+         */
+        @Test
+        @DisplayName("deposer apres l'arbitrage (ACCEPTE) est refuse en 409")
+        void deposerApresArbitrageRefuse() {
+            commande.setBoutiqueId(BOUTIQUE);
+            Retour accepte = retour(StatutRetour.ACCEPTE);
+            when(retours.findById(any(UUID.class))).thenReturn(Mono.just(accepte));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            StepVerifier.create(service.deposerObservationVendeur(BOUTIQUE, accepte.getId(),
+                            new ObservationVendeurRequest("trop tard", null)))
+                    .expectErrorSatisfies(erreur -> {
+                        assertThat(erreur).isInstanceOf(RefusExplique.class);
+                        assertThat(((RefusExplique) erreur).getStatusCode())
+                                .isEqualTo(HttpStatus.CONFLICT);
+                    })
+                    .verify();
+
+            verify(retours, never()).save(any());
+        }
+
+        /**
+         * Une version vide de texte ET de preuve n'apporte rien : elle est
+         * rejetee en 400 AVANT toute lecture de la base.
+         */
+        @Test
+        @DisplayName("une version vide (ni texte ni preuve) est rejetee en 400")
+        void versionVideRejetee() {
+            StepVerifier.create(service.deposerObservationVendeur(BOUTIQUE, UUID.randomUUID(),
+                            new ObservationVendeurRequest("   ", java.util.List.<String>of())))
+                    .expectErrorSatisfies(erreur -> {
+                        assertThat(erreur).isInstanceOf(RefusExplique.class);
+                        assertThat(((RefusExplique) erreur).getStatusCode())
+                                .isEqualTo(HttpStatus.BAD_REQUEST);
+                    })
+                    .verify();
+
+            verify(retours, never()).findById(any(UUID.class));
         }
     }
 }

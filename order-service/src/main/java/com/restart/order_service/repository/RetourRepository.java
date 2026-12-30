@@ -91,4 +91,21 @@ public interface RetourRepository extends ReactiveCrudRepository<Retour, UUID> {
 
     @Query("SELECT COUNT(*) FROM retour WHERE statut = 'DEMANDE'")
     Mono<Long> compterEnAttenteDArbitrage();
+
+    /**
+     * Les retours des commandes d'UNE boutique, les plus recents d'abord.
+     *
+     * <p>Un retour ne porte pas la boutique : il porte {@code commande_id}, et
+     * c'est la commande qui porte {@code boutique_id} (une commande = une seule
+     * boutique). La jointure est donc le SEUL moyen de rattacher un retour a sa
+     * boutique. La boutique n'a aucun pouvoir d'arbitrage : cette requete lui
+     * donne la VISIBILITE sur les dossiers qui la concernent, rien de plus.
+     */
+    @Query("""
+            SELECT r.* FROM retour r
+              JOIN commande c ON r.commande_id = c.id
+             WHERE c.boutique_id = :boutiqueId
+             ORDER BY r.created_at DESC
+            """)
+    Flux<Retour> retoursDeLaBoutique(UUID boutiqueId);
 }

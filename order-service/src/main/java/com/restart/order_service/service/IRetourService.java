@@ -2,6 +2,7 @@ package com.restart.order_service.service;
 
 import com.restart.order_service.dto.request.DecisionDeRetourRequest;
 import com.restart.order_service.dto.request.DemandeDeRetourRequest;
+import com.restart.order_service.dto.request.ObservationVendeurRequest;
 import com.restart.order_service.dto.response.RetourResponse;
 import com.restart.order_service.security.PorteeDeLAcheteur;
 import reactor.core.publisher.Flux;
@@ -12,11 +13,14 @@ import java.util.UUID;
 /**
  * Les retours, arbitres par Sankadi.
  *
- * <h2>L'acheteur demande, Sankadi decide, la boutique subit</h2>
+ * <h2>L'acheteur demande, Sankadi decide, la boutique est consultee</h2>
  *
- * C'est tout l'interet de l'intermediaire : un retour ne depend pas du bon
- * vouloir du vendeur. La boutique n'a aucune methode ici — elle est informee,
- * pas consultee.
+ * C'est tout l'interet de l'intermediaire : la DECISION ne depend pas du bon
+ * vouloir du vendeur — Sankadi tranche seul, et un retour accepte ne se refuse
+ * pas. Mais la boutique a desormais une VOIX : elle VOIT les retours de ses
+ * commandes ({@link #retoursDeLaBoutique}) et peut deposer SA version
+ * ({@link #deposerObservationVendeur}) tant que le dossier n'est pas tranche.
+ * Une voix, pas un veto.
  *
  * <h2>Quatre etapes, et aucune n'est sautable</h2>
  *
@@ -64,4 +68,27 @@ public interface IRetourService {
 
     /** La file d'arbitrage de Sankadi : les demandes non tranchees. */
     Flux<RetourResponse> dossiersOuverts();
+
+    /**
+     * Les retours des commandes d'une boutique (lecture seule).
+     *
+     * <p>La boutique VOIT ses dossiers — article, motif, commentaire acheteur,
+     * issue — mais le rendu masque l'identite de l'agent Sankadi. Elle ne
+     * decide rien ici.
+     */
+    Flux<RetourResponse> retoursDeLaBoutique(UUID boutiqueId);
+
+    /**
+     * La boutique depose SA version sur un de ses retours.
+     *
+     * <p>N'est possible que tant que le dossier est en {@code DEMANDE} (avant
+     * l'arbitrage) et que la commande appartient bien a {@code boutiqueId}.
+     * Ne touche JAMAIS le statut : la boutique donne sa version, Sankadi
+     * tranche.
+     *
+     * @throws com.restart.order_service.exception.OrderException 404 si le
+     *         retour n'existe pas ou n'est pas celui de cette boutique
+     */
+    Mono<RetourResponse> deposerObservationVendeur(UUID boutiqueId, UUID retourId,
+                                                   ObservationVendeurRequest observation);
 }

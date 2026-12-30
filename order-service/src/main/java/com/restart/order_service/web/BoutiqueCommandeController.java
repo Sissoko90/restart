@@ -29,9 +29,10 @@ import java.util.UUID;
  * Sankadi qui encaisse — ni la livraison, ni l'expedition : c'est la logistique
  * qui remet le colis, et demain logistics-service qui le constatera.
  *
- * <p>Et elle n'a AUCUNE main sur les retours. C'est tout l'interet de
+ * <p>Et elle ne DECIDE pas des retours. C'est tout l'interet de
  * l'intermediaire : un retour accepte par Sankadi ne se refuse pas. La boutique
- * en est informee, pas consultee.
+ * en est informee ET consultee — elle VOIT ses retours et depose sa version via
+ * {@link BoutiqueRetourController} —, mais c'est Sankadi qui tranche.
  *
  * <h2>La boutique de l'appelant n'est jamais dans le chemin</h2>
  *
