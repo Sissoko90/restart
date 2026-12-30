@@ -21,7 +21,9 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import com.restart.commons.security.CheminsPublics;
 
 /**
@@ -56,6 +58,18 @@ public class SecurityConfig {
 
     @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:4200}")
     private String allowedOrigins;
+
+    /**
+     * Détection du sondage de chemins (gobuster & co.). Actif par défaut : une
+     * rafale de 403/404 depuis une même IP nourrit l'enregistreur de violations,
+     * qui bannit au-delà du seuil. Désactivable, et sa liste de statuts est
+     * ajustable — voir {@link SondageDeCheminsWebFilter}.
+     */
+    @Value("${gateway.scan-ban.actif:true}")
+    private boolean scanBanActif;
+
+    @Value("${gateway.scan-ban.statuts:403,404}")
+    private String scanBanStatuts;
 
     // ------------------------------------------------------------------
     // Filtres : instanciés, jamais publiés comme beans WebFilter
@@ -380,6 +394,14 @@ public class SecurityConfig {
                 // ces regles inertes (ecrites en DB0, jamais lues).
                 .addFilterAfter(new IpBlacklistWebFilter(securityPublishedRedis, clientIpResolver)
                         .avecCors(corsConfigurationSource()), SecurityWebFiltersOrder.FIRST)
+                // Détection du sondage de chemins, APRÈS la liste noire : une IP
+                // déjà bannie est refusée en amont et n'atteint pas ce filtre,
+                // donc son 403 de refus n'est pas recompté. Le filtre observe le
+                // statut final (403/404 par défaut) et signale la rafale à
+                // l'enregistreur ; il ne court-circuite jamais. Recorder branché
+                // seulement si actif — sinon c'est un passe-plat transparent.
+                .addFilterAfter(construireSondageFilter(clientIpResolver, violationRecorder),
+                        SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new GeoLocationWebFilter(geoLocationService, clientIpResolver), SecurityWebFiltersOrder.FIRST)
                 // Maintenance : APRES la liste noire et la geolocalisation,
                 // AVANT l'authentification.
@@ -441,6 +463,41 @@ public class SecurityConfig {
                 .addFilterAfter(new ScopeMachineWebFilter(scopesMachineProperties),
                         SecurityWebFiltersOrder.AUTHENTICATION)
                 .build();
+    }
+
+    /**
+     * Construit le filtre de détection du sondage. L'enregistreur n'est branché
+     * que si {@code gateway.scan-ban.actif} : sans enregistreur, le filtre est un
+     * passe-plat qui ne compte rien, ce qui évite d'insérer conditionnellement
+     * dans la chaîne fluente.
+     */
+    private SondageDeCheminsWebFilter construireSondageFilter(ClientIpResolver clientIpResolver,
+                                                              SecurityViolationRecorder recorder) {
+        SondageDeCheminsWebFilter filtre = new SondageDeCheminsWebFilter(clientIpResolver)
+                .avecStatuts(statutsScanBan());
+        return scanBanActif ? filtre.avecEnregistreur(recorder) : filtre;
+    }
+
+    /**
+     * Les statuts surveillés, lus de {@code gateway.scan-ban.statuts}. Une valeur
+     * illisible est ignorée plutôt que de faire échouer le démarrage : la liste
+     * vide retombe sur le défaut du filtre (403/404).
+     */
+    private Set<Integer> statutsScanBan() {
+        Set<Integer> statuts = new HashSet<>();
+        for (String morceau : scanBanStatuts.split(",")) {
+            String net = morceau.trim();
+            if (net.isEmpty()) {
+                continue;
+            }
+            try {
+                statuts.add(Integer.parseInt(net));
+            } catch (NumberFormatException illisible) {
+                // Un statut non numérique dans la config ne doit pas empêcher le
+                // Gateway de démarrer : on l'ignore, les autres restent.
+            }
+        }
+        return statuts;
     }
 
     @Bean
