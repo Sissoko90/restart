@@ -114,8 +114,12 @@ class SondageDeCheminsWebFilterTest {
     }
 
     @Test
-    @DisplayName("une requête cross-site n'est pas comptée, même authentifiée")
-    void croisSiteNeComptePas() {
+    @DisplayName("Sec-Fetch-Site: cross-site n'exempte PAS : en-tête client forgeable par un scanner")
+    void croisSiteAuthentifieEstQuandMemeCompte() {
+        // Sec-Fetch-Site est posé par le client ; un scanner authentifié (curl,
+        // gobuster — pas un navigateur) le forgerait pour s'exempter. On compte
+        // donc malgré lui : la victime forcée reste protégée par la garde de
+        // claims validés, pas par cet en-tête.
         MockServerWebExchange echange = MockServerWebExchange.from(
                 MockServerHttpRequest.get(NON_ROUTE).header("Sec-Fetch-Site", "cross-site").build());
         echange.getAttributes().put(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE, Map.of("sub", "u1"));
@@ -123,7 +127,7 @@ class SondageDeCheminsWebFilterTest {
             suite.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return Mono.empty();
         }).block();
-        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+        verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
     }
 
     @Test

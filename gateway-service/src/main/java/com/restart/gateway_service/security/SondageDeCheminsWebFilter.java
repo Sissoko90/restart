@@ -149,13 +149,16 @@ public class SondageDeCheminsWebFilter implements WebFilter {
         if (exchange.getAttribute(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE) == null) {
             return Mono.empty();
         }
-        // Défense en profondeur : jamais une requête cross-site. Un 404
-        // authentifié n'est déjà pas forçable, mais cette exclusion coûte un
-        // test d'en-tête et ferme la porte même si la garde ci-dessus régressait.
-        if ("cross-site".equalsIgnoreCase(
-                exchange.getRequest().getHeaders().getFirst("Sec-Fetch-Site"))) {
-            return Mono.empty();
-        }
+        // NE PAS exempter sur Sec-Fetch-Site : c'est un en-tête CLIENT, qu'un
+        // scanner (gobuster, curl — pas un navigateur) pose à volonté. Une
+        // exemption « cross-site » serait un interrupteur d'évasion : un scanner
+        // authentifié ajouterait Sec-Fetch-Site: cross-site à chaque requête pour
+        // n'être jamais compté. Et elle ne protégerait rien : la victime forcée
+        // en cross-origin est déjà couverte par la garde ci-dessus (sa requête
+        // forcée est ANONYME — le Bearer n'est jamais attaché cross-origin — donc
+        // sans claims validés, donc non comptée). Tout second garde-fou doit se
+        // fonder sur un état vérifié serveur (p. ex. par sujet JWT validé), pas
+        // sur un en-tête forgeable.
         // Chemin NON ROUTÉ seulement : un 404 sur une route connue est métier
         // (ressource réellement absente), pas un sondage.
         String chemin = exchange.getRequest().getPath().value();
