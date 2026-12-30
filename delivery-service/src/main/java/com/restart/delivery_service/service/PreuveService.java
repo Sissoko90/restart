@@ -1,8 +1,12 @@
 package com.restart.delivery_service.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.restart.commons.livraison.LivraisonStatutEvent;
+import com.restart.commons.livraison.LivraisonTopics;
 import com.restart.commons.notification.DemandeDeNotification;
 import com.restart.delivery_service.client.ClientNotification;
 import com.restart.delivery_service.entities.Livraison;
+import com.restart.delivery_service.entities.OutboxMessage;
 import com.restart.delivery_service.entities.Preuve;
 import com.restart.delivery_service.enums.RoleDeTransition;
 import com.restart.delivery_service.enums.StatutLivraison;
@@ -10,6 +14,7 @@ import com.restart.delivery_service.enums.TypePreuve;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
+import com.restart.delivery_service.repository.OutboxRepository;
 import com.restart.delivery_service.repository.PreuveRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Map;
@@ -61,6 +67,8 @@ public class PreuveService {
     private final LivreurRepository livreurs;
     private final MachineDeLivraison machine;
     private final ClientNotification notifications;
+    private final OutboxRepository outbox;
+    private final ObjectMapper objectMapper;
     private final SecureRandom aleatoire = new SecureRandom();
 
     private final int longueur;
@@ -70,6 +78,7 @@ public class PreuveService {
     public PreuveService(LivraisonRepository livraisons, PreuveRepository preuves,
                          LivreurRepository livreurs, MachineDeLivraison machine,
                          ClientNotification notifications,
+                         OutboxRepository outbox, ObjectMapper objectMapper,
                          @Value("${delivery.otp.longueur:6}") int longueur,
                          @Value("${delivery.otp.ttl-minutes:120}") long ttlMinutes,
                          @Value("${delivery.otp.tentatives-max:5}") int tentativesMax) {
@@ -78,21 +87,27 @@ public class PreuveService {
         this.livreurs = livreurs;
         this.machine = machine;
         this.notifications = notifications;
+        this.outbox = outbox;
+        this.objectMapper = objectMapper;
         this.longueur = longueur;
         this.ttlMinutes = ttlMinutes;
         this.tentativesMax = tentativesMax;
     }
 
     /**
-     * Le livreur part en livraison : la mission passe {@code EN_LIVRAISON} et un
-     * OTP est émis vers l'acheteur, en UNE transaction. La publication de la
-     * notification est best-effort (elle ne fait pas échouer la transition).
+     * Le livreur part en livraison : la mission passe {@code EN_LIVRAISON}, la
+     * COMMANDE est prévenue (outbox → {@code EXPEDIEE}) et un OTP est émis vers
+     * l'acheteur, en UNE transaction. L'écriture outbox s'engage avec le
+     * changement d'état (fiable) ; la publication de la notification OTP reste
+     * best-effort (elle ne fait pas échouer la transition).
      */
     @Transactional
     public Mono<Livraison> demarrerLivraison(UUID deliveryId, String parQui, RoleDeTransition role) {
         return chargerEnPortee(deliveryId, parQui, role)
                 .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.EN_LIVRAISON,
                         parQui, role, "Départ en livraison"))
+                .flatMap(mission -> publierStatutCommande(mission, LivraisonStatutEvent.EN_LIVRAISON)
+                        .thenReturn(mission))
                 .flatMap(this::emettreEtEnvoyer);
     }
 
@@ -163,12 +178,16 @@ public class PreuveService {
             if (codeSaisi == null || !empreinte(codeSaisi).equals(preuve.getCodeHash())) {
                 return Mono.error(DeliveryException.codeInvalide());
             }
-            // Succès : on avance la mission (atomique dans la machine) PUIS on
-            // marque la preuve. Ordre voulu : si le marquage échoue après, la
-            // mission est déjà LIVREE et le rejeu est idempotent.
+            // Succès : on avance la mission (atomique dans la machine), on prévient
+            // la COMMANDE (outbox → LIVREE, ce qui ouvre la fenêtre de retour pour
+            // l'acheteur) PUIS on marque la preuve. Ordre voulu : si une écriture
+            // échoue après la transition, la mission est déjà LIVREE et le rejeu
+            // est idempotent (consommateur order idempotent via le verrou optimiste).
             return machine.faireAvancer(mission, StatutLivraison.LIVREE,
                             parQui, role, "Remise constatée par OTP")
-                    .flatMap(livree -> preuves.marquerValidee(preuve.getId()).thenReturn(livree));
+                    .flatMap(livree -> publierStatutCommande(livree, LivraisonStatutEvent.LIVREE)
+                            .then(preuves.marquerValidee(preuve.getId()))
+                            .thenReturn(livree));
         });
     }
 
@@ -181,13 +200,15 @@ public class PreuveService {
     // livreur affecté). Rôle LIVREUR (prestataire), acteur « partenaire:<id> ».
     // ------------------------------------------------------------------
 
-    /** Le partenaire part en livraison : OTP émis vers l'acheteur. 404 hors périmètre. */
+    /** Le partenaire part en livraison : commande prévenue (EXPEDIEE) + OTP émis vers l'acheteur. 404 hors périmètre. */
     @Transactional
     public Mono<Livraison> demarrerLivraisonPartenaire(UUID deliveryId, UUID partenaireId) {
         String parQui = "partenaire:" + partenaireId;
         return chargerEnPorteePartenaire(deliveryId, partenaireId)
                 .flatMap(mission -> machine.faireAvancer(mission, StatutLivraison.EN_LIVRAISON,
                         parQui, RoleDeTransition.LIVREUR, "Départ en livraison"))
+                .flatMap(mission -> publierStatutCommande(mission, LivraisonStatutEvent.EN_LIVRAISON)
+                        .thenReturn(mission))
                 .flatMap(this::emettreEtEnvoyer);
     }
 
@@ -265,6 +286,44 @@ public class PreuveService {
             // Mission non encore affectée, ou rôle sans titre à agir : 404.
             return Mono.error(DeliveryException.introuvable());
         });
+    }
+
+    /**
+     * Écrit dans l'OUTBOX le changement de statut de livraison qui doit FAIRE
+     * AVANCER LA COMMANDE (contrat {@link LivraisonTopics#LIVRAISON_STATUT}).
+     *
+     * <p>L'écriture se fait dans la transaction courante quand il y en a une (cas
+     * {@code EN_LIVRAISON}, méthodes {@code @Transactional}) : l'événement n'existe
+     * donc que si le changement d'état a bien été engagé. Le relais
+     * ({@code OutboxRelay}) le publie ensuite sur Kafka ; order le consomme et fait
+     * passer la commande à l'état correspondant. order est idempotent (le verrou
+     * optimiste de la transition absorbe un éventuel rejeu).
+     *
+     * <p>Une mission sans commande rattachée (cas limite) n'a rien à faire
+     * avancer : on n'écrit alors aucune ligne.
+     */
+    private Mono<Void> publierStatutCommande(Livraison mission, String statut) {
+        if (mission.getCommandeId() == null) {
+            log.warn("Livraison {} sans commande : statut {} non propagé",
+                    mission.getReferenceUnique(), statut);
+            return Mono.empty();
+        }
+        return Mono.fromCallable(() -> {
+            LivraisonStatutEvent evt = new LivraisonStatutEvent(
+                    mission.getCommandeId().toString(),
+                    mission.getId().toString(),
+                    statut,
+                    Instant.now());
+            OutboxMessage msg = new OutboxMessage();
+            msg.setAggregateType("livraison");
+            msg.setAggregateId(mission.getId());
+            msg.setTypeEvenement("livraison.statut." + statut);
+            msg.setTopic(LivraisonTopics.LIVRAISON_STATUT);
+            msg.setCle(mission.getCommandeId().toString());
+            msg.setPayload(objectMapper.writeValueAsString(evt));
+            msg.preparerAvantEcriture();
+            return msg;
+        }).flatMap(outbox::save).then();
     }
 
     /** Tire un code, n'en persiste que l'empreinte, et l'envoie best-effort. */

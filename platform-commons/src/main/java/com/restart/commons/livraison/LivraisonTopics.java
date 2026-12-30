@@ -28,6 +28,22 @@ public final class LivraisonTopics {
      */
     public static final String COMMANDE_PAYEE = "order.paid";
 
+    /**
+     * Statut de livraison qui FAIT AVANCER LA COMMANDE — publié par
+     * delivery-service (via son outbox, dans la même transaction que le
+     * changement d'état de la mission), consommé par order-service qui fait
+     * passer la commande à l'état correspondant.
+     *
+     * <p>C'est le sens INVERSE de {@link #COMMANDE_PAYEE} : delivery apprend
+     * d'abord qu'une commande est payée, puis renseigne order quand la mission
+     * part ({@code EN_LIVRAISON} → commande {@code EXPEDIEE}) et quand elle est
+     * remise ({@code LIVREE} → commande {@code LIVREE}, ce qui ouvre la fenêtre
+     * de retour pour l'acheteur). order n'importe jamais delivery : il ne
+     * consomme qu'un contrat porté par ce commun. Idempotent côté consommateur
+     * (le verrou optimiste de la transition absorbe un rejeu).
+     */
+    public static final String LIVRAISON_STATUT = "livraison.statut";
+
     private LivraisonTopics() {
     }
 }
