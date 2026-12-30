@@ -69,7 +69,11 @@ class CalculPopulariteJobTest {
     }
 
     private static EvenementAnalytique evtSujet(String type, UUID produit, String sujet) {
-        EvenementAnalytique e = evt(type, produit, null, "bamako");
+        return evtSujetZone(type, produit, sujet, "bamako");
+    }
+
+    private static EvenementAnalytique evtSujetZone(String type, UUID produit, String sujet, String zone) {
+        EvenementAnalytique e = evt(type, produit, null, zone);
         e.setSujetPseudonyme(sujet);
         return e;
     }
@@ -167,6 +171,52 @@ class CalculPopulariteJobTest {
         assertThat(scores)
                 .withFailMessage("Score attendu 4,0 (vue 1 + panier 3, chacun une fois) : %s", scores)
                 .containsEntry(produit.toString(), 4.0);
+    }
+
+    @Test
+    @DisplayName("éviction par sujets distincts : une zone à un seul sujet ne chasse pas une zone suivie")
+    void evictionParSujetsDistincts() {
+        // Plafond 1 dimension. zoneReelle : 3 sujets distincts (score 3).
+        // zoneFake : UN sujet qui gonfle son score sur 5 produits (score 15).
+        // Classer par score garderait zoneFake ; par sujets distincts, zoneReelle
+        // (3 > 1) survit et zoneFake est évincée.
+        CalculPopulariteJob plafonne =
+                new CalculPopulariteJob(evenements, redis, 168, 100, 120, 1);
+        UUID produitReel = UUID.randomUUID();
+
+        java.util.List<EvenementAnalytique> flux = new java.util.ArrayList<>();
+        flux.add(evtSujetZone("ProductViewed", produitReel, "s1", "zoneReelle"));
+        flux.add(evtSujetZone("ProductViewed", produitReel, "s2", "zoneReelle"));
+        flux.add(evtSujetZone("ProductViewed", produitReel, "s3", "zoneReelle"));
+        for (int i = 0; i < 5; i++) {
+            flux.add(evtSujetZone("ProductAddedToCart", UUID.randomUUID(), "fraudeur", "zoneFake"));
+        }
+
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.fromIterable(flux));
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+
+        StepVerifier.create(plafonne.calculer()).verifyComplete();
+
+        ArgumentCaptor<String> cles = ArgumentCaptor.forClass(String.class);
+        verify(zset, org.mockito.Mockito.atLeast(0))
+                .add(cles.capture(), anyString(), any(Double.class));
+        java.util.List<String> zonesEcrites = cles.getAllValues().stream()
+                .filter(c -> c.startsWith("populaire:zone:"))
+                .distinct()
+                .toList();
+        assertThat(zonesEcrites)
+                .withFailMessage("""
+                        Zones écrites : %s
+
+                        Avec plafond=1, seule la zone suivie par le plus de sujets DISTINCTS \
+                        doit survivre. zoneReelle (3 sujets) doit être gardée et zoneFake \
+                        (1 sujet, gros score) évincée — sinon le classement par score \
+                        laisse un fraudeur chasser une vraie zone.""", zonesEcrites)
+                .containsExactly("populaire:zone:zoneReelle");
     }
 
     @Test

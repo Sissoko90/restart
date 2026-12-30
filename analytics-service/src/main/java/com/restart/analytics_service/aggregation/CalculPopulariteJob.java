@@ -17,8 +17,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -106,26 +108,41 @@ public class CalculPopulariteJob {
         ecritures.add(ecrireUn(CLE_GLOBAL, agg.global));
         // Cap du nombre de dimensions ecrites par cycle. La categorie et la zone
         // viennent d'evenements clients : sans borne, un flot de valeurs distinctes
-        // creerait autant de classements (cles Redis). On ne garde que les plus
-        // actives (plus fort score cumule) ; les autres retomberont par TTL.
-        dimensionsRetenues(agg.parCategorie).forEach(e ->
+        // creerait autant de classements (cles Redis). On garde les dimensions
+        // suivies par le plus de SUJETS DISTINCTS ; les autres retomberont par TTL.
+        dimensionsRetenues(agg.parCategorie, agg.sujetsParCategorie).forEach(e ->
                 ecritures.add(ecrireUn(PREFIXE_CAT + e.getKey(), e.getValue())));
-        dimensionsRetenues(agg.parZone).forEach(e ->
+        dimensionsRetenues(agg.parZone, agg.sujetsParZone).forEach(e ->
                 ecritures.add(ecrireUn(PREFIXE_ZONE + e.getKey(), e.getValue())));
         // Ecritures a concurrence bornee, pas toutes lancees d'un coup.
         return Flux.fromIterable(ecritures).flatMap(m -> m, CONCURRENCE_ECRITURE).then();
     }
 
-    /** Les {@code maxDimensions} dimensions au plus fort score cumule. */
+    /**
+     * Les {@code maxDimensions} dimensions suivies par le plus de sujets DISTINCTS.
+     *
+     * <p>Classer par score cumule laissait un seul sujet hisser sa dimension en
+     * touchant beaucoup de produits (gaming par etalement, que la dedup par
+     * (sujet, produit, type) ne coupe pas). Le nombre de sujets distincts, lui,
+     * ne peut pas etre gonfle par un seul compte : une zone suivie par une seule
+     * personne reste en bas, meme avec un gros score, et n'evince pas une zone
+     * suivie par beaucoup de monde.
+     */
     private <K> List<Map.Entry<K, Map<UUID, Double>>> dimensionsRetenues(
-            Map<K, Map<UUID, Double>> parDimension) {
+            Map<K, Map<UUID, Double>> parDimension,
+            Map<K, Set<String>> sujetsParDimension) {
         return parDimension.entrySet().stream()
-                .sorted(Comparator.<Map.Entry<K, Map<UUID, Double>>>comparingDouble(
-                                e -> e.getValue().values().stream()
-                                        .mapToDouble(Double::doubleValue).sum())
+                .sorted(Comparator.<Map.Entry<K, Map<UUID, Double>>>comparingInt(
+                                e -> nbSujets(sujetsParDimension, e.getKey()))
                         .reversed())
                 .limit(maxDimensions)
                 .toList();
+    }
+
+    /** Nombre de sujets distincts d'une dimension (0 si aucun sujet identifie). */
+    private static <K> int nbSujets(Map<K, Set<String>> sujetsParDimension, K cle) {
+        Set<String> sujets = sujetsParDimension.get(cle);
+        return sujets == null ? 0 : sujets.size();
     }
 
     /** Reecrit un classement : purge, ajoute le top-N, pose le TTL. */
@@ -161,15 +178,23 @@ public class CalculPopulariteJob {
         final Map<String, Map<UUID, Double>> parZone = new HashMap<>();
 
         /**
+         * Sujets DISTINCTS par dimension (categorie, zone) : sert a classer les
+         * dimensions pour le cap, a la place du score cumule. Une dimension
+         * touchee par un seul sujet, meme sur beaucoup de produits, ne doit pas
+         * evincer une dimension suivie par beaucoup de monde.
+         */
+        final Map<UUID, Set<String>> sujetsParCategorie = new HashMap<>();
+        final Map<String, Set<String>> sujetsParZone = new HashMap<>();
+
+        /**
          * Dedup par sujet, sur la fenetre : un meme sujet (pseudonyme) ne compte
          * qu'UNE fois par (produit, type). Sans cela, repeter le meme evenement
          * — vue, ajout panier, clic — gonflerait le score a volonte, et comme le
-         * score pilote le classement ET l'eviction du cap de dimensions, un seul
-         * compte consentant pourrait dominer la popularite et evincer les vraies
-         * zones. La granularite est le TYPE (une vue ET un ajout panier du meme
-         * sujet comptent chacun une fois, avec leur poids respectif).
+         * score pilote le classement, un seul compte consentant pourrait dominer
+         * la popularite. La granularite est le TYPE (une vue ET un ajout panier du
+         * meme sujet comptent chacun une fois, avec leur poids respectif).
          */
-        private final java.util.Set<String> contributionsVues = new java.util.HashSet<>();
+        private final Set<String> contributionsVues = new HashSet<>();
 
         void ajouter(EvenementAnalytique e) {
             UUID produit = e.getProduitId();
@@ -183,14 +208,23 @@ public class CalculPopulariteJob {
             if (!contributionNouvelle(e, produit)) {
                 return; // doublon du meme sujet sur (produit, type) : deja compte
             }
+            String sujet = e.getSujetPseudonyme();
             global.merge(produit, p, Double::sum);
             if (e.getCategorieId() != null) {
                 parCategorie.computeIfAbsent(e.getCategorieId(), k -> new HashMap<>())
                         .merge(produit, p, Double::sum);
+                if (sujet != null) {
+                    sujetsParCategorie.computeIfAbsent(e.getCategorieId(), k -> new HashSet<>())
+                            .add(sujet);
+                }
             }
             if (e.getZone() != null && !e.getZone().isBlank()) {
                 parZone.computeIfAbsent(e.getZone(), k -> new HashMap<>())
                         .merge(produit, p, Double::sum);
+                if (sujet != null) {
+                    sujetsParZone.computeIfAbsent(e.getZone(), k -> new HashSet<>())
+                            .add(sujet);
+                }
             }
         }
 
