@@ -95,7 +95,12 @@ security:
 # Un secret different casserait la correspondance des pseudonymes deja ecrits.
 analytics:
   pseudonymisation:
-    secret: ${ANALYTICS_PSEUDO_SECRET:analytics-pseudo-dev-a-changer-en-prod}
+    # Le service REFUSE de demarrer si ce secret est vide, < 16 caracteres, ou
+    # contient un marqueur de remplacement (« changer », « todo »...). Le defaut
+    # dev ci-dessous est un secret LOCAL concret (jamais un marqueur) ; la prod
+    # DOIT fournir ANALYTICS_PSEUDO_SECRET. Changer ce secret casse la
+    # correspondance des pseudonymes deja ecrits — acceptable en dev seulement.
+    secret: ${ANALYTICS_PSEUDO_SECRET:dev-analytics-pseudo-7b3c9f1e2a}
   # Zones acceptees pour les classements par zone (sinon l'evenement compte au
   # global uniquement). La zone vient du client ; geo-service en est la source de
   # verite — cette liste la reflete. Vide = aucun filtre. Defaut : regions du Mali

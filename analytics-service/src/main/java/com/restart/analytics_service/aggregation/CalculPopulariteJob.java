@@ -1,7 +1,7 @@
 package com.restart.analytics_service.aggregation;
 
-import com.restart.analytics_service.client.ClientCatalogueMarket;
-import com.restart.analytics_service.client.ClientCatalogueMarket.CarteProduit;
+import com.restart.analytics_service.client.ClientProjectionMarket;
+import com.restart.analytics_service.client.ClientProjectionMarket.ProjectionCategories;
 import com.restart.analytics_service.entities.EvenementAnalytique;
 import com.restart.analytics_service.eventcatalog.TypeEvenement;
 import com.restart.analytics_service.repository.EvenementAnalytiqueRepository;
@@ -57,7 +57,7 @@ public class CalculPopulariteJob {
 
     private final EvenementAnalytiqueRepository evenements;
     private final ReactiveStringRedisTemplate redis;
-    private final ClientCatalogueMarket market;
+    private final ClientProjectionMarket projection;
     private final int fenetreHeures;
     private final int tailleMax;
     private final int maxDimensions;
@@ -67,7 +67,7 @@ public class CalculPopulariteJob {
     public CalculPopulariteJob(
             EvenementAnalytiqueRepository evenements,
             ReactiveStringRedisTemplate redis,
-            ClientCatalogueMarket market,
+            ClientProjectionMarket projection,
             @Value("${analytics.popularite.fenetre-heures:168}") int fenetreHeures,
             @Value("${analytics.popularite.taille-max:100}") int tailleMax,
             @Value("${analytics.popularite.ttl-minutes:120}") long ttlMinutes,
@@ -75,7 +75,7 @@ public class CalculPopulariteJob {
             @Value("${analytics.popularite.max-produits-categorises:600}") int maxProduitsCategorises) {
         this.evenements = evenements;
         this.redis = redis;
-        this.market = market;
+        this.projection = projection;
         this.fenetreHeures = fenetreHeures;
         this.tailleMax = Math.max(1, tailleMax);
         this.maxDimensions = Math.max(1, maxDimensions);
@@ -112,23 +112,42 @@ public class CalculPopulariteJob {
     }
 
     private Mono<Void> ecrireClassements(Agregat agg) {
-        // La categorie d'un classement est DERIVEE du produit chez market, jamais
-        // celle (non fiable) portee par l'evenement : un client ne peut donc pas
-        // ranger un produit dans une categorie qui n'est pas la sienne. Resolution
-        // hors chemin requete, par lots, avec repli (market injoignable -> pas de
-        // classement par categorie ce cycle, le global et les zones tiennent).
-        return parCategorieDerivee(agg).flatMap(parCategorie -> {
+        // Candidats du cycle : les produits suivis par le plus de SUJETS DISTINCTS
+        // (score en departage), plafonnes. On valide ces candidats chez market,
+        // puis on ne classe QUE l'ensemble valide — global, zones et categories.
+        List<UUID> candidats = candidats(agg);
+        if (candidats.isEmpty()) {
+            // Fenetre vide : effacer la cle globale (ancien classement perime) ;
+            // zones et categories retombent par TTL. Aucun appel market inutile.
+            return ecrireUn(CLE_GLOBAL, Map.of());
+        }
+        return projection.categoriesParIds(candidats).flatMap(proj -> {
+            // Filtre d'EXISTENCE : un UUID forge par un client (produit inexistant)
+            // n'est pas rendu par market -> il est ecarte de tous les classements.
+            // Si market est injoignable (proj indisponible), on NE filtre PAS (on
+            // garde les candidats) plutot que de tout vider : la reco revalide la
+            // visibilite a la lecture, et analytics n'est jamais critique.
+            Set<UUID> valides = proj.disponible()
+                    ? retenir(candidats, proj.existants())
+                    : new HashSet<>(candidats);
+
+            Map<UUID, Double> global = filtrer(agg.global, valides);
+            Map<String, Map<UUID, Double>> parZone = filtrerZones(agg.parZone, valides);
+            // Categorie DERIVEE du produit chez market (jamais de l'evenement, non
+            // fiable) ; vide si market est injoignable ce cycle.
+            Map<UUID, Map<UUID, Double>> parCategorie = proj.disponible()
+                    ? parCategorie(global, proj.categorieParProduit())
+                    : Map.of();
             Map<UUID, Set<String>> sujetsParCategorie =
                     sujetsParCategorie(parCategorie, agg.sujetsParProduit);
+
             List<Mono<Void>> ecritures = new ArrayList<>();
-            ecritures.add(ecrireUn(CLE_GLOBAL, agg.global));
-            // Cap du nombre de dimensions ecrites par cycle. La zone vient
-            // d'evenements clients : sans borne, un flot de valeurs distinctes
-            // creerait autant de classements (cles Redis). On garde les dimensions
+            ecritures.add(ecrireUn(CLE_GLOBAL, global));
+            // Cap du nombre de dimensions ecrites par cycle : on garde celles
             // suivies par le plus de SUJETS DISTINCTS ; les autres retombent par TTL.
             dimensionsRetenues(parCategorie, sujetsParCategorie).forEach(e ->
                     ecritures.add(ecrireUn(PREFIXE_CAT + e.getKey(), e.getValue())));
-            dimensionsRetenues(agg.parZone, agg.sujetsParZone).forEach(e ->
+            dimensionsRetenues(parZone, agg.sujetsParZone).forEach(e ->
                     ecritures.add(ecrireUn(PREFIXE_ZONE + e.getKey(), e.getValue())));
             // Ecritures a concurrence bornee, pas toutes lancees d'un coup.
             return Flux.fromIterable(ecritures).flatMap(m -> m, CONCURRENCE_ECRITURE).then();
@@ -136,38 +155,80 @@ public class CalculPopulariteJob {
     }
 
     /**
-     * Classements par categorie, la categorie etant celle que market attribue au
-     * produit (pas celle de l'evenement). On ne resout que les produits les plus
-     * populaires (plafond {@code maxProduitsCategorises}), par lots de 200 (la
-     * limite du contrat {@code /produits/visibles}). Un produit sans carte (market
-     * injoignable, produit invisible) n'est simplement pas classe par categorie.
+     * Les {@code maxProduitsCategorises} produits candidats du cycle, classes par
+     * nombre de SUJETS DISTINCTS (score en departage).
+     *
+     * <p>Classer d'abord par sujets distincts (et non par score) choisit les
+     * produits que le plus de monde a reellement touches : un UUID forge, pousse
+     * par un seul compte, a un seul sujet distinct et tombe en bas, meme avec un
+     * gros score. Le plafond borne la charge imposee a market a la validation.
      */
-    private Mono<Map<UUID, Map<UUID, Double>>> parCategorieDerivee(Agregat agg) {
-        List<UUID> produits = agg.global.entrySet().stream()
-                .sorted(Map.Entry.<UUID, Double>comparingByValue().reversed())
+    private List<UUID> candidats(Agregat agg) {
+        return agg.global.entrySet().stream()
+                .sorted(Comparator
+                        .<Map.Entry<UUID, Double>>comparingInt(e -> nbSujetsProduit(agg, e.getKey()))
+                        .reversed()
+                        .thenComparing(Map.Entry.comparingByValue(Comparator.reverseOrder())))
                 .limit(maxProduitsCategorises)
                 .map(Map.Entry::getKey)
                 .toList();
-        if (produits.isEmpty()) {
-            return Mono.just(Map.of());
+    }
+
+    private static int nbSujetsProduit(Agregat agg, UUID produit) {
+        Set<String> sujets = agg.sujetsParProduit.get(produit);
+        return sujets == null ? 0 : sujets.size();
+    }
+
+    /** Les candidats qui existent reellement chez market (ordre sans importance). */
+    private static Set<UUID> retenir(List<UUID> candidats, Set<UUID> existants) {
+        Set<UUID> valides = new HashSet<>();
+        for (UUID c : candidats) {
+            if (existants.contains(c)) {
+                valides.add(c);
+            }
         }
-        return Flux.fromIterable(enLots(produits, 200))
-                .concatMap(lot -> market.cartesVisibles(null, lot))
-                .flatMapIterable(cartes -> cartes)
-                .filter(c -> c != null && c.id() != null && c.categorieId() != null)
-                .collectList()
-                .map(cartes -> {
-                    Map<UUID, Map<UUID, Double>> parCategorie = new HashMap<>();
-                    for (CarteProduit c : cartes) {
-                        Double score = agg.global.get(c.id());
-                        if (score == null) {
-                            continue;
-                        }
-                        parCategorie.computeIfAbsent(c.categorieId(), k -> new HashMap<>())
-                                .put(c.id(), score);
-                    }
-                    return parCategorie;
-                });
+        return valides;
+    }
+
+    /** Un classement reduit aux produits valides. */
+    private static Map<UUID, Double> filtrer(Map<UUID, Double> scores, Set<UUID> valides) {
+        Map<UUID, Double> resultat = new HashMap<>();
+        scores.forEach((produit, score) -> {
+            if (valides.contains(produit)) {
+                resultat.put(produit, score);
+            }
+        });
+        return resultat;
+    }
+
+    /** Chaque classement de zone reduit aux produits valides ; une zone vidée disparait. */
+    private static Map<String, Map<UUID, Double>> filtrerZones(
+            Map<String, Map<UUID, Double>> parZone, Set<UUID> valides) {
+        Map<String, Map<UUID, Double>> resultat = new HashMap<>();
+        parZone.forEach((zone, scores) -> {
+            Map<UUID, Double> filtre = filtrer(scores, valides);
+            if (!filtre.isEmpty()) {
+                resultat.put(zone, filtre);
+            }
+        });
+        return resultat;
+    }
+
+    /**
+     * Les classements par categorie, la categorie etant celle que market attribue
+     * au produit. Un produit sans categorie connue (market ne l'a pas rendue)
+     * n'est simplement pas classe par categorie — il reste dans le global.
+     */
+    private static Map<UUID, Map<UUID, Double>> parCategorie(
+            Map<UUID, Double> global, Map<UUID, UUID> categorieParProduit) {
+        Map<UUID, Map<UUID, Double>> resultat = new HashMap<>();
+        global.forEach((produit, score) -> {
+            UUID categorie = categorieParProduit.get(produit);
+            if (categorie != null) {
+                resultat.computeIfAbsent(categorie, k -> new HashMap<>()).put(produit, score);
+            }
+        });
+        return resultat;
     }
 
     /** Sujets distincts d'une categorie = union des sujets de ses produits. */
@@ -185,15 +246,6 @@ public class CalculPopulariteJob {
             });
         });
         return resultat;
-    }
-
-    /** Decoupe une liste en lots d'au plus {@code taille} elements. */
-    private static <T> List<List<T>> enLots(List<T> source, int taille) {
-        List<List<T>> lots = new ArrayList<>();
-        for (int i = 0; i < source.size(); i += taille) {
-            lots.add(source.subList(i, Math.min(i + taille, source.size())));
-        }
-        return lots;
     }
 
     /**
@@ -264,13 +316,16 @@ public class CalculPopulariteJob {
         final Map<UUID, Set<String>> sujetsParProduit = new HashMap<>();
         final Map<String, Set<String>> sujetsParZone = new HashMap<>();
 
+        /** Sentinel commun des evenements anonymes SANS session : dedup en bloc. */
+        private static final String ANON = "anon:";
+
         /**
-         * Dedup par sujet, sur la fenetre : un meme sujet (pseudonyme) ne compte
-         * qu'UNE fois par (produit, type). Sans cela, repeter le meme evenement
-         * — vue, ajout panier, clic — gonflerait le score a volonte, et comme le
-         * score pilote le classement, un seul compte consentant pourrait dominer
-         * la popularite. La granularite est le TYPE (une vue ET un ajout panier du
-         * meme sujet comptent chacun une fois, avec leur poids respectif).
+         * Dedup par identite, sur la fenetre : une meme identite ne compte qu'UNE
+         * fois par (produit, type). Sans cela, repeter le meme evenement — vue,
+         * ajout panier, clic — gonflerait le score a volonte, et comme le score
+         * pilote le classement, un seul acteur pourrait dominer la popularite.
+         * La granularite est le TYPE (une vue ET un ajout panier de la meme
+         * identite comptent chacun une fois, avec leur poids respectif).
          */
         private final Set<String> contributionsVues = new HashSet<>();
 
@@ -283,10 +338,10 @@ public class CalculPopulariteJob {
             if (p <= 0) {
                 return;
             }
-            if (!contributionNouvelle(e, produit)) {
-                return; // doublon du meme sujet sur (produit, type) : deja compte
+            if (!contributionsVues.add(identiteDedup(e) + '|' + produit + '|' + e.getType())) {
+                return; // doublon de la meme identite sur (produit, type) : deja compte
             }
-            String sujet = e.getSujetPseudonyme();
+            String sujet = identiteSujet(e);
             global.merge(produit, p, Double::sum);
             if (sujet != null) {
                 sujetsParProduit.computeIfAbsent(produit, k -> new HashSet<>()).add(sujet);
@@ -304,19 +359,41 @@ public class CalculPopulariteJob {
         }
 
         /**
-         * La contribution (sujet, produit, type) est-elle nouvelle sur ce cycle ?
+         * Identite de DEDUPLICATION : le pseudonyme du sujet s'il est connu, sinon
+         * la session ({@code s:}), sinon un sentinel anonyme COMMUN ({@code anon:}).
          *
-         * <p>Un sujet nul (evenement anonyme, hors increment 1) n'est pas
-         * attribuable : faute de pouvoir le dedupliquer, il est compte tel quel.
-         * Ce cas n'existe pas aujourd'hui (l'ingestion est authentifiee) ; quand
-         * les evenements anonymes arriveront, il faudra une autre cle (session).
+         * <p>L'anonyme sans session s'effondre ainsi en une seule contribution par
+         * (produit, type) sur toute la fenetre : faute d'identite, on ne peut pas
+         * distinguer un rejeu d'un nouveau visiteur, on compte donc au plus une
+         * fois — un visiteur anonyme ne peut pas gonfler un score en repetant.
          */
-        private boolean contributionNouvelle(EvenementAnalytique e, UUID produit) {
+        private static String identiteDedup(EvenementAnalytique e) {
+            String id = identiteAttribuable(e);
+            return id != null ? id : ANON;
+        }
+
+        /**
+         * Identite de SUJET DISTINCT (pour classer les dimensions au cap), ou
+         * {@code null} si l'evenement n'a aucune identite attribuable (anonyme sans
+         * session). Un sujet nul ne compte comme AUCUN sujet distinct : l'anonyme
+         * sans session, deja effondre a la dedup, ne peut donc pas davantage hisser
+         * une zone ou une categorie dans le classement des dimensions.
+         */
+        private static String identiteSujet(EvenementAnalytique e) {
+            return identiteAttribuable(e);
+        }
+
+        /** Pseudonyme ({@code u:}) ou session ({@code s:}) ; null si ni l'un ni l'autre. */
+        private static String identiteAttribuable(EvenementAnalytique e) {
             String sujet = e.getSujetPseudonyme();
-            if (sujet == null) {
-                return true;
+            if (sujet != null && !sujet.isBlank()) {
+                return "u:" + sujet;
             }
-            return contributionsVues.add(sujet + '|' + produit + '|' + e.getType());
+            String session = e.getSessionId();
+            if (session != null && !session.isBlank()) {
+                return "s:" + session;
+            }
+            return null;
         }
     }
 }

@@ -9,6 +9,7 @@ import com.restart.market_service.dto.request.PointCleRequest;
 import com.restart.market_service.dto.request.VarianteRequest;
 import com.restart.market_service.dto.response.MouvementStockResponse;
 import com.restart.market_service.dto.response.PageResponse;
+import com.restart.market_service.dto.response.ProduitCategorieResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.dto.response.StockLigneResponse;
 import com.restart.market_service.security.PorteeDuCatalogue;
@@ -52,6 +53,21 @@ public interface IProduitService {
      * erreur. L'ordre n'est pas significatif : l'appelant reordonne par son score.
      */
     Mono<List<ProduitResponse>> visiblesParIds(PorteeDuCatalogue portee, List<UUID> ids);
+
+    /**
+     * La PROJECTION {@code (produitId, categorieId)} des produits qui EXISTENT
+     * parmi une liste d'identifiants.
+     *
+     * <p>Sert a analytics-service, hors chemin requete : valider qu'un
+     * identifiant soumis par un client existe (contre les UUID forges pousses
+     * dans un classement) et deriver la categorie d'un produit de sa fiche
+     * plutot que de l'evenement. A la difference de {@link #visiblesParIds}, elle
+     * ne resout AUCUNE portee et ne filtre PAS la visibilite : un produit present
+     * ici EXISTE, il n'est pas pour autant « visible » (la reco revalide la
+     * visibilite a la lecture). Elle n'expose que deux UUID — jamais nom, prix ou
+     * photo. Un identifiant inconnu est simplement ABSENT du resultat.
+     */
+    Mono<List<ProduitCategorieResponse>> categoriesParIds(List<UUID> ids);
 
     /** La vitrine du vendeur : ses articles, quel que soit leur etat. */
     Mono<PageResponse<ProduitResponse>> mesProduits(String authUserId, int page, int taille);

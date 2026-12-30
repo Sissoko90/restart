@@ -12,6 +12,7 @@ import com.restart.market_service.dto.response.CaracteristiqueResponse;
 import com.restart.market_service.dto.response.MouvementStockResponse;
 import com.restart.market_service.dto.response.PageResponse;
 import com.restart.market_service.dto.response.PointCleResponse;
+import com.restart.market_service.dto.response.ProduitCategorieResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.dto.response.StockLigneResponse;
 import com.restart.market_service.dto.response.VarianteResponse;
@@ -190,6 +191,21 @@ public class ProduitServiceImpl implements IProduitService {
                         portee.professionnel(), portee.pays())
                 .collectList()
                 .flatMap(liste -> enrichir(liste, false, portee));
+    }
+
+    @Override
+    public Mono<List<ProduitCategorieResponse>> categoriesParIds(List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Mono.just(List.of());
+        }
+        // findAllById (herite) : lecture par cle primaire, SANS clause de
+        // visibilite ni portee — c'est le contrat de cette surface (existence +
+        // categorie, jamais un champ lisible). On ne rend QUE la projection a deux
+        // UUID ; l'entite ne quitte pas la couche service. Un identifiant inconnu
+        // n'est pas dans le resultat (c'est ainsi qu'on ecarte un UUID forge).
+        return produits.findAllById(ids)
+                .map(p -> new ProduitCategorieResponse(p.getId(), p.getCategorieId()))
+                .collectList();
     }
 
     @Override

@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * Transforme un identifiant de compte (authUserId) en pseudonyme STABLE et NON
  * reversible : HMAC-SHA256(authUserId) sous un secret de service.
@@ -25,6 +27,9 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class PseudonymisationService {
 
+    /** Longueur minimale exigee : un secret trop court serait brute-forcable. */
+    private static final int LONGUEUR_MIN = 16;
+
     private final HMACSignatureUtil hmac;
     private final String secret;
 
@@ -32,10 +37,37 @@ public class PseudonymisationService {
             HMACSignatureUtil hmac,
             @Value("${analytics.pseudonymisation.secret:}") String secret) {
         this.hmac = hmac;
-        this.secret = secret == null ? "" : secret;
-        if (this.secret.isBlank()) {
-            log.error("analytics.pseudonymisation.secret absent : les pseudonymes ne "
-                    + "seront pas proteges. Renseigner ANALYTICS_PSEUDO_SECRET.");
+        this.secret = secret == null ? "" : secret.trim();
+        exigerUnSecretSolide(this.secret);
+    }
+
+    /**
+     * Refuse de demarrer sans secret SOLIDE (fail-closed).
+     *
+     * <p>Le pseudonyme est tout ce qui protege l'identite du sujet : un HMAC sous
+     * secret vide, trop court, ou laisse a une valeur « a changer » rendrait les
+     * pseudonymes rejouables par quiconque (dictionnaire d'identifiants). On
+     * journalisait seulement, avant — un avertissement qu'un deploiement presse
+     * ignore. On REFUSE desormais : mieux vaut un service qui ne demarre pas qu'un
+     * service qui pseudonymise pour de faux. La prod DOIT fournir
+     * {@code ANALYTICS_PSEUDO_SECRET} ; le defaut dev est un secret local concret,
+     * jamais un marqueur de remplacement.
+     */
+    private static void exigerUnSecretSolide(String secret) {
+        if (secret.length() < LONGUEUR_MIN) {
+            throw new IllegalStateException(
+                    "analytics.pseudonymisation.secret absent ou trop court (< " + LONGUEUR_MIN
+                    + " caracteres) : refus de demarrer. Renseigner ANALYTICS_PSEUDO_SECRET.");
+        }
+        String minuscule = secret.toLowerCase(java.util.Locale.ROOT);
+        for (String marqueur : List.of("changer", "change-me", "changeme", "placeholder",
+                "a-definir", "todo", "xxxx")) {
+            if (minuscule.contains(marqueur)) {
+                throw new IllegalStateException(
+                        "analytics.pseudonymisation.secret est un marqueur de remplacement « "
+                        + marqueur + " » : refus de demarrer. Fournir un vrai secret via "
+                        + "ANALYTICS_PSEUDO_SECRET.");
+            }
         }
     }
 

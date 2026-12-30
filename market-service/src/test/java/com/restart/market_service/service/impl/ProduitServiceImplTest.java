@@ -760,4 +760,69 @@ class ProduitServiceImplTest {
                     .verifyComplete();
         }
     }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Categories par identifiants (projection analytics)")
+    class CategoriesParIds {
+
+        /**
+         * Une liste vide ne devient jamais un {@code IN ()} : court-circuit.
+         */
+        @Test
+        @DisplayName("liste vide : court-circuit, le depot n'est pas interroge")
+        void listeVideSansRequete() {
+            StepVerifier.create(service.categoriesParIds(List.of()))
+                    .assertNext(liste -> assertThat(liste).isEmpty())
+                    .verifyComplete();
+
+            verify(produits, never()).findAllById(anyList());
+        }
+
+        /**
+         * La projection rend {@code (produitId, categorieId)} des produits qui
+         * EXISTENT ; un identifiant inconnu (forge) est absent, un produit sans
+         * categorie rend {@code null}.
+         *
+         * <p>Pas de portee, pas de visibilite : c'est le contrat de cette surface
+         * (existence + categorie). On verifie qu'aucun autre champ ne sort.
+         */
+        @Test
+        @DisplayName("projette id+categorie des produits existants ; l'inconnu est absent")
+        void projetteLesExistants() {
+            Produit avecCategorie = new Produit();
+            avecCategorie.setId(UUID.randomUUID());
+            UUID categorie = UUID.randomUUID();
+            avecCategorie.setCategorieId(categorie);
+
+            Produit sansCategorie = new Produit();
+            sansCategorie.setId(UUID.randomUUID());
+            sansCategorie.setCategorieId(null);
+
+            UUID inconnu = UUID.randomUUID(); // forge : findAllById ne le rend pas
+
+            when(produits.findAllById(anyList()))
+                    .thenReturn(Flux.just(avecCategorie, sansCategorie));
+
+            StepVerifier.create(service.categoriesParIds(
+                            List.of(avecCategorie.getId(), sansCategorie.getId(), inconnu)))
+                    .assertNext(liste -> {
+                        assertThat(liste).hasSize(2);
+                        assertThat(liste)
+                                .withFailMessage("La projection doit porter la categorie reelle "
+                                        + "du produit, null si absente, et ignorer l'inconnu : %s", liste)
+                                .anySatisfy(pc -> {
+                                    assertThat(pc.produitId()).isEqualTo(avecCategorie.getId());
+                                    assertThat(pc.categorieId()).isEqualTo(categorie);
+                                })
+                                .anySatisfy(pc -> {
+                                    assertThat(pc.produitId()).isEqualTo(sansCategorie.getId());
+                                    assertThat(pc.categorieId()).isNull();
+                                });
+                        assertThat(liste).noneSatisfy(pc ->
+                                assertThat(pc.produitId()).isEqualTo(inconnu));
+                    })
+                    .verifyComplete();
+        }
+    }
 }

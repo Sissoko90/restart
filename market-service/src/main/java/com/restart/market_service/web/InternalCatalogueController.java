@@ -1,6 +1,8 @@
 package com.restart.market_service.web;
 
+import com.restart.market_service.dto.request.ProjectionCategoriesRequest;
 import com.restart.market_service.dto.request.VisibiliteProduitsRequest;
+import com.restart.market_service.dto.response.ProduitCategorieResponse;
 import com.restart.market_service.dto.response.ProduitResponse;
 import com.restart.market_service.security.ResolveurDePortee;
 import com.restart.market_service.service.IProduitService;
@@ -71,5 +73,27 @@ public class InternalCatalogueController {
     public Mono<List<ProduitResponse>> visibles(@Valid @RequestBody VisibiliteProduitsRequest demande) {
         return portees.pourLeCompteOuAnonyme(demande.authUserId())
                 .flatMap(portee -> produits.visiblesParIds(portee, demande.produitIds()));
+    }
+
+    /**
+     * La projection {@code (produitId, categorieId)} des produits qui EXISTENT
+     * parmi les identifiants soumis.
+     *
+     * <p>Distincte de {@code /visibles} : elle ne resout aucune portee et ne
+     * filtre pas la visibilite. analytics-service s'en sert, hors chemin requete,
+     * pour deux choses — ecarter les identifiants FORGES (un UUID inconnu est
+     * absent du resultat) et deriver la categorie d'un produit de sa fiche plutot
+     * que de l'evenement, non fiable. La reponse n'expose que deux UUID : aucun
+     * nom, prix, photo ni etat de moderation ne fuite. La visibilite reste
+     * revalidee a la lecture, par {@code /visibles}.
+     *
+     * <p>Un POST pour la meme raison que {@code /visibles} : une liste
+     * d'identifiants ne tient pas proprement dans une URL et ne doit pas finir
+     * dans les journaux d'acces.
+     */
+    @PostMapping("/categories")
+    public Mono<List<ProduitCategorieResponse>> categories(
+            @Valid @RequestBody ProjectionCategoriesRequest demande) {
+        return produits.categoriesParIds(demande.produitIds());
     }
 }
