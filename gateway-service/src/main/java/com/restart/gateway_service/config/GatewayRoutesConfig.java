@@ -536,6 +536,23 @@ public class GatewayRoutesConfig {
                 .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
                 .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "payment-service", defaultCircuitBreaker))
             )
+            // Administration de la LOGISTIQUE : flotte (vehicules/livreurs),
+            // validation des dossiers, partenaires, dispatch.
+            //
+            // Meme piege que quotas/settings/payments ci-dessus : sans cette
+            // route, /api/v1/admin/deliveries/** tombe sur la route generale
+            // /api/v1/admin/** -> interface-service, qui ne porte PAS ces chemins
+            // -> 404 (p. ex. /admin/deliveries/fleet/validation/vehicules). On la
+            // place donc AVANT la route generale : la premiere qui correspond gagne.
+            //
+            // PATCH n'est pas route (voir plus bas) : les changements d'etat de
+            // delivery passent par POST.
+            .nest(path("/api/v1/admin/deliveries/**"), builder -> builder
+                .GET("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "delivery-service", defaultCircuitBreaker))
+                .POST("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "delivery-service", defaultCircuitBreaker))
+                .PUT("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "delivery-service", defaultCircuitBreaker))
+                .DELETE("/**", request -> proxyRequestWithCircuitBreaker(request, webClient, "delivery-service", defaultCircuitBreaker))
+            )
             // Administration du SMS : solde chez le fournisseur, et declaration
             // de l'URL de rappel des accuses.
             //
