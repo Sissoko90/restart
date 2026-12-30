@@ -41,6 +41,18 @@ public interface IProduitService {
     /** Une fiche, si la portee la permet. Sinon introuvable. */
     Mono<ProduitResponse> fiche(PorteeDuCatalogue portee, UUID produitId);
 
+    /**
+     * Les produits VISIBLES parmi une liste d'identifiants.
+     *
+     * <p>Sert a revalider une recommandation avant de la rendre : la reco vit
+     * dans un autre service et ne detient pas la regle de visibilite. Elle soumet
+     * ses candidats ; ce service ne rend que ceux que la {@code portee} permet de
+     * voir, enrichis comme une page de catalogue (photos comprises, en un seul
+     * appel media). Un identifiant hors portee est ABSENT du resultat, jamais une
+     * erreur. L'ordre n'est pas significatif : l'appelant reordonne par son score.
+     */
+    Mono<List<ProduitResponse>> visiblesParIds(PorteeDuCatalogue portee, List<UUID> ids);
+
     /** La vitrine du vendeur : ses articles, quel que soit leur etat. */
     Mono<PageResponse<ProduitResponse>> mesProduits(String authUserId, int page, int taille);
 

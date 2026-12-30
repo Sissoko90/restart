@@ -341,6 +341,13 @@ public final class CheminCible {
         // entree, une maintenance d'interface-service couperait l'envoi de
         // notifications — c'est-a-dire le moyen d'annoncer la maintenance.
         SERVICES_PAR_PREFIXE.put("/api/v1/admin/notifications", "notification-service");
+        // L'administration de la LOGISTIQUE (flotte, livreurs, dispatch), routee
+        // vers delivery-service par le RouterFunction. Sans cette entree, une
+        // maintenance de delivery-service laisserait passer /api/v1/admin/deliveries
+        // — ou une maintenance d'interface-service le couperait, le prefixe
+        // retombant sinon sur /api/v1/admin general. AVANT /api/v1/admin, comme les
+        // autres surfaces admin specifiques.
+        SERVICES_PAR_PREFIXE.put("/api/v1/admin/deliveries", "delivery-service");
         // Le /api/v1/admin GENERAL (interface-service) n'est PLUS declare ici :
         // il est applique EN DERNIER par serviceCible() et servicesParPrefixe(),
         // apres les prefixes de base ET les prefixes produit charges depuis la

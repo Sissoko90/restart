@@ -425,6 +425,13 @@ public class JwtWebFilter implements WebFilter {
                 // (prefixe). GET seul en pratique ; l'ecriture reste sous /admin.
                 || path.equals("/api/v1/settings/events")
                 || path.startsWith("/api/v1/settings/events/")
+                // Recommandation d'accueil : lecture anonyme (visiteur non
+                // connecte), meme patron que la banniere/les evenements. Le reste
+                // d'analytics (ingestion /api/v1/analytics, admin) reste authentifie.
+                // La personnalisation n'opere que si un jeton est present ; sans
+                // jeton, analytics-service sert la popularite generique.
+                || path.equals("/api/v1/reco/accueil")
+                || path.equals("/api/v1/reco/populaires")
                 // Seules les sondes de SANTE (et /info, benin) sont publiques a
                 // l'entree : Consul interroge /actuator/health et
                 // /actuator/health/liveness sans jeton. Le `startsWith("/actuator/")`

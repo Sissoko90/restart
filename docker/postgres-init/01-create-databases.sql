@@ -60,3 +60,12 @@ CREATE DATABASE payment_service_db;
 -- delivery stocke des instantanes + numeriques, geo reste proprietaire de la
 -- geometrie, sur son conteneur dedie.
 CREATE DATABASE delivery_service_db;
+
+-- Base de l'analytics (P5 : ingestion d'evenements, faits d'achat, popularite).
+--
+-- Ajoutee avec analytics-service. Meme garde-fou, meme lecon : chaqueBaseEstCreee
+-- refuse le build tant qu'analytics_service_db, nommee dans
+-- analytics-service-dev.yml, manque ici — Flyway echouerait au demarrage sur
+-- « database does not exist ». Sur le postgres PRINCIPAL (comme order/market/
+-- delivery) : PAS de PostGIS, analytics ne stocke aucune geometrie.
+CREATE DATABASE analytics_service_db;

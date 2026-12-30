@@ -1,0 +1,144 @@
+package com.restart.analytics_service.aggregation;
+
+import com.restart.analytics_service.entities.EvenementAnalytique;
+import com.restart.analytics_service.repository.EvenementAnalytiqueRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.ReactiveZSetOperations;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * L'agregation de popularite pondere par type et ne classe que ce qui a un
+ * produit.
+ *
+ * <h2>Ce que ces tests fixent</h2>
+ *
+ * Le score d'un produit n'est pas un simple comptage : un ajout panier (3) pese
+ * plus qu'un clic reco (2), lui-meme plus qu'une vue (1), et une recherche (0,5)
+ * sans produit ne classe rien. Ces poids sont la DEFINITION de la popularite ;
+ * les changer en silence fausserait toutes les reco. On exerce donc un cycle
+ * complet ({@code calculer()}) sur des evenements simules et on inspecte les
+ * scores effectivement ecrits dans le ZSET Redis.
+ *
+ * <h2>Pourquoi mocker Redis</h2>
+ *
+ * Le job ne rend pas ses scores : il les ECRIT. On capture les appels
+ * {@code opsForZSet().add(cle, membre, score)} — c'est la seule facon de voir le
+ * resultat de l'agregation, et accessoirement de verifier qu'un classement vide
+ * efface la cle au lieu d'ecrire du vide.
+ */
+class CalculPopulariteJobTest {
+
+    private final EvenementAnalytiqueRepository evenements =
+            mock(EvenementAnalytiqueRepository.class);
+    private final ReactiveStringRedisTemplate redis = mock(ReactiveStringRedisTemplate.class);
+    @SuppressWarnings("unchecked")
+    private final ReactiveZSetOperations<String, String> zset = mock(ReactiveZSetOperations.class);
+
+    // fenetre 168 h, taille max 100, ttl 120 min (valeurs par defaut de prod).
+    private final CalculPopulariteJob job =
+            new CalculPopulariteJob(evenements, redis, 168, 100, 120);
+
+    private static EvenementAnalytique evt(String type, UUID produit, UUID categorie, String zone) {
+        EvenementAnalytique e = new EvenementAnalytique();
+        e.setType(type);
+        e.setProduitId(produit);
+        e.setCategorieId(categorie);
+        e.setZone(zone);
+        e.setOccurredAt(LocalDateTime.now());
+        return e;
+    }
+
+    @Test
+    @DisplayName("les poids s'additionnent par produit ; une recherche sans produit ne classe rien")
+    void ponderationEtFiltre() {
+        UUID populaire = UUID.randomUUID();   // 1 panier (3) + 1 vue (1) = 4
+        UUID discret = UUID.randomUUID();      // 1 clic reco (2) = 2
+        UUID categorie = UUID.randomUUID();
+
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.just(
+                        evt("ProductAddedToCart", populaire, categorie, "bamako"),
+                        evt("ProductViewed", populaire, categorie, "bamako"),
+                        evt("RecommendationClicked", discret, categorie, "bamako"),
+                        // Sans produit : ne doit rien classer (SearchNoResults pur).
+                        evt("SearchNoResults", null, null, "bamako")));
+
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+
+        StepVerifier.create(job.calculer()).verifyComplete();
+
+        // On reconstitue le classement GLOBAL depuis les appels captures.
+        Map<String, Double> scoresGlobaux = scoresEcrits("populaire:global");
+        assertThat(scoresGlobaux)
+                .withFailMessage("""
+                        Scores globaux ecrits : %s
+
+                        Attendu : le produit avec panier+vue a 4,0 et le produit \
+                        avec un clic reco a 2,0. Si les poids ont change (panier=3, \
+                        clic=2, vue=1), toutes les reco sont faussees.""", scoresGlobaux)
+                .containsEntry(populaire.toString(), 4.0)
+                .containsEntry(discret.toString(), 2.0);
+
+        // Le ZSET global n'a donc QUE deux membres : la recherche sans produit
+        // n'a rien ajoute.
+        assertThat(scoresGlobaux)
+                .withFailMessage("Un evenement sans produit a ete classe : %s", scoresGlobaux)
+                .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("fenetre vide : la cle globale est effacee, jamais remplie de vide")
+    void fenetreVideEffaceLaCle() {
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.empty());
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+
+        StepVerifier.create(job.calculer()).verifyComplete();
+
+        // Un classement vide EFFACE la cle (ancien classement perime), et n'ecrit
+        // aucun membre : sinon la reco servirait un top obsolete indefiniment.
+        verify(redis).delete(eq("populaire:global"));
+        verify(zset, never()).add(anyString(), anyString(), any(Double.class));
+    }
+
+    /** Les scores effectivement ecrits dans une cle ZSET, lus depuis les mocks. */
+    private Map<String, Double> scoresEcrits(String cle) {
+        ArgumentCaptor<String> cles = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> membres = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Double> scores = ArgumentCaptor.forClass(Double.class);
+        verify(zset, org.mockito.Mockito.atLeast(0))
+                .add(cles.capture(), membres.capture(), scores.capture());
+
+        Map<String, Double> resultat = new HashMap<>();
+        for (int i = 0; i < cles.getAllValues().size(); i++) {
+            if (cle.equals(cles.getAllValues().get(i))) {
+                resultat.put(membres.getAllValues().get(i), scores.getAllValues().get(i));
+            }
+        }
+        return resultat;
+    }
+}

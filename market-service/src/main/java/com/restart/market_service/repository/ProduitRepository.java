@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -112,6 +113,31 @@ public interface ProduitRepository extends ReactiveCrudRepository<Produit, UUID>
             + "WHERE p.id = :id AND " + PorteeDuCatalogue.CLAUSE_SQL)
     Mono<Produit> parIdentifiantVisible(UUID id, boolean administrateur, UUID boutiqueId,
                                         boolean professionnel, String pays);
+
+    /**
+     * Les produits d'une LISTE d'identifiants, filtres par la meme portee.
+     *
+     * <h3>Pourquoi un lot, et par la MEME clause</h3>
+     *
+     * La recommandation propose des candidats populaires qu'il faut revalider
+     * avant de les rendre : un produit supprime, en attente de moderation, ou
+     * d'une boutique suspendue ne doit JAMAIS apparaitre dans un rail. La reco vit
+     * dans un autre service ; sans ce point d'entree, elle recopierait la regle de
+     * visibilite — exactement ce que {@link PorteeDuCatalogue} interdit.
+     *
+     * <p>Elle passe donc par {@link PorteeDuCatalogue#CLAUSE_SQL}, la clause
+     * unique, comme {@link #catalogue} et {@link #parIdentifiantVisible}. Un
+     * identifiant dont la portee ne permet pas la vue est simplement ABSENT du
+     * resultat — jamais une erreur : une liste de candidats peut legitimement
+     * contenir un produit devenu invisible depuis le dernier calcul.
+     *
+     * <p>L'ordre du resultat n'est pas significatif : l'appelant reordonne par son
+     * score de popularite.
+     */
+    @Query("SELECT p.* FROM produit p JOIN boutique b ON b.id = p.boutique_id "
+            + "WHERE p.id IN (:ids) AND " + PorteeDuCatalogue.CLAUSE_SQL)
+    Flux<Produit> parIdentifiantsVisibles(Collection<UUID> ids, boolean administrateur,
+                                          UUID boutiqueId, boolean professionnel, String pays);
 
     /** La vitrine d'une boutique, telle que son proprietaire la voit. */
     @Query("SELECT * FROM produit WHERE boutique_id = :boutiqueId "

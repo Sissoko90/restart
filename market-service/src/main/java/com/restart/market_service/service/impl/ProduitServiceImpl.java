@@ -176,6 +176,23 @@ public class ProduitServiceImpl implements IProduitService {
     }
 
     @Override
+    public Mono<List<ProduitResponse>> visiblesParIds(PorteeDuCatalogue portee, List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            // Pas de requete IN () : une liste de candidats vide rend une liste
+            // vide, jamais une erreur SQL.
+            return Mono.just(List.of());
+        }
+        // Meme clause de visibilite et meme enrichissement « liste » que le
+        // catalogue (fiche = false : photos, sans variantes ni caracteristiques).
+        // La portee decide ce qui est visible ; un candidat hors portee est
+        // simplement absent.
+        return produits.parIdentifiantsVisibles(ids, portee.administrateur(), portee.boutiqueId(),
+                        portee.professionnel(), portee.pays())
+                .collectList()
+                .flatMap(liste -> enrichir(liste, false, portee));
+    }
+
+    @Override
     public Mono<PageResponse<ProduitResponse>> mesProduits(String authUserId, int page,
                                                            int taille) {
         return maBoutique(authUserId)

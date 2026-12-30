@@ -1,0 +1,88 @@
+package com.restart.analytics_service.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.restart.analytics_service.client.ClientSettingConsentement;
+import com.restart.analytics_service.dto.request.EvenementRequest;
+import com.restart.analytics_service.entities.EvenementAnalytique;
+import com.restart.analytics_service.eventcatalog.CatalogueEvenements;
+import com.restart.analytics_service.eventcatalog.TypeEvenement;
+import com.restart.analytics_service.repository.EvenementAnalytiqueRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+
+/**
+ * Ingestion d'un evenement comportemental : valider → gate consentement →
+ * pseudonymiser → ecrire. Entierement non-bloquant.
+ *
+ * <h2>L'ordre compte, et le gate est fail-closed</h2>
+ *
+ * On valide le type D'ABORD (un type inconnu est un 400, pas un silence), puis on
+ * demande le consentement {@code analytics}. Refuse ou incertain → on NE stocke
+ * RIEN et on rend {@code false} (le controleur repond 202 : « recu, non
+ * conserve »). Accorde → on ecrit l'evenement pseudonymise.
+ */
+@Service
+@Slf4j
+public class IngestionService {
+
+    private final CatalogueEvenements catalogue;
+    private final PseudonymisationService pseudo;
+    private final ClientSettingConsentement consentement;
+    private final EvenementAnalytiqueRepository evenements;
+    private final ObjectMapper objectMapper;
+
+    public IngestionService(CatalogueEvenements catalogue,
+                            PseudonymisationService pseudo,
+                            ClientSettingConsentement consentement,
+                            EvenementAnalytiqueRepository evenements,
+                            ObjectMapper objectMapper) {
+        this.catalogue = catalogue;
+        this.pseudo = pseudo;
+        this.consentement = consentement;
+        this.evenements = evenements;
+        this.objectMapper = objectMapper;
+    }
+
+    /**
+     * @return {@code true} si l'evenement a ete stocke, {@code false} s'il a ete
+     *         ignore (consentement refuse/incertain)
+     */
+    public Mono<Boolean> ingerer(EvenementRequest requete, String authUserId) {
+        // fromCallable : la validation (pure memoire) propage son RefusExplique en
+        // signal d'erreur, capte par GlobalExceptionHandler (400).
+        return Mono.fromCallable(() -> catalogue.valider(requete))
+                .flatMap(type -> consentement.analytiqueAccorde(authUserId)
+                        .flatMap(accorde -> {
+                            if (!accorde) {
+                                log.debug("Evenement {} ignore : consentement analytics non accorde",
+                                        type.libelle());
+                                return Mono.just(false);
+                            }
+                            return ecrire(requete, type, authUserId).thenReturn(true);
+                        }));
+    }
+
+    private Mono<EvenementAnalytique> ecrire(EvenementRequest requete, TypeEvenement type,
+                                             String authUserId) {
+        return Mono.fromCallable(() -> {
+            EvenementAnalytique e = new EvenementAnalytique();
+            e.setType(type.libelle());
+            e.setSujetPseudonyme(pseudo.pseudonymiser(authUserId));
+            e.setProduitId(requete.produitId());
+            e.setCategorieId(requete.categorieId());
+            e.setBoutiqueId(requete.boutiqueId());
+            e.setZone(requete.zone());
+            e.setSessionId(requete.sessionId());
+            e.setOccurredAt(requete.occurredAt() == null
+                    ? LocalDateTime.now()
+                    : LocalDateTime.ofInstant(requete.occurredAt(), ZoneOffset.UTC));
+            e.setPayload(requete.payload() == null ? null
+                    : objectMapper.writeValueAsString(requete.payload()));
+            return e;
+        }).flatMap(evenements::save);
+    }
+}

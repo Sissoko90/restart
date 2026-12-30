@@ -1,0 +1,173 @@
+# ==========================================
+# ANALYTICS SERVICE - Configuration DEV
+# ==========================================
+# Le cerveau analytics (P5, incrément 1) : ingestion d'evenements (sous
+# consentement), faits d'achat (order.paid), popularite pre-calculee, reco
+# honnete (revalidee market) et synthese admin. JAMAIS une dependance critique.
+# Base PostgreSQL dediee sur le postgres PRINCIPAL (comme order/market/delivery)
+# — PAS de PostGIS.
+# ==========================================
+
+server:
+  port: 8096
+
+spring:
+  application:
+    name: analytics-service
+  cloud:
+    consul:
+      discovery:
+        health-check-path: /actuator/health
+
+  # ==========================================
+  # BASE — PostgreSQL via R2DBC (reactif, non-bloquant)
+  # ==========================================
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_ANALYTICS:analytics_service_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      validation-query: SELECT 1
+
+  # ==========================================
+  # SCHEMA — Flyway (JDBC, au demarrage seulement, jamais sur le chemin requete)
+  # ==========================================
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME_ANALYTICS:analytics_service_db}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+  # Kafka : consomme order.paid (fait d'achat) et user.erasure.requested ;
+  # publie l'accuse user.erasure.completed. group-id propre a analytics.
+  kafka:
+    consumer:
+      group-id: analytics-service-group-dev
+
+  # ==========================================
+  # REDIS — classements chauds (ZSET populaire:*) + cache consentement court
+  # ==========================================
+  # Base DEDIEE (database 6 ; 0=gateway, 3=interface/security, 5=delivery deja
+  # pris). Cles prefixees `populaire:*` et `analytics:consent:*`.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${ANALYTICS_REDIS_DB:6}
+      timeout: 2s
+
+  # OAuth2 Resource Server — autorite JWT = interface-service (JWKS)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8088}
+          jwk-set-uri: ${JWKS_URL:http://localhost:8088/dev/.well-known/jwks.json}
+
+# ==========================================
+# JWT — validation (emetteur + audience propres a analytics-service)
+# ==========================================
+jwt:
+  issuer: interface-service
+  audience: analytics-service
+
+# ==========================================
+# Securite de passerelle (signature HMAC, provenance passerelle)
+# ==========================================
+gateway:
+  secret:
+    key: ${GATEWAY_SECRET_KEY}
+
+# Le secret inter-services (X-Internal-Secret). Hors application-dev.yml partage,
+# on l'ancre ici pour que ClientMarketStock et la surface /internal l'aient.
+security:
+  internal-secret: ${INTERNAL_SERVICE_SECRET:}
+
+# ==========================================
+# Pseudonymisation — HMAC-SHA256(authUserId). STABLE : permet erasure/export.
+# ==========================================
+# Un secret different casserait la correspondance des pseudonymes deja ecrits.
+analytics:
+  pseudonymisation:
+    secret: ${ANALYTICS_PSEUDO_SECRET:analytics-pseudo-dev-a-changer-en-prod}
+  # Consentement : cache Redis court pour absorber la rafale d'une session.
+  consentement:
+    cache-ttl-secondes: ${ANALYTICS_CONSENT_TTL:60}
+  # Popularite : fenetre glissante, cadence du job, taille et TTL des classements.
+  popularite:
+    fenetre-heures: ${ANALYTICS_POP_FENETRE_H:168}
+    relais-ms: ${ANALYTICS_POP_RELAIS_MS:60000}
+    delai-initial-ms: ${ANALYTICS_POP_DELAI_INIT_MS:15000}
+    taille-max: ${ANALYTICS_POP_TAILLE:100}
+    ttl-minutes: ${ANALYTICS_POP_TTL_MIN:120}
+  # Reco : taille rendue, sur-echantillonnage (pour survivre au filtrage market),
+  # validite de la liste cote client.
+  reco:
+    top-k: ${ANALYTICS_RECO_TOPK:12}
+    surechantillon: ${ANALYTICS_RECO_SUR:4}
+    validite-minutes: ${ANALYTICS_RECO_VALIDITE:10}
+  # Synthese admin : analytics ne federe PAS les stats des autres services (leurs
+  # endpoints /admin exigent la signature de la passerelle, absente d'un appel
+  # inter-services). Elle sert ses PROPRES signaux (evenements, faits d'achat,
+  # popularite), agreges en base ou lus dans Redis. Aucune URL sortante requise.
+
+# ==========================================
+# Dependances sortantes
+# ==========================================
+# market-service : revalidation de disponibilite (ClientMarketStock, /internal,
+# WebClient NON equilibre -> URL ABSOLUE directe + X-Internal-Secret).
+market-service:
+  url: ${MARKET_SERVICE_URL:http://localhost:8092}
+  timeout-seconds: 5
+
+# setting-service : gate consentement (ClientSettingConsentement, @LoadBalanced
+# -> nom de service Consul).
+setting-service:
+  url: ${SETTING_SERVICE_URL:http://setting-service}
+  timeout-seconds: 3
+
+# ==========================================
+# Resilience des appels sortants (disjoncteur pose au point d'appel)
+# ==========================================
+resilience:
+  sortant:
+    taux-echec-pourcent: 50
+    fenetre-appels: 10
+    appels-minimum: 5
+    attente-ouvert-secondes: 30
+
+logging:
+  level:
+    com.restart.analytics_service: DEBUG
+
+management:
+  server:
+    port: 18096
+  endpoints:
+    web:
+      exposure:
+        include: health,info,refresh,prometheus
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: diskSpace,r2dbc
+        liveness:
+          include: ping
+  health:
+    r2dbc:
+      enabled: true
+
+cors:
+  allowed-origins: http://localhost:3000,http://localhost:8080,http://localhost:8081,http://localhost:4200,http://localhost:5173
+  allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
+  allowed-headers: Authorization,Content-Type,Accept,X-Requested-With,X-XSRF-TOKEN,X-Secret-Key
+  exposed-headers: Authorization,X-Total-Count
+  allow-credentials: true
+  max-age: 3600

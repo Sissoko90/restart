@@ -104,6 +104,13 @@
 		<module>payment-service</module>
 		<module>geo-service</module>
 		<module>delivery-service</module>
+		<!--
+		  analytics-service : le « cerveau » transversal (stats + recommandation),
+		  dernier chantier du plan directeur (P5). Entre dans le reacteur DES SA
+		  CREATION, en vraie coquille WebFlux/R2DBC (pas un squelette) : jamais une
+		  dependance critique d'un service metier, tout calcul hors chemin requete.
+		-->
+		<module>analytics-service</module>
 	</modules>
 
 	<properties>

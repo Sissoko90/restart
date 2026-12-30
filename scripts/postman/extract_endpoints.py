@@ -35,6 +35,10 @@ SERVICES = {
     # les autres, chaqueServiceEstAppelable refusant le build tant qu'un service
     # a endpoints n'y figure pas.
     "geo-service": ("geo_service", 8084),
+    # Le cerveau analytics (P5) : ingestion d'evenements, recommandation, synthese
+    # admin. Inscrit ici au meme titre que les autres, chaqueServiceEstAppelable
+    # refusant le build tant qu'un service a endpoints n'y figure pas.
+    "analytics-service": ("analytics_service", 8096),
 }
 
 METHOD_ANNOTATIONS = {

@@ -83,6 +83,16 @@ gateway:
       # HMAC comme toute route. Voir JwtWebFilter.isPublicPath + SecurityConfig.
       - chemin: /api/v1/partner
         service: delivery-service
+      # analytics-service (P5) : routes produit (ce service agrege/sert CE projet).
+      # /reco = recommandation ; /analytics = ingestion d'evenements ; admin/analytics
+      # = synthese admin. La lecture reco d'accueil est rendue publique au JWT dans
+      # JwtWebFilter.isPublicPath (visiteur non connecte) ; le reste est authentifie.
+      - chemin: /api/v1/admin/analytics
+        service: analytics-service
+      - chemin: /api/v1/analytics
+        service: analytics-service
+      - chemin: /api/v1/reco
+        service: analytics-service
 
   # ------------------------------------------------------------------
   # Scopes OAuth2 « machine a machine » (flot client_credentials)

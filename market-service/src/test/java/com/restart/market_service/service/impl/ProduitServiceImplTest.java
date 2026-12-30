@@ -687,4 +687,77 @@ class ProduitServiceImplTest {
             verify(produits, never()).save(any());
         }
     }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Visibles par identifiants (reco analytics)")
+    class VisiblesParIds {
+
+        /**
+         * Une liste de candidats vide ne doit jamais devenir un {@code IN ()}.
+         *
+         * <p>analytics envoie les identifiants d'un classement de popularite a
+         * revalider. Au demarrage (base neuve) ce classement peut etre vide. Une
+         * requete {@code ... WHERE id IN ()} est une erreur SQL : le court-circuit
+         * rend la liste vide SANS toucher au depot.
+         */
+        @Test
+        @DisplayName("liste vide : court-circuit, le depot n'est pas interroge")
+        void listeVideSansRequete() {
+            var portee = new PorteeDuCatalogue("u-1", "ML", null, false, false);
+
+            StepVerifier.create(service.visiblesParIds(portee, List.of()))
+                    .assertNext(liste -> assertThat(liste).isEmpty())
+                    .verifyComplete();
+
+            verify(produits, never()).parIdentifiantsVisibles(anyList(), anyBoolean(),
+                    any(), anyBoolean(), any());
+        }
+
+        /**
+         * La portee ENTIERE atteint la clause de visibilite.
+         *
+         * <p>C'est la meme exigence que pour le catalogue : si l'un des quatre
+         * champs (administrateur, boutique, professionnel, pays) etait perdu en
+         * route, la reco pourrait recommander un article hors portee. La regle de
+         * visibilite reste celle de market (seul detenteur) ; ce chemin ne fait que
+         * la rejouer sur un sous-ensemble d'identifiants.
+         */
+        @Test
+        @DisplayName("transmet la portee entiere au depot et rend les cartes visibles")
+        void porteeTransmise() {
+            var portee = new PorteeDuCatalogue("u-1", "ML", MA_BOUTIQUE, true, false);
+            Produit visible = approuve();
+            UUID id = visible.getId();
+            when(produits.parIdentifiantsVisibles(anyList(), anyBoolean(), any(),
+                    anyBoolean(), any())).thenReturn(Flux.just(visible));
+
+            StepVerifier.create(service.visiblesParIds(portee, List.of(id)))
+                    .assertNext(liste -> assertThat(liste).hasSize(1))
+                    .verifyComplete();
+
+            // administrateur=false, boutiqueId=MA_BOUTIQUE, professionnel=true, pays="ML".
+            verify(produits).parIdentifiantsVisibles(eq(List.of(id)), eq(false),
+                    eq(MA_BOUTIQUE), eq(true), eq("ML"));
+        }
+
+        /**
+         * Un identifiant que la clause de visibilite ecarte est simplement ABSENT.
+         *
+         * <p>Si analytics demande dix produits et que la portee n'en laisse voir
+         * aucun (mauvais pays, tous en moderation), la reponse est une liste vide,
+         * jamais une erreur : la reco se replie alors sur rien a afficher.
+         */
+        @Test
+        @DisplayName("aucun visible : liste vide, pas d'erreur")
+        void aucunVisible() {
+            var portee = new PorteeDuCatalogue("u-1", "SN", null, false, false);
+            when(produits.parIdentifiantsVisibles(anyList(), anyBoolean(), any(),
+                    anyBoolean(), any())).thenReturn(Flux.empty());
+
+            StepVerifier.create(service.visiblesParIds(portee, List.of(UUID.randomUUID())))
+                    .assertNext(liste -> assertThat(liste).isEmpty())
+                    .verifyComplete();
+        }
+    }
 }

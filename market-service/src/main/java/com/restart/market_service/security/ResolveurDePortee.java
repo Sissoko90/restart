@@ -217,6 +217,31 @@ public class ResolveurDePortee {
         return calculer(authUserId);
     }
 
+    /**
+     * La portee d'un compte NOMME, ou la portee ANONYME si l'identifiant manque.
+     *
+     * <h3>Pourquoi une variante tolerante a l'anonyme</h3>
+     *
+     * {@link #pourLeCompte(String)} refuse un identifiant vide, et c'est juste
+     * pour {@code /decrire} : afficher un panier suppose un acheteur. La
+     * revalidation d'un rail de recommandation, elle, peut venir d'un VISITEUR
+     * sans compte — la vitrine est publique. Un identifiant absent n'y est donc
+     * pas une erreur mais le cas anonyme, dont la portee est la plus etroite qui
+     * existe ({@link #porteeAnonyme()}, pays par defaut, aucune boutique).
+     *
+     * <p>Comme {@link #couranteVitrine()}, cette resolution n'accorde JAMAIS la
+     * derogation administrateur : un rail est un etalage, et un administrateur y
+     * voit ce qu'un client voit — jamais un article en attente de moderation.
+     * {@code pourLeCompte} passe par {@code calculer}, qui n'applique pas la
+     * derogation ; l'anonyme non plus. Les deux branches restent donc « vitrine ».
+     */
+    public Mono<PorteeDuCatalogue> pourLeCompteOuAnonyme(String authUserId) {
+        if (authUserId == null || authUserId.isBlank()) {
+            return Mono.just(porteeAnonyme());
+        }
+        return calculer(authUserId);
+    }
+
     private Mono<PorteeDuCatalogue> calculer(String authUserId) {
         Mono<Optional<Boutique>> boutique = boutiques.findByAuthUserId(authUserId)
                 .map(Optional::of)

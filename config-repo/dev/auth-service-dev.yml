@@ -325,6 +325,8 @@ export:
       url: ${GEO_SERVICE_URL:http://localhost:8084}
     - name: delivery-service
       url: ${DELIVERY_SERVICE_URL:http://localhost:8095}
+    - name: analytics-service
+      url: ${ANALYTICS_SERVICE_URL:http://localhost:8096}
 
 # ==========================================
 # EMAIL CONFIGURATION (SMTP)
