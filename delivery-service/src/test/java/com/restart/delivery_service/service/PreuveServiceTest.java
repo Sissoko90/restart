@@ -1,8 +1,11 @@
 package com.restart.delivery_service.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.restart.commons.livraison.LivraisonTopics;
 import com.restart.delivery_service.client.ClientNotification;
 import com.restart.delivery_service.entities.Livraison;
 import com.restart.delivery_service.entities.Livreur;
+import com.restart.delivery_service.entities.OutboxMessage;
 import com.restart.delivery_service.entities.Preuve;
 import com.restart.delivery_service.enums.RoleDeTransition;
 import com.restart.delivery_service.enums.StatutLivraison;
@@ -10,16 +13,23 @@ import com.restart.delivery_service.enums.TypePreuve;
 import com.restart.delivery_service.exception.DeliveryException;
 import com.restart.delivery_service.repository.LivraisonRepository;
 import com.restart.delivery_service.repository.LivreurRepository;
+import com.restart.delivery_service.repository.OutboxRepository;
 import com.restart.delivery_service.repository.PreuveRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.ReactiveTransaction;
+import org.springframework.transaction.ReactiveTransactionManager;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,6 +67,7 @@ class PreuveServiceTest {
     private LivreurRepository livreurs;
     private MachineDeLivraison machine;
     private ClientNotification notifications;
+    private OutboxRepository outbox;
     private PreuveService service;
 
     private UUID deliveryId;
@@ -69,11 +80,36 @@ class PreuveServiceTest {
         livreurs = mock(LivreurRepository.class);
         machine = mock(MachineDeLivraison.class);
         notifications = mock(ClientNotification.class);
+        outbox = mock(OutboxRepository.class);
+
+        // Un gestionnaire de transaction « passe-plat » : la transaction ciblée du
+        // chemin de succès (remiseTx) laisse simplement passer son contenu, sans
+        // vraie base. Suffisant pour les tests unitaires (on vérifie les écritures,
+        // pas l'atomicité réelle, qui est garantie par Spring en intégration).
+        ReactiveTransactionManager txManager = mock(ReactiveTransactionManager.class);
+        when(txManager.getReactiveTransaction(any()))
+                .thenReturn(Mono.just(mock(ReactiveTransaction.class)));
+        when(txManager.commit(any())).thenReturn(Mono.empty());
+        when(txManager.rollback(any())).thenReturn(Mono.empty());
+
+        // findAndRegisterModules() : même configuration qu'en production (JSR-310),
+        // pour que l'horodatage Instant de l'événement soit sérialisable.
         service = new PreuveService(livraisons, preuves, livreurs, machine, notifications,
+                outbox, new ObjectMapper().findAndRegisterModules(), txManager,
                 6, 120, PLAFOND);
 
         deliveryId = UUID.randomUUID();
         livreurId = UUID.randomUUID();
+    }
+
+    /** L'empreinte SHA-256 hex d'un code, telle que la calcule le service. */
+    private static String empreinte(String code) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(code.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Une mission EN_LIVRAISON affectée au livreur {@code livreurId}. */
@@ -224,6 +260,90 @@ class PreuveServiceTest {
                     .verify();
 
             verify(machine, never()).faireAvancer(any(), any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("La remise : un code juste avance la mission ET prévient la commande")
+    class Remise {
+
+        private final UUID commandeId = UUID.randomUUID();
+
+        private Livraison missionAvecCommande(StatutLivraison statut) {
+            Livraison m = missionEnLivraison();
+            m.setStatut(statut);
+            m.setCommandeId(commandeId);
+            return m;
+        }
+
+        /**
+         * Le cœur du pont retour : à la bonne saisie de l'OTP, la mission passe
+         * {@code LIVREE} ET un événement est écrit dans l'OUTBOX pour faire avancer
+         * la COMMANDE (c'est lui qui ouvrira la fenêtre de retour de l'acheteur).
+         * On fige le topic, la clé de partition (identifiant de commande) et le
+         * contenu (statut {@code LIVREE}).
+         */
+        @Test
+        @DisplayName("code juste → mission LIVREE, preuve validée et outbox vers la commande")
+        void codeJusteAvanceEtPublie() {
+            when(livraisons.findById(eq(deliveryId)))
+                    .thenReturn(Mono.just(missionAvecCommande(StatutLivraison.EN_LIVRAISON)));
+            when(livreurs.findById(eq(livreurId))).thenReturn(Mono.just(livreurDont("titulaire")));
+            when(preuves.findByDeliveryIdAndType(eq(deliveryId), eq(TypePreuve.OTP)))
+                    .thenReturn(Mono.just(preuveOuverteAvecHash(empreinte("654321"))));
+            when(preuves.reserverTentative(any(UUID.class), eq(PLAFOND))).thenReturn(Mono.just(1));
+            when(machine.faireAvancer(any(), eq(StatutLivraison.LIVREE), any(), any(), any()))
+                    .thenReturn(Mono.just(missionAvecCommande(StatutLivraison.LIVREE)));
+            when(preuves.marquerValidee(any(UUID.class))).thenReturn(Mono.just(1));
+            when(outbox.save(any(OutboxMessage.class)))
+                    .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+            StepVerifier.create(service.verifierEtRemettre(deliveryId, "654321", "titulaire",
+                            RoleDeTransition.LIVREUR))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(machine).faireAvancer(any(), eq(StatutLivraison.LIVREE), any(), any(), any());
+            verify(preuves).marquerValidee(any(UUID.class));
+
+            ArgumentCaptor<OutboxMessage> capture = ArgumentCaptor.forClass(OutboxMessage.class);
+            verify(outbox).save(capture.capture());
+            OutboxMessage ecrit = capture.getValue();
+            assertThat(ecrit.getTopic()).isEqualTo(LivraisonTopics.LIVRAISON_STATUT);
+            assertThat(ecrit.getCle()).isEqualTo(commandeId.toString());
+            assertThat(ecrit.getAggregateType()).isEqualTo("livraison");
+            assertThat(ecrit.getPayload())
+                    .contains(commandeId.toString())
+                    .contains("LIVREE");
+        }
+
+        /**
+         * Une mission SANS commande rattachée (cas limite) : la remise réussit, mais
+         * on n'écrit RIEN dans l'outbox — il n'y a pas de commande à faire avancer.
+         */
+        @Test
+        @DisplayName("mission sans commande → remise sans écriture outbox")
+        void sansCommandeAucunePublication() {
+            Livraison sansCommande = missionEnLivraison();
+            sansCommande.setCommandeId(null);
+            when(livraisons.findById(eq(deliveryId))).thenReturn(Mono.just(sansCommande));
+            when(livreurs.findById(eq(livreurId))).thenReturn(Mono.just(livreurDont("titulaire")));
+            when(preuves.findByDeliveryIdAndType(eq(deliveryId), eq(TypePreuve.OTP)))
+                    .thenReturn(Mono.just(preuveOuverteAvecHash(empreinte("654321"))));
+            when(preuves.reserverTentative(any(UUID.class), eq(PLAFOND))).thenReturn(Mono.just(1));
+            Livraison livreeSansCommande = missionEnLivraison();
+            livreeSansCommande.setStatut(StatutLivraison.LIVREE);
+            livreeSansCommande.setCommandeId(null);
+            when(machine.faireAvancer(any(), eq(StatutLivraison.LIVREE), any(), any(), any()))
+                    .thenReturn(Mono.just(livreeSansCommande));
+            when(preuves.marquerValidee(any(UUID.class))).thenReturn(Mono.just(1));
+
+            StepVerifier.create(service.verifierEtRemettre(deliveryId, "654321", "titulaire",
+                            RoleDeTransition.LIVREUR))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(outbox, never()).save(any());
         }
     }
 }

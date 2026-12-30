@@ -139,7 +139,9 @@ public class LivraisonStatutListener {
                 .doOnSuccess(v -> record.receiverOffset().acknowledge());
     }
 
-    private Mono<Void> traiter(LivraisonStatutEvent event) {
+    // Package-privé (et non private) pour être exercé directement par le test
+    // unitaire, sans brancher un vrai KafkaReceiver.
+    Mono<Void> traiter(LivraisonStatutEvent event) {
         StatutCommande cible = cible(event.statut());
         if (cible == null) {
             // Statut de livraison qu'on ne traduit pas en statut de commande.
