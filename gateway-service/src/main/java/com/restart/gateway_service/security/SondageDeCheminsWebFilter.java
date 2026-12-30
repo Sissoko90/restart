@@ -3,7 +3,6 @@ package com.restart.gateway_service.security;
 import com.restart.gateway_service.routing.CheminCible;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
@@ -26,41 +25,38 @@ import java.util.Set;
  * scanner reçoit <b>401 pour tout chemin admin</b>, réel ou inventé — il ne
  * distingue rien. Trouver un chemin n'est pas y entrer.
  *
- * <h2>Ce que ce filtre attrape, sur les chemins NON ROUTÉS</h2>
+ * <h2>On ne compte QUE le 404 sur un chemin NON ROUTÉ, et pourquoi pas le 401</h2>
  *
- * La valeur réside dans le scan des chemins non routés — {@code /wp-login.php},
- * {@code /.env}, {@code /.git/config}, {@code /phpmyadmin}… — dont les
- * dictionnaires sont remplis. Sur un tel chemin ({@code CheminCible.serviceCible
- * == null}), deux statuts trahissent un scan :
+ * Le seul signal compté est un <b>404 sur un chemin non routé</b>
+ * ({@code CheminCible.serviceCible == null}) : {@code /wp-login.php},
+ * {@code /.env}, {@code /.git/config}… par un client <b>authentifié</b> (son
+ * jeton passe l'authentification, mais aucune route ne correspond). Ce signal
+ * est sûr :
  *
  * <ul>
- *   <li><b>404</b> : un client <b>authentifié</b> qui vise un chemin inconnu
- *       (son jeton passe l'authentification, mais aucune route ne correspond).</li>
- *   <li><b>401 ANONYME</b> : un scanner <b>sans jeton</b>. Comme
- *       {@code anyExchange().authenticated()} s'applique avant le routage, une
- *       requête anonyme sur un chemin non routé reçoit 401, pas 404 — c'est le
- *       cas le plus courant d'un gobuster, et ne pas le compter viderait le
- *       filtre de son sens. On exige l'ABSENCE d'en-tête {@code Authorization}
- *       pour ce 401 : un jeton expiré d'un utilisateur légitime en porte un (et
- *       vise de toute façon des chemins routés), donc il n'est jamais compté.</li>
+ *   <li><b>Non forçable.</b> Produire un 404 exige un jeton valide ; sans jeton
+ *       on reçoit 401. Or un navigateur n'attache JAMAIS le jeton Bearer d'une
+ *       victime à une requête cross-origin (l'API est sans cookie de session).
+ *       Un attaquant ne peut donc pas faire émettre à une victime le 404
+ *       authentifié qui la ferait bannir.</li>
+ *   <li><b>Sans faux positif.</b> Un client légitime authentifié n'appelle
+ *       jamais un chemin non routé. Un 404 <b>métier</b> (produit supprimé, id
+ *       inconnu) arrive sur une route CONNUE : exclu par la garde « non routé ».</li>
  * </ul>
  *
- * Ne sont PAS comptés : le 404/401 <b>métier</b> sur une route connue (produit
- * supprimé, session expirée sur {@code /users/me}…), le 403 (geo-blocage
- * forgeable) et le 429 (déjà compté par {@code RedisRateLimitWebFilter}).
- *
- * <h2>Le cross-site est entièrement écarté, et c'est assumé</h2>
- *
- * {@code Sec-Fetch-Site: cross-site} fait passer la requête sans la compter.
- * Sinon un attaquant ferait, depuis une page tierce, charger par le navigateur
- * d'une victime des URL inconnues ({@code <img src=…>}) et ferait bannir l'IP de
- * la <b>victime</b> — un déni de service retourné contre un innocent. Le prix de
- * cette protection : un scanner qui FORGE cet en-tête échappe à ce filtre
- * précis. C'est un tradeoff délibéré, et il est tenable — le contrôle échoue
- * vers le NON-bannissement d'innocents, le scan rapide reste arrêté par le
- * rate-limiter (429 → liste noire), et la surface admin reste gardée par
- * l'authentification. On ne construit pas de second compteur « cross-site » :
- * disproportionné pour un durcissement d'appoint.
+ * <p><b>Le 401 anonyme n'est volontairement PAS compté.</b> Ce serait le cas le
+ * plus courant d'un gobuster (requête sans jeton → 401 avant routage), mais le
+ * compter serait une arme : une page tierce peut forcer le navigateur d'une
+ * victime à émettre des requêtes anonymes ({@code <img src=…>}) vers des chemins
+ * inconnus, et ces requêtes forcées sont <b>indistinguables</b> d'un scan
+ * anonyme — même absence de jeton, en-tête {@code Sec-Fetch-Site} contournable
+ * ({@code same-site}), {@code Referer} supprimable. Bannir sur ce signal ferait
+ * tomber des innocents partageant une IP (NAT). Entre « rater le scanner
+ * anonyme » et « bannir une victime », on choisit de ne pas punir l'innocent :
+ * l'énumération anonyme ne fuit rien (401 uniforme, chemins déjà publics via le
+ * SPA) et son volume est pris par {@code RedisRateLimitWebFilter} (429 → liste
+ * noire). Le 403 (geo-blocage forgeable) et le 429 (déjà compté) sont exclus de
+ * même.
  *
  * <h2>Le chemin d'erreur aussi</h2>
  *
@@ -83,10 +79,16 @@ public class SondageDeCheminsWebFilter implements WebFilter {
     static final String MOTIF = "sondage-de-chemins";
 
     /**
-     * 404 (sondage authentifié) et 401 (scanner anonyme). Le 401 n'est compté
-     * que SANS en-tête {@code Authorization} — voir {@link #apresStatut}.
+     * 404 seul. Le 401 est exclu même s'il est configuré — il est forçable
+     * cross-origin, voir la javadoc.
      */
-    static final Set<Integer> STATUTS_PAR_DEFAUT = Set.of(401, 404);
+    static final Set<Integer> STATUTS_PAR_DEFAUT = Set.of(404);
+
+    /**
+     * Statut jamais compté, quelle que soit la configuration : un 401 anonyme est
+     * forçable depuis une page tierce et ferait bannir une victime.
+     */
+    private static final int STATUT_JAMAIS_COMPTE = 401;
 
     private final ClientIpResolver clientIpResolver;
     private SecurityViolationRecorder violationRecorder;
@@ -126,26 +128,15 @@ public class SondageDeCheminsWebFilter implements WebFilter {
             return Mono.empty();
         }
         int statut = code.value();
-        if (!statutsSurveilles.contains(statut)) {
+        // Le 401 n'est JAMAIS compté : forçable cross-origin (voir la javadoc).
+        // Ce verrou tient même si la configuration liste 401 par erreur.
+        if (statut == STATUT_JAMAIS_COMPTE || !statutsSurveilles.contains(statut)) {
             return Mono.empty();
         }
-        // Cross-site : entièrement écarté. Voir la javadoc — compter ferait
-        // bannir la victime d'une page tierce ; le tradeoff est assumé.
-        if ("cross-site".equalsIgnoreCase(
-                exchange.getRequest().getHeaders().getFirst("Sec-Fetch-Site"))) {
-            return Mono.empty();
-        }
-        // Chemin NON ROUTÉ seulement : un 404/401 sur une route connue est
-        // métier (ressource absente, session expirée), pas un sondage.
+        // Chemin NON ROUTÉ seulement : un 404 sur une route connue est métier
+        // (ressource réellement absente), pas un sondage.
         String chemin = exchange.getRequest().getPath().value();
         if (CheminCible.serviceCible(chemin) != null) {
-            return Mono.empty();
-        }
-        // Un 401 ne compte que s'il est ANONYME : un jeton expiré/invalide d'un
-        // utilisateur légitime porte un en-tête Authorization et ne doit pas
-        // faire bannir. Un scanner anonyme n'en envoie pas.
-        if (statut == 401
-                && exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION) != null) {
             return Mono.empty();
         }
         String clientIp = clientIpResolver.resolve(exchange);

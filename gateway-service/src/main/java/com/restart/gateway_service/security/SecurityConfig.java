@@ -61,15 +61,15 @@ public class SecurityConfig {
 
     /**
      * Détection du sondage de chemins (gobuster & co.). Actif par défaut : une
-     * rafale de 404 (sondage authentifié) ou de 401 anonyme sur des chemins NON
-     * ROUTÉS depuis une même IP nourrit l'enregistreur de violations, qui bannit
-     * au-delà du seuil. Désactivable, et sa liste de statuts est ajustable —
-     * voir {@link SondageDeCheminsWebFilter}.
+     * rafale de 404 sur des chemins NON ROUTÉS, par un client authentifié, depuis
+     * une même IP nourrit l'enregistreur de violations, qui bannit au-delà du
+     * seuil. Le 401 anonyme n'est volontairement pas compté (forçable
+     * cross-origin). Désactivable — voir {@link SondageDeCheminsWebFilter}.
      */
     @Value("${gateway.scan-ban.actif:true}")
     private boolean scanBanActif;
 
-    @Value("${gateway.scan-ban.statuts:401,404}")
+    @Value("${gateway.scan-ban.statuts:404}")
     private String scanBanStatuts;
 
     // ------------------------------------------------------------------
@@ -397,10 +397,10 @@ public class SecurityConfig {
                         .avecCors(corsConfigurationSource()), SecurityWebFiltersOrder.FIRST)
                 // Détection du sondage de chemins, APRÈS la liste noire : une IP
                 // déjà bannie est refusée en amont et n'atteint pas ce filtre. Le
-                // filtre observe le statut final (404, ou 401 anonyme, sur chemin
-                // NON ROUTÉ ; jamais cross-site) et signale la rafale à
-                // l'enregistreur ; il ne court-circuite jamais. Recorder branché
-                // seulement si actif — sinon c'est un passe-plat transparent.
+                // filtre observe le statut final (404 authentifié sur chemin NON
+                // ROUTÉ ; le 401 anonyme, forçable cross-origin, n'est pas compté)
+                // et signale la rafale à l'enregistreur ; il ne court-circuite
+                // jamais. Recorder branché seulement si actif — sinon passe-plat.
                 .addFilterAfter(construireSondageFilter(clientIpResolver, violationRecorder),
                         SecurityWebFiltersOrder.FIRST)
                 .addFilterAfter(new GeoLocationWebFilter(geoLocationService, clientIpResolver), SecurityWebFiltersOrder.FIRST)

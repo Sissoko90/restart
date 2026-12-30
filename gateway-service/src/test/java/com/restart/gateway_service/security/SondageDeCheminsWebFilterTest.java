@@ -18,9 +18,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * Détection du sondage de chemins. On ne compte qu'un 404 sur un chemin NON
- * ROUTÉ (la signature d'un gobuster), jamais cross-site, et aussi quand le 404
- * remonte en erreur. Le 404 métier sur une route connue, le 401 et le 429 ne
- * sont pas comptés.
+ * ROUTÉ (sondage par un client authentifié, non forçable cross-origin). Le 404
+ * métier sur une route connue, le 401 (forçable) et le 429 ne sont pas comptés.
  */
 @DisplayName("SondageDeCheminsWebFilter — bannir qui énumère les chemins")
 class SondageDeCheminsWebFilterTest {
@@ -46,20 +45,9 @@ class SondageDeCheminsWebFilterTest {
     }
 
     /** Joue le filtre : la suite pose un statut et se termine normalement. */
-    private void repondre(String chemin, HttpStatus statut, String secFetchSite) {
-        repondre(chemin, statut, secFetchSite, null);
-    }
-
-    /** Variante qui pose aussi un en-tête Authorization (pour le 401 porteur de jeton). */
-    private void repondre(String chemin, HttpStatus statut, String secFetchSite, String authorization) {
-        MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.get(chemin);
-        if (secFetchSite != null) {
-            builder.header("Sec-Fetch-Site", secFetchSite);
-        }
-        if (authorization != null) {
-            builder.header("Authorization", authorization);
-        }
-        MockServerWebExchange echange = MockServerWebExchange.from(builder.build());
+    private void repondre(String chemin, HttpStatus statut) {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(chemin).build());
         filtre.filter(echange, suite -> {
             suite.getResponse().setStatusCode(statut);
             return Mono.empty();
@@ -69,63 +57,52 @@ class SondageDeCheminsWebFilterTest {
     @Test
     @DisplayName("un 404 sur un chemin non routé est compté comme sondage")
     void nonRouteCompte() {
-        repondre(NON_ROUTE, HttpStatus.NOT_FOUND, null);
+        repondre(NON_ROUTE, HttpStatus.NOT_FOUND);
         verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
     }
 
     @Test
     @DisplayName("un 404 MÉTIER sur une route connue n'est pas compté")
     void quatreCentQuatreMetierNeComptePas() {
-        repondre(ROUTE, HttpStatus.NOT_FOUND, null);
+        repondre(ROUTE, HttpStatus.NOT_FOUND);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
-    }
-
-    @Test
-    @DisplayName("une requête cross-site n'est jamais comptée, même sur chemin non routé")
-    void crossSiteNeComptePas() {
-        repondre(NON_ROUTE, HttpStatus.NOT_FOUND, "cross-site");
-        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
-    }
-
-    @Test
-    @DisplayName("un scanner same-origin (ou sans en-tête) reste compté")
-    void sameOriginCompte() {
-        repondre(NON_ROUTE, HttpStatus.NOT_FOUND, "same-origin");
-        verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
     }
 
     @Test
     @DisplayName("un 200 n'est jamais compté")
     void succesNeComptePas() {
-        repondre(NON_ROUTE, HttpStatus.OK, null);
+        repondre(NON_ROUTE, HttpStatus.OK);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
     @Test
-    @DisplayName("un 401 ANONYME sur chemin non routé est compté : c'est le scanner gobuster")
-    void unAuthentifieAnonymeCompte() {
-        repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED, null);
-        verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
-    }
-
-    @Test
-    @DisplayName("un 401 PORTEUR d'un en-tête Authorization n'est pas compté : jeton expiré légitime")
-    void unAuthentifieAvecJetonNeComptePas() {
-        repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED, null, "Bearer expiré");
+    @DisplayName("un 401 n'est JAMAIS compté : forçable cross-origin, ferait bannir une victime")
+    void unAuthentifieJamaisCompte() {
+        // Même sur un chemin non routé : c'est précisément le signal qu'un
+        // attaquant pourrait forcer depuis le navigateur d'une victime.
+        repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
     @Test
-    @DisplayName("un 401 anonyme sur une route CONNUE n'est pas compté : session non connectée")
-    void unAuthentifieSurRouteConnueNeComptePas() {
-        repondre(ROUTE, HttpStatus.UNAUTHORIZED, null);
+    @DisplayName("un 401 reste exclu même si la configuration le liste")
+    void unAuthentifieExcluMemeSiConfigure() {
+        SondageDeCheminsWebFilter avec401 = new SondageDeCheminsWebFilter(resolveur)
+                .avecEnregistreur(recorder)
+                .avecStatuts(java.util.Set.of(401, 404));
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(NON_ROUTE).build());
+        avec401.filter(echange, suite -> {
+            suite.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return Mono.empty();
+        }).block();
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
     @Test
     @DisplayName("un 429 n'est pas compté ici : le filtre de débit le signale déjà")
     void tropDeRequetesNeComptePas() {
-        repondre(NON_ROUTE, HttpStatus.TOO_MANY_REQUESTS, null);
+        repondre(NON_ROUTE, HttpStatus.TOO_MANY_REQUESTS);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
@@ -133,7 +110,7 @@ class SondageDeCheminsWebFilterTest {
     @DisplayName("un 404 remonté en erreur est compté, et l'erreur est réémise")
     void cheminDErreurCompteEtReemet() {
         MockServerWebExchange echange = MockServerWebExchange.from(
-                MockServerHttpRequest.get(NON_ROUTE));
+                MockServerHttpRequest.get(NON_ROUTE).build());
         ResponseStatusException erreur = new ResponseStatusException(HttpStatus.NOT_FOUND);
 
         StepVerifier.create(filtre.filter(echange, suite -> Mono.error(erreur)))
@@ -148,7 +125,7 @@ class SondageDeCheminsWebFilterTest {
     void sansEnregistreurPassePlat() {
         SondageDeCheminsWebFilter sansRecorder = new SondageDeCheminsWebFilter(resolveur);
         MockServerWebExchange echange = MockServerWebExchange.from(
-                MockServerHttpRequest.get(NON_ROUTE));
+                MockServerHttpRequest.get(NON_ROUTE).build());
         sansRecorder.filter(echange, suite -> {
             suite.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return Mono.empty();
