@@ -54,9 +54,9 @@ class CalculPopulariteJobTest {
     @SuppressWarnings("unchecked")
     private final ReactiveZSetOperations<String, String> zset = mock(ReactiveZSetOperations.class);
 
-    // fenetre 168 h, taille max 100, ttl 120 min (valeurs par defaut de prod).
+    // fenetre 168 h, taille max 100, ttl 120 min, 200 dimensions (defauts de prod).
     private final CalculPopulariteJob job =
-            new CalculPopulariteJob(evenements, redis, 168, 100, 120);
+            new CalculPopulariteJob(evenements, redis, 168, 100, 120, 200);
 
     private static EvenementAnalytique evt(String type, UUID produit, UUID categorie, String zone) {
         EvenementAnalytique e = new EvenementAnalytique();
@@ -107,6 +107,48 @@ class CalculPopulariteJobTest {
         assertThat(scoresGlobaux)
                 .withFailMessage("Un evenement sans produit a ete classe : %s", scoresGlobaux)
                 .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("le nombre de classements par zone est plafonne (max-dimensions)")
+    void capDesDimensions() {
+        // Un job plafonne a 2 dimensions, nourri de 3 zones distinctes : une seule
+        // doit etre ecartee. Sans cap, un flot de zones clientes creerait autant de
+        // cles Redis.
+        CalculPopulariteJob plafonne =
+                new CalculPopulariteJob(evenements, redis, 168, 100, 120, 2);
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID p3 = UUID.randomUUID();
+
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.just(
+                        evt("ProductAddedToCart", p1, null, "zoneA"),
+                        evt("ProductAddedToCart", p2, null, "zoneB"),
+                        evt("ProductViewed", p3, null, "zoneC")));
+
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+
+        StepVerifier.create(plafonne.calculer()).verifyComplete();
+
+        // On compte les cles de zone DISTINCTES effectivement ecrites.
+        ArgumentCaptor<String> cles = ArgumentCaptor.forClass(String.class);
+        verify(zset, org.mockito.Mockito.atLeast(0))
+                .add(cles.capture(), anyString(), any(Double.class));
+        long clesZone = cles.getAllValues().stream()
+                .filter(c -> c.startsWith("populaire:zone:"))
+                .distinct()
+                .count();
+        assertThat(clesZone)
+                .withFailMessage("""
+                        %d classements de zone ecrits (plafond = 2).
+
+                        La zone vient des evenements clients : sans plafond, un flot \
+                        de valeurs distinctes creerait autant de cles Redis.""", clesZone)
+                .isLessThanOrEqualTo(2);
     }
 
     @Test

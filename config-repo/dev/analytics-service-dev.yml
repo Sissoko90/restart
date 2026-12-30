@@ -106,6 +106,10 @@ analytics:
     delai-initial-ms: ${ANALYTICS_POP_DELAI_INIT_MS:15000}
     taille-max: ${ANALYTICS_POP_TAILLE:100}
     ttl-minutes: ${ANALYTICS_POP_TTL_MIN:120}
+    # Cap du nombre de classements zone/categorie ecrits par cycle : la zone et la
+    # categorie viennent d'evenements clients ; ce plafond borne les cles Redis
+    # creees meme sous un flot de valeurs distinctes.
+    max-dimensions: ${ANALYTICS_POP_MAX_DIM:200}
   # Reco : taille rendue, sur-echantillonnage (pour survivre au filtrage market),
   # validite de la liste cote client.
   reco:

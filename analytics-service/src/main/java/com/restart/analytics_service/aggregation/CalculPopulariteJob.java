@@ -48,10 +48,14 @@ public class CalculPopulariteJob {
     private static final String PREFIXE_CAT = "populaire:cat:";
     private static final String PREFIXE_ZONE = "populaire:zone:";
 
+    /** Ecritures Redis simultanees par cycle (concurrence bornee, pas toutes d'un coup). */
+    private static final int CONCURRENCE_ECRITURE = 4;
+
     private final EvenementAnalytiqueRepository evenements;
     private final ReactiveStringRedisTemplate redis;
     private final int fenetreHeures;
     private final int tailleMax;
+    private final int maxDimensions;
     private final Duration ttl;
 
     public CalculPopulariteJob(
@@ -59,11 +63,13 @@ public class CalculPopulariteJob {
             ReactiveStringRedisTemplate redis,
             @Value("${analytics.popularite.fenetre-heures:168}") int fenetreHeures,
             @Value("${analytics.popularite.taille-max:100}") int tailleMax,
-            @Value("${analytics.popularite.ttl-minutes:120}") long ttlMinutes) {
+            @Value("${analytics.popularite.ttl-minutes:120}") long ttlMinutes,
+            @Value("${analytics.popularite.max-dimensions:200}") int maxDimensions) {
         this.evenements = evenements;
         this.redis = redis;
         this.fenetreHeures = fenetreHeures;
         this.tailleMax = Math.max(1, tailleMax);
+        this.maxDimensions = Math.max(1, maxDimensions);
         this.ttl = Duration.ofMinutes(Math.max(1, ttlMinutes));
     }
 
@@ -98,9 +104,28 @@ public class CalculPopulariteJob {
     private Mono<Void> ecrireClassements(Agregat agg) {
         List<Mono<Void>> ecritures = new ArrayList<>();
         ecritures.add(ecrireUn(CLE_GLOBAL, agg.global));
-        agg.parCategorie.forEach((cat, scores) -> ecritures.add(ecrireUn(PREFIXE_CAT + cat, scores)));
-        agg.parZone.forEach((zone, scores) -> ecritures.add(ecrireUn(PREFIXE_ZONE + zone, scores)));
-        return Mono.when(ecritures);
+        // Cap du nombre de dimensions ecrites par cycle. La categorie et la zone
+        // viennent d'evenements clients : sans borne, un flot de valeurs distinctes
+        // creerait autant de classements (cles Redis). On ne garde que les plus
+        // actives (plus fort score cumule) ; les autres retomberont par TTL.
+        dimensionsRetenues(agg.parCategorie).forEach(e ->
+                ecritures.add(ecrireUn(PREFIXE_CAT + e.getKey(), e.getValue())));
+        dimensionsRetenues(agg.parZone).forEach(e ->
+                ecritures.add(ecrireUn(PREFIXE_ZONE + e.getKey(), e.getValue())));
+        // Ecritures a concurrence bornee, pas toutes lancees d'un coup.
+        return Flux.fromIterable(ecritures).flatMap(m -> m, CONCURRENCE_ECRITURE).then();
+    }
+
+    /** Les {@code maxDimensions} dimensions au plus fort score cumule. */
+    private <K> List<Map.Entry<K, Map<UUID, Double>>> dimensionsRetenues(
+            Map<K, Map<UUID, Double>> parDimension) {
+        return parDimension.entrySet().stream()
+                .sorted(Comparator.<Map.Entry<K, Map<UUID, Double>>>comparingDouble(
+                                e -> e.getValue().values().stream()
+                                        .mapToDouble(Double::doubleValue).sum())
+                        .reversed())
+                .limit(maxDimensions)
+                .toList();
     }
 
     /** Reecrit un classement : purge, ajoute le top-N, pose le TTL. */

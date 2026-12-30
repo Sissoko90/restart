@@ -826,7 +826,7 @@ erasure:
   # notification-service porte EcouteurDEffacement et accuse : il DOIT figurer
   # ici. order/market/delivery accusaient déjà ; geo a rejoint le fan-out.
   # security reste EXCLU (antifraude : il ne doit pas effacer sur simple demande).
-  expected-services: user-service,media-service,quotas-service,setting-service,interface-service,order-service,market-service,geo-service,delivery-service,notification-service
+  expected-services: user-service,media-service,quotas-service,setting-service,interface-service,order-service,market-service,geo-service,delivery-service,notification-service,analytics-service
 
 # L'envoi de SMS est-il actif. UNE seule declaration, pour DEUX lecteurs :
 #

@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
@@ -77,9 +78,20 @@ public class IngestionService {
             e.setBoutiqueId(requete.boutiqueId());
             e.setZone(requete.zone());
             e.setSessionId(requete.sessionId());
-            e.setOccurredAt(requete.occurredAt() == null
-                    ? LocalDateTime.now()
-                    : LocalDateTime.ofInstant(requete.occurredAt(), ZoneOffset.UTC));
+            // L'horodatage client n'est PAS fiable : il pilote la fenetre de
+            // popularite (168 h). Sans borne, un client consentant pourrait
+            // post-dater ses evenements pour les garder « frais » indefiniment et
+            // peser sur le classement bien au-dela de leur age reel. On refuse donc
+            // le futur (on ramene a l'instant serveur) ; un evenement date dans le
+            // passe est inoffensif (il quitte la fenetre plus tot). Comparaison en
+            // Instant pour ne pas melanger les fuseaux (le defaut nul etait en zone
+            // systeme, le client en UTC).
+            Instant maintenant = Instant.now();
+            Instant occurrence = requete.occurredAt() == null ? maintenant : requete.occurredAt();
+            if (occurrence.isAfter(maintenant)) {
+                occurrence = maintenant;
+            }
+            e.setOccurredAt(LocalDateTime.ofInstant(occurrence, ZoneOffset.UTC));
             e.setPayload(requete.payload() == null ? null
                     : objectMapper.writeValueAsString(requete.payload()));
             return e;
