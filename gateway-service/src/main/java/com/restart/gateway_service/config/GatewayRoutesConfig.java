@@ -932,8 +932,23 @@ public class GatewayRoutesConfig {
         return choixDInstance.pour(service)
                 .flatMap(instance -> {
                     String adresse = instance.getHost() + ":" + instance.getPort();
+                    // L'actuator a MIGRE sur un port de management dedie, hors de
+                    // la chaine JWT (voir application-dev.yml, management.server.port
+                    // = "1${server.port}" : 8082 -> 18082). Consul, lui, enregistre
+                    // le service a son port PRINCIPAL (getPort()/getUri()) et ne
+                    // vise le port de management que pour SON controle de sante.
+                    // Sonder getUri()/actuator/health taperait donc le port
+                    // principal, ou l'actuator n'est plus : 404 (ou 500 la ou le
+                    // port principal rend encore une chaine de securite). On derive
+                    // le port de management EXACTEMENT comme la config, en
+                    // prefixant « 1 » au port principal.
+                    java.net.URI base = instance.getUri();
+                    int portManagement = Integer.parseInt("1" + instance.getPort());
+                    java.net.URI sonde = java.net.URI.create(
+                            base.getScheme() + "://" + base.getHost() + ":"
+                                    + portManagement + "/actuator/health");
                     return webClient.get()
-                            .uri(java.net.URI.create(instance.getUri().toString() + "/actuator/health"))
+                            .uri(sonde)
                             .exchangeToMono(reponse -> reponse.bodyToMono(String.class)
                                     .map(json -> noeudSante(service, adresse, json)))
                             .onErrorResume(erreur -> {
