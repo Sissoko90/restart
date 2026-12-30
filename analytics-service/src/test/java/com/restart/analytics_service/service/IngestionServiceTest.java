@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,7 +46,8 @@ class IngestionServiceTest {
     private final EvenementAnalytiqueRepository evenements = mock(EvenementAnalytiqueRepository.class);
 
     private final IngestionService service = new IngestionService(
-            catalogue, pseudo, consentement, evenements, new ObjectMapper());
+            catalogue, pseudo, consentement, evenements, new ObjectMapper(),
+            Set.of("bamako", "kayes"));
 
     private EvenementRequest unEvenement() {
         return new EvenementRequest(
@@ -114,5 +116,56 @@ class IngestionServiceTest {
                         sur le classement. Le futur doit etre ramene a l'instant serveur.""", stocke)
                 .isBeforeOrEqualTo(LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1))
                 .isAfterOrEqualTo(avant.minusSeconds(5));
+    }
+
+    @Test
+    @DisplayName("zone hors allowlist : écartée du classement, mais l'événement est stocké")
+    void zoneHorsAllowlistEcartee() {
+        // « paris » n'est pas dans l'allowlist (bamako, kayes) : la zone est
+        // écartée (nulle), mais l'événement compte quand même au global.
+        EvenementRequest req = new EvenementRequest(
+                "ProductViewed", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "paris", "sess-1", null, null);
+        when(catalogue.valider(req)).thenReturn(TypeEvenement.PRODUCT_VIEWED);
+        when(consentement.analytiqueAccorde("u1")).thenReturn(Mono.just(true));
+        when(pseudo.pseudonymiser("u1")).thenReturn("pseudo-1");
+        when(evenements.save(any(EvenementAnalytique.class)))
+                .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+        service.ingerer(req, "u1").block();
+
+        var capture = ArgumentCaptor.forClass(EvenementAnalytique.class);
+        verify(evenements).save(capture.capture());
+        assertThat(capture.getValue().getZone())
+                .withFailMessage("""
+                        Une zone hors allowlist a été conservée : %s
+
+                        La zone vient du client et devient une clé Redis \
+                        populaire:zone:{zone}. Une valeur inconnue (typo, forgée) ne \
+                        doit créer aucune clé — elle est écartée (nulle), l'événement \
+                        comptant quand même au global.""", capture.getValue().getZone())
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("zone de l'allowlist (casse/espaces) : normalisée en minuscules")
+    void zoneNormalisee() {
+        EvenementRequest req = new EvenementRequest(
+                "ProductViewed", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "  Bamako ", "sess-1", null, null);
+        when(catalogue.valider(req)).thenReturn(TypeEvenement.PRODUCT_VIEWED);
+        when(consentement.analytiqueAccorde("u1")).thenReturn(Mono.just(true));
+        when(pseudo.pseudonymiser("u1")).thenReturn("pseudo-1");
+        when(evenements.save(any(EvenementAnalytique.class)))
+                .thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+
+        service.ingerer(req, "u1").block();
+
+        var capture = ArgumentCaptor.forClass(EvenementAnalytique.class);
+        verify(evenements).save(capture.capture());
+        assertThat(capture.getValue().getZone())
+                .withFailMessage("La zone doit être normalisée (minuscules, sans espaces) "
+                        + "pour correspondre à la clé lue par la reco.")
+                .isEqualTo("bamako");
     }
 }

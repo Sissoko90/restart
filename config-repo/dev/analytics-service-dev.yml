@@ -96,6 +96,11 @@ security:
 analytics:
   pseudonymisation:
     secret: ${ANALYTICS_PSEUDO_SECRET:analytics-pseudo-dev-a-changer-en-prod}
+  # Zones acceptees pour les classements par zone (sinon l'evenement compte au
+  # global uniquement). La zone vient du client ; geo-service en est la source de
+  # verite — cette liste la reflete. Vide = aucun filtre. Defaut : regions du Mali
+  # + district de Bamako.
+  zones-autorisees: ${ANALYTICS_ZONES:bamako,kayes,koulikoro,sikasso,segou,mopti,tombouctou,gao,kidal,menaka,taoudenit}
   # Consentement : cache Redis court pour absorber la rafale d'une session.
   consentement:
     cache-ttl-secondes: ${ANALYTICS_CONSENT_TTL:60}
@@ -110,6 +115,10 @@ analytics:
     # categorie viennent d'evenements clients ; ce plafond borne les cles Redis
     # creees meme sous un flot de valeurs distinctes.
     max-dimensions: ${ANALYTICS_POP_MAX_DIM:200}
+    # Plafond de produits dont on resout la categorie chez market par cycle (la
+    # categorie d'un classement est derivee du produit, jamais de l'evenement).
+    # Les plus populaires d'abord ; par lots de 200 (limite du contrat market).
+    max-produits-categorises: ${ANALYTICS_POP_MAX_PROD_CAT:600}
   # Reco : taille rendue, sur-echantillonnage (pour survivre au filtrage market),
   # validite de la liste cote client.
   reco:

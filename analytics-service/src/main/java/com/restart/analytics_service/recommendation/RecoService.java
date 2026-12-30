@@ -83,7 +83,9 @@ public class RecoService {
         String cle;
         String explication;
         if (zone != null && !zone.isBlank()) {
-            cle = PREFIXE_ZONE + zone;
+            // Meme normalisation qu'a l'ingestion (minuscules) pour que la cle lue
+            // corresponde a la cle ecrite par le job.
+            cle = PREFIXE_ZONE + zone.trim().toLowerCase(java.util.Locale.ROOT);
             explication = "Populaire dans votre zone";
         } else if (categorie != null && !categorie.isBlank()) {
             cle = PREFIXE_CAT + categorie;

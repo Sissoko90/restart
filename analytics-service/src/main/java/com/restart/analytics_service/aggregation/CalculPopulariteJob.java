@@ -1,5 +1,7 @@
 package com.restart.analytics_service.aggregation;
 
+import com.restart.analytics_service.client.ClientCatalogueMarket;
+import com.restart.analytics_service.client.ClientCatalogueMarket.CarteProduit;
 import com.restart.analytics_service.entities.EvenementAnalytique;
 import com.restart.analytics_service.eventcatalog.TypeEvenement;
 import com.restart.analytics_service.repository.EvenementAnalytiqueRepository;
@@ -55,23 +57,29 @@ public class CalculPopulariteJob {
 
     private final EvenementAnalytiqueRepository evenements;
     private final ReactiveStringRedisTemplate redis;
+    private final ClientCatalogueMarket market;
     private final int fenetreHeures;
     private final int tailleMax;
     private final int maxDimensions;
+    private final int maxProduitsCategorises;
     private final Duration ttl;
 
     public CalculPopulariteJob(
             EvenementAnalytiqueRepository evenements,
             ReactiveStringRedisTemplate redis,
+            ClientCatalogueMarket market,
             @Value("${analytics.popularite.fenetre-heures:168}") int fenetreHeures,
             @Value("${analytics.popularite.taille-max:100}") int tailleMax,
             @Value("${analytics.popularite.ttl-minutes:120}") long ttlMinutes,
-            @Value("${analytics.popularite.max-dimensions:200}") int maxDimensions) {
+            @Value("${analytics.popularite.max-dimensions:200}") int maxDimensions,
+            @Value("${analytics.popularite.max-produits-categorises:600}") int maxProduitsCategorises) {
         this.evenements = evenements;
         this.redis = redis;
+        this.market = market;
         this.fenetreHeures = fenetreHeures;
         this.tailleMax = Math.max(1, tailleMax);
         this.maxDimensions = Math.max(1, maxDimensions);
+        this.maxProduitsCategorises = Math.max(1, maxProduitsCategorises);
         this.ttl = Duration.ofMinutes(Math.max(1, ttlMinutes));
     }
 
@@ -104,18 +112,88 @@ public class CalculPopulariteJob {
     }
 
     private Mono<Void> ecrireClassements(Agregat agg) {
-        List<Mono<Void>> ecritures = new ArrayList<>();
-        ecritures.add(ecrireUn(CLE_GLOBAL, agg.global));
-        // Cap du nombre de dimensions ecrites par cycle. La categorie et la zone
-        // viennent d'evenements clients : sans borne, un flot de valeurs distinctes
-        // creerait autant de classements (cles Redis). On garde les dimensions
-        // suivies par le plus de SUJETS DISTINCTS ; les autres retomberont par TTL.
-        dimensionsRetenues(agg.parCategorie, agg.sujetsParCategorie).forEach(e ->
-                ecritures.add(ecrireUn(PREFIXE_CAT + e.getKey(), e.getValue())));
-        dimensionsRetenues(agg.parZone, agg.sujetsParZone).forEach(e ->
-                ecritures.add(ecrireUn(PREFIXE_ZONE + e.getKey(), e.getValue())));
-        // Ecritures a concurrence bornee, pas toutes lancees d'un coup.
-        return Flux.fromIterable(ecritures).flatMap(m -> m, CONCURRENCE_ECRITURE).then();
+        // La categorie d'un classement est DERIVEE du produit chez market, jamais
+        // celle (non fiable) portee par l'evenement : un client ne peut donc pas
+        // ranger un produit dans une categorie qui n'est pas la sienne. Resolution
+        // hors chemin requete, par lots, avec repli (market injoignable -> pas de
+        // classement par categorie ce cycle, le global et les zones tiennent).
+        return parCategorieDerivee(agg).flatMap(parCategorie -> {
+            Map<UUID, Set<String>> sujetsParCategorie =
+                    sujetsParCategorie(parCategorie, agg.sujetsParProduit);
+            List<Mono<Void>> ecritures = new ArrayList<>();
+            ecritures.add(ecrireUn(CLE_GLOBAL, agg.global));
+            // Cap du nombre de dimensions ecrites par cycle. La zone vient
+            // d'evenements clients : sans borne, un flot de valeurs distinctes
+            // creerait autant de classements (cles Redis). On garde les dimensions
+            // suivies par le plus de SUJETS DISTINCTS ; les autres retombent par TTL.
+            dimensionsRetenues(parCategorie, sujetsParCategorie).forEach(e ->
+                    ecritures.add(ecrireUn(PREFIXE_CAT + e.getKey(), e.getValue())));
+            dimensionsRetenues(agg.parZone, agg.sujetsParZone).forEach(e ->
+                    ecritures.add(ecrireUn(PREFIXE_ZONE + e.getKey(), e.getValue())));
+            // Ecritures a concurrence bornee, pas toutes lancees d'un coup.
+            return Flux.fromIterable(ecritures).flatMap(m -> m, CONCURRENCE_ECRITURE).then();
+        });
+    }
+
+    /**
+     * Classements par categorie, la categorie etant celle que market attribue au
+     * produit (pas celle de l'evenement). On ne resout que les produits les plus
+     * populaires (plafond {@code maxProduitsCategorises}), par lots de 200 (la
+     * limite du contrat {@code /produits/visibles}). Un produit sans carte (market
+     * injoignable, produit invisible) n'est simplement pas classe par categorie.
+     */
+    private Mono<Map<UUID, Map<UUID, Double>>> parCategorieDerivee(Agregat agg) {
+        List<UUID> produits = agg.global.entrySet().stream()
+                .sorted(Map.Entry.<UUID, Double>comparingByValue().reversed())
+                .limit(maxProduitsCategorises)
+                .map(Map.Entry::getKey)
+                .toList();
+        if (produits.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return Flux.fromIterable(enLots(produits, 200))
+                .concatMap(lot -> market.cartesVisibles(null, lot))
+                .flatMapIterable(cartes -> cartes)
+                .filter(c -> c != null && c.id() != null && c.categorieId() != null)
+                .collectList()
+                .map(cartes -> {
+                    Map<UUID, Map<UUID, Double>> parCategorie = new HashMap<>();
+                    for (CarteProduit c : cartes) {
+                        Double score = agg.global.get(c.id());
+                        if (score == null) {
+                            continue;
+                        }
+                        parCategorie.computeIfAbsent(c.categorieId(), k -> new HashMap<>())
+                                .put(c.id(), score);
+                    }
+                    return parCategorie;
+                });
+    }
+
+    /** Sujets distincts d'une categorie = union des sujets de ses produits. */
+    private static Map<UUID, Set<String>> sujetsParCategorie(
+            Map<UUID, Map<UUID, Double>> parCategorie,
+            Map<UUID, Set<String>> sujetsParProduit) {
+        Map<UUID, Set<String>> resultat = new HashMap<>();
+        parCategorie.forEach((categorie, produits) -> {
+            Set<String> sujets = resultat.computeIfAbsent(categorie, k -> new HashSet<>());
+            produits.keySet().forEach(produit -> {
+                Set<String> sujetsDuProduit = sujetsParProduit.get(produit);
+                if (sujetsDuProduit != null) {
+                    sujets.addAll(sujetsDuProduit);
+                }
+            });
+        });
+        return resultat;
+    }
+
+    /** Decoupe une liste en lots d'au plus {@code taille} elements. */
+    private static <T> List<List<T>> enLots(List<T> source, int taille) {
+        List<List<T>> lots = new ArrayList<>();
+        for (int i = 0; i < source.size(); i += taille) {
+            lots.add(source.subList(i, Math.min(i + taille, source.size())));
+        }
+        return lots;
     }
 
     /**
@@ -174,16 +252,16 @@ public class CalculPopulariteJob {
     /** Accumulateur en memoire d'un cycle (mutable, subscriber unique). */
     private static final class Agregat {
         final Map<UUID, Double> global = new HashMap<>();
-        final Map<UUID, Map<UUID, Double>> parCategorie = new HashMap<>();
         final Map<String, Map<UUID, Double>> parZone = new HashMap<>();
 
         /**
-         * Sujets DISTINCTS par dimension (categorie, zone) : sert a classer les
-         * dimensions pour le cap, a la place du score cumule. Une dimension
-         * touchee par un seul sujet, meme sur beaucoup de produits, ne doit pas
-         * evincer une dimension suivie par beaucoup de monde.
+         * Sujets DISTINCTS par produit et par zone : sert a classer les dimensions
+         * pour le cap, a la place du score cumule. Une dimension touchee par un
+         * seul sujet, meme sur beaucoup de produits, ne doit pas evincer une
+         * dimension suivie par beaucoup de monde. Les sujets par CATEGORIE se
+         * deduisent de ceux par produit une fois la categorie resolue chez market.
          */
-        final Map<UUID, Set<String>> sujetsParCategorie = new HashMap<>();
+        final Map<UUID, Set<String>> sujetsParProduit = new HashMap<>();
         final Map<String, Set<String>> sujetsParZone = new HashMap<>();
 
         /**
@@ -210,14 +288,11 @@ public class CalculPopulariteJob {
             }
             String sujet = e.getSujetPseudonyme();
             global.merge(produit, p, Double::sum);
-            if (e.getCategorieId() != null) {
-                parCategorie.computeIfAbsent(e.getCategorieId(), k -> new HashMap<>())
-                        .merge(produit, p, Double::sum);
-                if (sujet != null) {
-                    sujetsParCategorie.computeIfAbsent(e.getCategorieId(), k -> new HashSet<>())
-                            .add(sujet);
-                }
+            if (sujet != null) {
+                sujetsParProduit.computeIfAbsent(produit, k -> new HashSet<>()).add(sujet);
             }
+            // La categorie n'est PAS lue sur l'evenement (non fiable) : elle sera
+            // derivee du produit chez market apres le cycle.
             if (e.getZone() != null && !e.getZone().isBlank()) {
                 parZone.computeIfAbsent(e.getZone(), k -> new HashMap<>())
                         .merge(produit, p, Double::sum);

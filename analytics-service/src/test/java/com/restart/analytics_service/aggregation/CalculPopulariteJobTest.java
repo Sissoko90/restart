@@ -1,5 +1,7 @@
 package com.restart.analytics_service.aggregation;
 
+import com.restart.analytics_service.client.ClientCatalogueMarket;
+import com.restart.analytics_service.client.ClientCatalogueMarket.CarteProduit;
 import com.restart.analytics_service.entities.EvenementAnalytique;
 import com.restart.analytics_service.repository.EvenementAnalytiqueRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -14,13 +16,16 @@ import reactor.test.StepVerifier;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -53,10 +58,21 @@ class CalculPopulariteJobTest {
     private final ReactiveStringRedisTemplate redis = mock(ReactiveStringRedisTemplate.class);
     @SuppressWarnings("unchecked")
     private final ReactiveZSetOperations<String, String> zset = mock(ReactiveZSetOperations.class);
+    private final ClientCatalogueMarket market = mock(ClientCatalogueMarket.class);
 
-    // fenetre 168 h, taille max 100, ttl 120 min, 200 dimensions (defauts de prod).
+    // fenetre 168 h, taille max 100, ttl 120 min, 200 dimensions, 600 produits
+    // categorises (defauts de prod).
     private final CalculPopulariteJob job =
-            new CalculPopulariteJob(evenements, redis, 168, 100, 120, 200);
+            new CalculPopulariteJob(evenements, redis, market, 168, 100, 120, 200, 600);
+
+    /** Redis + market mocques pour un cycle qui ecrit (market sans categorie par defaut). */
+    private void stubRedisEtMarket() {
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        when(market.cartesVisibles(nullable(String.class), anyList())).thenReturn(Mono.just(List.of()));
+    }
 
     private static EvenementAnalytique evt(String type, UUID produit, UUID categorie, String zone) {
         EvenementAnalytique e = new EvenementAnalytique();
@@ -78,6 +94,11 @@ class CalculPopulariteJobTest {
         return e;
     }
 
+    private static CarteProduit carteAvecCategorie(UUID produit, UUID categorie) {
+        return new CarteProduit(produit, UUID.randomUUID(), "Boutique", categorie,
+                "Produit", 1000L, "XOF", null, 0, List.of());
+    }
+
     @Test
     @DisplayName("les poids s'additionnent par produit ; une recherche sans produit ne classe rien")
     void ponderationEtFiltre() {
@@ -93,10 +114,7 @@ class CalculPopulariteJobTest {
                         // Sans produit : ne doit rien classer (SearchNoResults pur).
                         evt("SearchNoResults", null, null, "bamako")));
 
-        when(redis.opsForZSet()).thenReturn(zset);
-        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
-        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
-        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        stubRedisEtMarket();
 
         StepVerifier.create(job.calculer()).verifyComplete();
 
@@ -131,10 +149,7 @@ class CalculPopulariteJobTest {
                         evtSujet("ProductViewed", produit, "sujet-A"),   // doublon A -> 0
                         evtSujet("ProductViewed", produit, "sujet-B")));  // +1 (autre sujet)
 
-        when(redis.opsForZSet()).thenReturn(zset);
-        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
-        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
-        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        stubRedisEtMarket();
 
         StepVerifier.create(job.calculer()).verifyComplete();
 
@@ -160,10 +175,7 @@ class CalculPopulariteJobTest {
                         evtSujet("ProductAddedToCart", produit, "sujet-A"),   // +3 (type distinct)
                         evtSujet("ProductAddedToCart", produit, "sujet-A"))); // doublon -> 0
 
-        when(redis.opsForZSet()).thenReturn(zset);
-        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
-        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
-        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        stubRedisEtMarket();
 
         StepVerifier.create(job.calculer()).verifyComplete();
 
@@ -181,7 +193,7 @@ class CalculPopulariteJobTest {
         // Classer par score garderait zoneFake ; par sujets distincts, zoneReelle
         // (3 > 1) survit et zoneFake est évincée.
         CalculPopulariteJob plafonne =
-                new CalculPopulariteJob(evenements, redis, 168, 100, 120, 1);
+                new CalculPopulariteJob(evenements, redis, market, 168, 100, 120, 1, 600);
         UUID produitReel = UUID.randomUUID();
 
         java.util.List<EvenementAnalytique> flux = new java.util.ArrayList<>();
@@ -194,10 +206,7 @@ class CalculPopulariteJobTest {
 
         when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
                 .thenReturn(Flux.fromIterable(flux));
-        when(redis.opsForZSet()).thenReturn(zset);
-        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
-        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
-        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        stubRedisEtMarket();
 
         StepVerifier.create(plafonne.calculer()).verifyComplete();
 
@@ -226,7 +235,7 @@ class CalculPopulariteJobTest {
         // doit etre ecartee. Sans cap, un flot de zones clientes creerait autant de
         // cles Redis.
         CalculPopulariteJob plafonne =
-                new CalculPopulariteJob(evenements, redis, 168, 100, 120, 2);
+                new CalculPopulariteJob(evenements, redis, market, 168, 100, 120, 2, 600);
         UUID p1 = UUID.randomUUID();
         UUID p2 = UUID.randomUUID();
         UUID p3 = UUID.randomUUID();
@@ -237,10 +246,7 @@ class CalculPopulariteJobTest {
                         evt("ProductAddedToCart", p2, null, "zoneB"),
                         evt("ProductViewed", p3, null, "zoneC")));
 
-        when(redis.opsForZSet()).thenReturn(zset);
-        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
-        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
-        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        stubRedisEtMarket();
 
         StepVerifier.create(plafonne.calculer()).verifyComplete();
 
@@ -259,6 +265,46 @@ class CalculPopulariteJobTest {
                         La zone vient des evenements clients : sans plafond, un flot \
                         de valeurs distinctes creerait autant de cles Redis.""", clesZone)
                 .isLessThanOrEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("la catégorie d'un classement vient du produit (market), pas de l'événement")
+    void categorieDeriveeDuProduit() {
+        UUID produit = UUID.randomUUID();
+        UUID catReelle = UUID.randomUUID();
+        UUID catForgee = UUID.randomUUID();
+
+        // L'événement porte une catégorie FORGÉE ; le job ne doit pas la lire.
+        EvenementAnalytique e = evt("ProductViewed", produit, catForgee, "bamako");
+        e.setSujetPseudonyme("sujet-A");
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.just(e));
+
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+        // market attribue au produit sa VRAIE catégorie.
+        when(market.cartesVisibles(nullable(String.class), anyList()))
+                .thenReturn(Mono.just(List.of(carteAvecCategorie(produit, catReelle))));
+
+        StepVerifier.create(job.calculer()).verifyComplete();
+
+        ArgumentCaptor<String> cles = ArgumentCaptor.forClass(String.class);
+        verify(zset, org.mockito.Mockito.atLeast(0))
+                .add(cles.capture(), anyString(), any(Double.class));
+        List<String> clesCategorie = cles.getAllValues().stream()
+                .filter(c -> c.startsWith("populaire:cat:"))
+                .distinct()
+                .toList();
+        assertThat(clesCategorie)
+                .withFailMessage("""
+                        Clés catégorie écrites : %s
+
+                        Le classement doit être écrit sous la catégorie RÉELLE du produit \
+                        (market), pas sous celle, forgée, de l'événement. Sinon un client \
+                        peut ranger un produit dans n'importe quelle catégorie.""", clesCategorie)
+                .containsExactly("populaire:cat:" + catReelle);
     }
 
     @Test
