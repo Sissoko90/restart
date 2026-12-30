@@ -160,6 +160,17 @@ public class CalculPopulariteJob {
         final Map<UUID, Map<UUID, Double>> parCategorie = new HashMap<>();
         final Map<String, Map<UUID, Double>> parZone = new HashMap<>();
 
+        /**
+         * Dedup par sujet, sur la fenetre : un meme sujet (pseudonyme) ne compte
+         * qu'UNE fois par (produit, type). Sans cela, repeter le meme evenement
+         * — vue, ajout panier, clic — gonflerait le score a volonte, et comme le
+         * score pilote le classement ET l'eviction du cap de dimensions, un seul
+         * compte consentant pourrait dominer la popularite et evincer les vraies
+         * zones. La granularite est le TYPE (une vue ET un ajout panier du meme
+         * sujet comptent chacun une fois, avec leur poids respectif).
+         */
+        private final java.util.Set<String> contributionsVues = new java.util.HashSet<>();
+
         void ajouter(EvenementAnalytique e) {
             UUID produit = e.getProduitId();
             if (produit == null) {
@@ -168,6 +179,9 @@ public class CalculPopulariteJob {
             double p = poids(e.getType());
             if (p <= 0) {
                 return;
+            }
+            if (!contributionNouvelle(e, produit)) {
+                return; // doublon du meme sujet sur (produit, type) : deja compte
             }
             global.merge(produit, p, Double::sum);
             if (e.getCategorieId() != null) {
@@ -178,6 +192,22 @@ public class CalculPopulariteJob {
                 parZone.computeIfAbsent(e.getZone(), k -> new HashMap<>())
                         .merge(produit, p, Double::sum);
             }
+        }
+
+        /**
+         * La contribution (sujet, produit, type) est-elle nouvelle sur ce cycle ?
+         *
+         * <p>Un sujet nul (evenement anonyme, hors increment 1) n'est pas
+         * attribuable : faute de pouvoir le dedupliquer, il est compte tel quel.
+         * Ce cas n'existe pas aujourd'hui (l'ingestion est authentifiee) ; quand
+         * les evenements anonymes arriveront, il faudra une autre cle (session).
+         */
+        private boolean contributionNouvelle(EvenementAnalytique e, UUID produit) {
+            String sujet = e.getSujetPseudonyme();
+            if (sujet == null) {
+                return true;
+            }
+            return contributionsVues.add(sujet + '|' + produit + '|' + e.getType());
         }
     }
 }

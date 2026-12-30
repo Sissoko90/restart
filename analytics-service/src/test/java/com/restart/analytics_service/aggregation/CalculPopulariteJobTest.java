@@ -68,6 +68,12 @@ class CalculPopulariteJobTest {
         return e;
     }
 
+    private static EvenementAnalytique evtSujet(String type, UUID produit, String sujet) {
+        EvenementAnalytique e = evt(type, produit, null, "bamako");
+        e.setSujetPseudonyme(sujet);
+        return e;
+    }
+
     @Test
     @DisplayName("les poids s'additionnent par produit ; une recherche sans produit ne classe rien")
     void ponderationEtFiltre() {
@@ -107,6 +113,60 @@ class CalculPopulariteJobTest {
         assertThat(scoresGlobaux)
                 .withFailMessage("Un evenement sans produit a ete classe : %s", scoresGlobaux)
                 .hasSize(2);
+    }
+
+    @Test
+    @DisplayName("dédup par sujet : répéter le même événement ne compte qu'une fois")
+    void dedupParSujet() {
+        UUID produit = UUID.randomUUID();
+
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.just(
+                        evtSujet("ProductViewed", produit, "sujet-A"),   // +1 (poids vue)
+                        evtSujet("ProductViewed", produit, "sujet-A"),   // doublon A -> 0
+                        evtSujet("ProductViewed", produit, "sujet-A"),   // doublon A -> 0
+                        evtSujet("ProductViewed", produit, "sujet-B")));  // +1 (autre sujet)
+
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+
+        StepVerifier.create(job.calculer()).verifyComplete();
+
+        Map<String, Double> scores = scoresEcrits("populaire:global");
+        assertThat(scores)
+                .withFailMessage("""
+                        Score global du produit : %s
+
+                        Attendu 2,0 : le sujet A ne compte qu'UNE vue malgré trois \
+                        événements, plus une vue du sujet B. Sans dédup par sujet, un \
+                        seul compte répéterait l'événement pour gonfler le score (ici 4,0).""", scores)
+                .containsEntry(produit.toString(), 2.0);
+    }
+
+    @Test
+    @DisplayName("même sujet, types différents : chaque type compte une fois, avec son poids")
+    void memeSujetTypesDifferents() {
+        UUID produit = UUID.randomUUID();
+
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.just(
+                        evtSujet("ProductViewed", produit, "sujet-A"),        // +1
+                        evtSujet("ProductAddedToCart", produit, "sujet-A"),   // +3 (type distinct)
+                        evtSujet("ProductAddedToCart", produit, "sujet-A"))); // doublon -> 0
+
+        when(redis.opsForZSet()).thenReturn(zset);
+        when(redis.delete(anyString())).thenReturn(Mono.just(1L));
+        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(zset.add(anyString(), anyString(), any(Double.class))).thenReturn(Mono.just(true));
+
+        StepVerifier.create(job.calculer()).verifyComplete();
+
+        Map<String, Double> scores = scoresEcrits("populaire:global");
+        assertThat(scores)
+                .withFailMessage("Score attendu 4,0 (vue 1 + panier 3, chacun une fois) : %s", scores)
+                .containsEntry(produit.toString(), 4.0);
     }
 
     @Test
