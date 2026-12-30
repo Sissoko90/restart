@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -15,14 +17,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Détection du sondage de chemins : une rafale de 403/404 nourrit l'enregistreur
- * de violations, qui bannit l'IP. Le 401 et le 429 sont volontairement exclus
- * (jeton expiré légitime, et débit déjà compté ailleurs).
+ * Détection du sondage de chemins. On ne compte qu'un 404 sur un chemin NON
+ * ROUTÉ (la signature d'un gobuster), jamais cross-site, et aussi quand le 404
+ * remonte en erreur. Le 404 métier sur une route connue, le 401 et le 429 ne
+ * sont pas comptés.
  */
 @DisplayName("SondageDeCheminsWebFilter — bannir qui énumère les chemins")
 class SondageDeCheminsWebFilterTest {
 
     private static final String IP = "203.0.113.9";
+    /** Aucun préfixe de service ne correspond : CheminCible.serviceCible == null. */
+    private static final String NON_ROUTE = "/wp-login.php";
+    /** Routé vers user-service : un 404 ici est un 404 MÉTIER. */
+    private static final String ROUTE = "/api/v1/users/inconnu";
 
     private ClientIpResolver resolveur;
     private SecurityViolationRecorder recorder;
@@ -38,10 +45,13 @@ class SondageDeCheminsWebFilterTest {
         filtre = new SondageDeCheminsWebFilter(resolveur).avecEnregistreur(recorder);
     }
 
-    /** Exécute le filtre sur une réponse de statut donné et attend la fin. */
-    private void repondreAvec(HttpStatus statut) {
-        MockServerWebExchange echange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/api/v1/admin/secret-devine"));
+    /** Joue le filtre : la suite pose un statut et se termine normalement. */
+    private void repondre(String chemin, HttpStatus statut, String secFetchSite) {
+        MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.get(chemin);
+        if (secFetchSite != null) {
+            builder.header("Sec-Fetch-Site", secFetchSite);
+        }
+        MockServerWebExchange echange = MockServerWebExchange.from(builder.build());
         filtre.filter(echange, suite -> {
             suite.getResponse().setStatusCode(statut);
             return Mono.empty();
@@ -49,38 +59,66 @@ class SondageDeCheminsWebFilterTest {
     }
 
     @Test
-    @DisplayName("un 404 est compté comme sondage")
-    void quatreCentQuatreCompte() {
-        repondreAvec(HttpStatus.NOT_FOUND);
+    @DisplayName("un 404 sur un chemin non routé est compté comme sondage")
+    void nonRouteCompte() {
+        repondre(NON_ROUTE, HttpStatus.NOT_FOUND, null);
         verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
     }
 
     @Test
-    @DisplayName("un 403 est compté comme sondage")
-    void quatreCentTroisCompte() {
-        repondreAvec(HttpStatus.FORBIDDEN);
+    @DisplayName("un 404 MÉTIER sur une route connue n'est pas compté")
+    void quatreCentQuatreMetierNeComptePas() {
+        repondre(ROUTE, HttpStatus.NOT_FOUND, null);
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("une requête cross-site n'est jamais comptée, même sur chemin non routé")
+    void crossSiteNeComptePas() {
+        repondre(NON_ROUTE, HttpStatus.NOT_FOUND, "cross-site");
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("un scanner same-origin (ou sans en-tête) reste compté")
+    void sameOriginCompte() {
+        repondre(NON_ROUTE, HttpStatus.NOT_FOUND, "same-origin");
         verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
     }
 
     @Test
     @DisplayName("un 200 n'est jamais compté")
     void succesNeComptePas() {
-        repondreAvec(HttpStatus.OK);
+        repondre(NON_ROUTE, HttpStatus.OK, null);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
     @Test
-    @DisplayName("un 401 n'est pas compté par défaut : un jeton expiré légitime en produit")
+    @DisplayName("un 401 n'est pas compté : un jeton expiré légitime en produit")
     void unAuthentifieNeComptePas() {
-        repondreAvec(HttpStatus.UNAUTHORIZED);
+        repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED, null);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
     @Test
     @DisplayName("un 429 n'est pas compté ici : le filtre de débit le signale déjà")
     void tropDeRequetesNeComptePas() {
-        repondreAvec(HttpStatus.TOO_MANY_REQUESTS);
+        repondre(NON_ROUTE, HttpStatus.TOO_MANY_REQUESTS, null);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("un 404 remonté en erreur est compté, et l'erreur est réémise")
+    void cheminDErreurCompteEtReemet() {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(NON_ROUTE));
+        ResponseStatusException erreur = new ResponseStatusException(HttpStatus.NOT_FOUND);
+
+        StepVerifier.create(filtre.filter(echange, suite -> Mono.error(erreur)))
+                .expectErrorMatches(e -> e == erreur)
+                .verify();
+
+        verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
     }
 
     @Test
@@ -88,8 +126,7 @@ class SondageDeCheminsWebFilterTest {
     void sansEnregistreurPassePlat() {
         SondageDeCheminsWebFilter sansRecorder = new SondageDeCheminsWebFilter(resolveur);
         MockServerWebExchange echange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/api/v1/admin/x"));
-        // Ne doit pas lever : le filtre rend Mono.empty() quand il n'a rien à signaler.
+                MockServerHttpRequest.get(NON_ROUTE));
         sansRecorder.filter(echange, suite -> {
             suite.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return Mono.empty();
