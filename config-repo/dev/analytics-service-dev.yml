@@ -94,6 +94,7 @@ security:
 # ==========================================
 # Un secret different casserait la correspondance des pseudonymes deja ecrits.
 analytics:
+  pseudonymisation:
     # Le service REFUSE de demarrer si ce secret est vide, < 16 caracteres, ou
     # contient un marqueur de remplacement (« changer », « todo »...). AUCUN
     # defaut committe (comme DB_PASSWORD, GATEWAY_SECRET_KEY) : chaque
