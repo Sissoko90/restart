@@ -94,13 +94,13 @@ security:
 # ==========================================
 # Un secret different casserait la correspondance des pseudonymes deja ecrits.
 analytics:
-  pseudonymisation:
     # Le service REFUSE de demarrer si ce secret est vide, < 16 caracteres, ou
-    # contient un marqueur de remplacement (« changer », « todo »...). Le defaut
-    # dev ci-dessous est un secret LOCAL concret (jamais un marqueur) ; la prod
-    # DOIT fournir ANALYTICS_PSEUDO_SECRET. Changer ce secret casse la
-    # correspondance des pseudonymes deja ecrits — acceptable en dev seulement.
-    secret: ${ANALYTICS_PSEUDO_SECRET:dev-analytics-pseudo-7b3c9f1e2a}
+    # contient un marqueur de remplacement (« changer », « todo »...). AUCUN
+    # defaut committe (comme DB_PASSWORD, GATEWAY_SECRET_KEY) : chaque
+    # environnement, dev compris, fournit ANALYTICS_PSEUDO_SECRET (>= 32 octets
+    # aleatoires) via son .env / son secret-store. Changer ce secret casse la
+    # correspondance des pseudonymes deja ecrits.
+    secret: ${ANALYTICS_PSEUDO_SECRET:}
   # Zones acceptees pour les classements par zone (sinon l'evenement compte au
   # global uniquement). La zone vient du client ; geo-service en est la source de
   # verite — cette liste la reflete. Vide = aucun filtre. Defaut : regions du Mali
@@ -124,6 +124,11 @@ analytics:
     # categorie d'un classement est derivee du produit, jamais de l'evenement).
     # Les plus populaires d'abord ; par lots de 200 (limite du contrat market).
     max-produits-categorises: ${ANALYTICS_POP_MAX_PROD_CAT:600}
+    # Plafond de produits DISTINCTS qu'une meme identite (sujet pseudonyme ou
+    # session) peut contribuer par fenetre. Borne l'influence d'un seul compte :
+    # il ne peut ni gonfler un sujet-distinct sur une foule de produits, ni
+    # diluer le set de candidats avec des identifiants forges.
+    max-produits-par-sujet: ${ANALYTICS_POP_MAX_PROD_SUJET:200}
   # Reco : taille rendue, sur-echantillonnage (pour survivre au filtrage market),
   # validite de la liste cote client.
   reco:

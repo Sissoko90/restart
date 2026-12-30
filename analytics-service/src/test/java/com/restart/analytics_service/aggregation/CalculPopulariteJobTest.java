@@ -64,7 +64,7 @@ class CalculPopulariteJobTest {
     // fenetre 168 h, taille max 100, ttl 120 min, 200 dimensions, 600 produits
     // categorises (defauts de prod).
     private final CalculPopulariteJob job =
-            new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 200, 600);
+            new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 200, 600, 200);
 
     /**
      * Redis + market mocques pour un cycle qui ecrit. market est JOIGNABLE et
@@ -213,7 +213,7 @@ class CalculPopulariteJobTest {
         // Classer par score garderait zoneFake ; par sujets distincts, zoneReelle
         // (3 > 1) survit et zoneFake est évincée.
         CalculPopulariteJob plafonne =
-                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 1, 600);
+                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 1, 600, 200);
         UUID produitReel = UUID.randomUUID();
 
         java.util.List<EvenementAnalytique> flux = new java.util.ArrayList<>();
@@ -255,7 +255,7 @@ class CalculPopulariteJobTest {
         // doit etre ecartee. Sans cap, un flot de zones clientes creerait autant de
         // cles Redis.
         CalculPopulariteJob plafonne =
-                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 2, 600);
+                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 2, 600, 200);
         UUID p1 = UUID.randomUUID();
         UUID p2 = UUID.randomUUID();
         UUID p3 = UUID.randomUUID();
@@ -391,7 +391,7 @@ class CalculPopulariteJobTest {
         // zoneAnon : un flot d'anonymes SANS session sur 5 produits — gros score,
         // mais zéro sujet distinct. zoneReelle (2 > 0) doit survivre.
         CalculPopulariteJob plafonne =
-                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 1, 600);
+                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 1, 600, 200);
         UUID produitReel = UUID.randomUUID();
 
         java.util.List<EvenementAnalytique> flux = new java.util.ArrayList<>();
@@ -422,6 +422,39 @@ class CalculPopulariteJobTest {
                         donc elle ne doit pas évincer zoneReelle (2 sujets). Sinon l'anonyme \
                         non identifiable chasse une zone réellement suivie.""", zonesEcrites)
                 .containsExactly("populaire:zone:zoneReelle");
+    }
+
+    @Test
+    @DisplayName("plafond par sujet : un compte ne pousse qu'un nombre borné de produits distincts")
+    void plafondProduitsParSujet() {
+        // cap = 2 produits distincts par identite.
+        CalculPopulariteJob plafonne =
+                new CalculPopulariteJob(evenements, redis, projection, 168, 100, 120, 200, 600, 2);
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        UUID p3 = UUID.randomUUID();
+
+        when(evenements.findByOccurredAtGreaterThanEqual(any(LocalDateTime.class)))
+                .thenReturn(Flux.just(
+                        evtSujet("ProductViewed", p1, "sujet-A"),
+                        evtSujet("ProductViewed", p2, "sujet-A"),
+                        // 3e produit distinct du MEME sujet : ignore (plafond atteint).
+                        evtSujet("ProductViewed", p3, "sujet-A")));
+
+        stubRedisEtMarket();
+
+        StepVerifier.create(plafonne.calculer()).verifyComplete();
+
+        Map<String, Double> scores = scoresEcrits("populaire:global");
+        assertThat(scores)
+                .withFailMessage("""
+                        Scores globaux : %s
+
+                        Avec un plafond de 2 produits par sujet, le 3e produit distinct du \
+                        même compte doit être ignoré. Sinon un seul compte injecte autant \
+                        de produits qu'il veut (forgés compris) dans le set de candidats.""", scores)
+                .hasSize(2)
+                .containsKeys(p1.toString(), p2.toString());
     }
 
     @Test

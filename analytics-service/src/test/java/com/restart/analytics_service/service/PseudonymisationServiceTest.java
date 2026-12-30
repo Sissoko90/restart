@@ -58,9 +58,19 @@ class PseudonymisationServiceTest {
     }
 
     @Test
+    @DisplayName("l'ancien defaut dev committe est desormais rejete (secret public)")
+    void ancienDefautDevRejete() {
+        // Cette valeur a ete committee un temps : elle est publique (historique git)
+        // et ne doit plus jamais servir de secret.
+        assertThatThrownBy(() -> new PseudonymisationService(hmac, "dev-analytics-pseudo-7b3c9f1e2a"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("marqueur");
+    }
+
+    @Test
     @DisplayName("secret solide : demarre et pseudonymise de maniere stable")
     void secretSolideDemarre() {
-        PseudonymisationService service = new PseudonymisationService(hmac, "dev-analytics-pseudo-7b3c9f1e2a");
+        PseudonymisationService service = new PseudonymisationService(hmac, "un-secret-local-robuste-32o-abc123");
 
         // Deterministe : meme entree -> meme pseudonyme (indispensable a erasure/export).
         String p1 = service.pseudonymiser("compte-42");

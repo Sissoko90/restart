@@ -60,8 +60,11 @@ public class PseudonymisationService {
                     + " caracteres) : refus de demarrer. Renseigner ANALYTICS_PSEUDO_SECRET.");
         }
         String minuscule = secret.toLowerCase(java.util.Locale.ROOT);
+        // « dev-analytics-pseudo-7b3c9f1e2a » a ete committe un temps comme defaut
+        // dev : il est donc PUBLIC (historique git). On l'interdit explicitement
+        // pour qu'il ne puisse jamais servir de vrai secret, ou qu'il soit reutilise.
         for (String marqueur : List.of("changer", "change-me", "changeme", "placeholder",
-                "a-definir", "todo", "xxxx")) {
+                "a-definir", "todo", "xxxx", "dev-analytics-pseudo-7b3c9f1e2a")) {
             if (minuscule.contains(marqueur)) {
                 throw new IllegalStateException(
                         "analytics.pseudonymisation.secret est un marqueur de remplacement « "

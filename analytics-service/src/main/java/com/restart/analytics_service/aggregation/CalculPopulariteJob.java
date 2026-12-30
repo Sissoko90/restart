@@ -62,6 +62,7 @@ public class CalculPopulariteJob {
     private final int tailleMax;
     private final int maxDimensions;
     private final int maxProduitsCategorises;
+    private final int maxProduitsParSujet;
     private final Duration ttl;
 
     public CalculPopulariteJob(
@@ -72,7 +73,8 @@ public class CalculPopulariteJob {
             @Value("${analytics.popularite.taille-max:100}") int tailleMax,
             @Value("${analytics.popularite.ttl-minutes:120}") long ttlMinutes,
             @Value("${analytics.popularite.max-dimensions:200}") int maxDimensions,
-            @Value("${analytics.popularite.max-produits-categorises:600}") int maxProduitsCategorises) {
+            @Value("${analytics.popularite.max-produits-categorises:600}") int maxProduitsCategorises,
+            @Value("${analytics.popularite.max-produits-par-sujet:200}") int maxProduitsParSujet) {
         this.evenements = evenements;
         this.redis = redis;
         this.projection = projection;
@@ -80,6 +82,7 @@ public class CalculPopulariteJob {
         this.tailleMax = Math.max(1, tailleMax);
         this.maxDimensions = Math.max(1, maxDimensions);
         this.maxProduitsCategorises = Math.max(1, maxProduitsCategorises);
+        this.maxProduitsParSujet = Math.max(1, maxProduitsParSujet);
         this.ttl = Duration.ofMinutes(Math.max(1, ttlMinutes));
     }
 
@@ -102,7 +105,7 @@ public class CalculPopulariteJob {
         LocalDateTime depuis = LocalDateTime.now().minusHours(fenetreHeures);
         return evenements.findByOccurredAtGreaterThanEqual(depuis)
                 .subscribeOn(Schedulers.boundedElastic())
-                .reduce(new Agregat(), (agg, e) -> {
+                .reduce(new Agregat(maxProduitsParSujet), (agg, e) -> {
                     agg.ajouter(e);
                     return agg;
                 })
@@ -303,6 +306,13 @@ public class CalculPopulariteJob {
 
     /** Accumulateur en memoire d'un cycle (mutable, subscriber unique). */
     private static final class Agregat {
+        /** Plafond de produits distincts par identite attribuable, sur la fenetre. */
+        private final int maxProduitsParSujet;
+
+        Agregat(int maxProduitsParSujet) {
+            this.maxProduitsParSujet = maxProduitsParSujet;
+        }
+
         final Map<UUID, Double> global = new HashMap<>();
         final Map<String, Map<UUID, Double>> parZone = new HashMap<>();
 
@@ -329,6 +339,14 @@ public class CalculPopulariteJob {
          */
         private final Set<String> contributionsVues = new HashSet<>();
 
+        /**
+         * Produits distincts deja contribues par chaque identite attribuable, pour
+         * plafonner l'influence d'un seul compte : un sujet ne peut pousser qu'un
+         * nombre borne de produits distincts par fenetre (contre le gonflage de
+         * sujets-distincts et la dilution du set de candidats par UUID forges).
+         */
+        private final Map<String, Set<UUID>> produitsParIdentite = new HashMap<>();
+
         void ajouter(EvenementAnalytique e) {
             UUID produit = e.getProduitId();
             if (produit == null) {
@@ -342,6 +360,9 @@ public class CalculPopulariteJob {
                 return; // doublon de la meme identite sur (produit, type) : deja compte
             }
             String sujet = identiteSujet(e);
+            if (sujet != null && !sousLePlafond(sujet, produit)) {
+                return; // cette identite a atteint son plafond de produits distincts
+            }
             global.merge(produit, p, Double::sum);
             if (sujet != null) {
                 sujetsParProduit.computeIfAbsent(produit, k -> new HashSet<>()).add(sujet);
@@ -394,6 +415,27 @@ public class CalculPopulariteJob {
                 return "s:" + session;
             }
             return null;
+        }
+
+        /**
+         * L'identite {@code sujet} peut-elle encore contribuer ce {@code produit} ?
+         *
+         * <p>Vrai si le produit est DEJA compte pour elle (un autre type du meme
+         * produit ne consomme pas le plafond), ou si son plafond de produits
+         * distincts n'est pas atteint — et alors on enregistre le produit. Faux
+         * sinon : au-dela du plafond, les nouveaux produits de cette identite sont
+         * ignores. Borne ce qu'un seul compte peut injecter par fenetre.
+         */
+        private boolean sousLePlafond(String sujet, UUID produit) {
+            Set<UUID> produits = produitsParIdentite.computeIfAbsent(sujet, k -> new HashSet<>());
+            if (produits.contains(produit)) {
+                return true;
+            }
+            if (produits.size() >= maxProduitsParSujet) {
+                return false;
+            }
+            produits.add(produit);
+            return true;
         }
     }
 }
