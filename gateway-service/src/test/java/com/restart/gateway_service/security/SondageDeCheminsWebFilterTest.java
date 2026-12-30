@@ -10,6 +10,8 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.Map;
+
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,8 +20,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * Détection du sondage de chemins. On ne compte qu'un 404 sur un chemin NON
- * ROUTÉ (sondage par un client authentifié, non forçable cross-origin). Le 404
- * métier sur une route connue, le 401 (forçable) et le 429 ne sont pas comptés.
+ * ROUTÉ émis par un client RÉELLEMENT AUTHENTIFIÉ (attribut de claims validés
+ * posé par {@link JwtWebFilter}) : ce seul signal n'est pas forçable
+ * cross-origin. Le 404 anonyme (chemin {@code permitAll} non routé), le 404
+ * métier sur une route connue, le 401 et le 429 ne sont jamais comptés.
  */
 @DisplayName("SondageDeCheminsWebFilter — bannir qui énumère les chemins")
 class SondageDeCheminsWebFilterTest {
@@ -29,6 +33,9 @@ class SondageDeCheminsWebFilterTest {
     private static final String NON_ROUTE = "/wp-login.php";
     /** Routé vers user-service : un 404 ici est un 404 MÉTIER. */
     private static final String ROUTE = "/api/v1/users/inconnu";
+    /** Chemins permitAll NON routés : un 404 ici est ANONYME, donc forçable. */
+    private static final String DOCS_NON_ROUTE = "/v3/api-docs/x";
+    private static final String ACTUATOR_NON_ROUTE = "/actuator/health/x";
 
     private ClientIpResolver resolveur;
     private SecurityViolationRecorder recorder;
@@ -44,8 +51,23 @@ class SondageDeCheminsWebFilterTest {
         filtre = new SondageDeCheminsWebFilter(resolveur).avecEnregistreur(recorder);
     }
 
-    /** Joue le filtre : la suite pose un statut et se termine normalement. */
+    /**
+     * Joue le filtre : la suite pose un statut et se termine normalement. Un
+     * échange AUTHENTIFIÉ — on pose l'attribut de claims validés que JwtWebFilter
+     * laisse après avoir vérifié le jeton.
+     */
     private void repondre(String chemin, HttpStatus statut) {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(chemin).build());
+        echange.getAttributes().put(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE, Map.of("sub", "u1"));
+        filtre.filter(echange, suite -> {
+            suite.getResponse().setStatusCode(statut);
+            return Mono.empty();
+        }).block();
+    }
+
+    /** Joue le filtre pour un échange ANONYME : aucun attribut de claims validés. */
+    private void repondreAnonyme(String chemin, HttpStatus statut) {
         MockServerWebExchange echange = MockServerWebExchange.from(
                 MockServerHttpRequest.get(chemin).build());
         filtre.filter(echange, suite -> {
@@ -55,16 +77,52 @@ class SondageDeCheminsWebFilterTest {
     }
 
     @Test
-    @DisplayName("un 404 sur un chemin non routé est compté comme sondage")
-    void nonRouteCompte() {
+    @DisplayName("un 404 authentifié sur un chemin non routé est compté comme sondage")
+    void nonRouteAuthentifieCompte() {
         repondre(NON_ROUTE, HttpStatus.NOT_FOUND);
         verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
+    }
+
+    @Test
+    @DisplayName("un 404 ANONYME sur un chemin non routé n'est pas compté : forçable cross-origin")
+    void nonRouteAnonymeNeComptePas() {
+        // Sans jeton validé, c'est précisément le signal qu'un attaquant peut
+        // forcer depuis le navigateur d'une victime (<img src=...>).
+        repondreAnonyme(NON_ROUTE, HttpStatus.NOT_FOUND);
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("un 404 anonyme sur /v3/api-docs/x (permitAll non routé) n'est pas compté")
+    void docsAnonymeNeComptePas() {
+        repondreAnonyme(DOCS_NON_ROUTE, HttpStatus.NOT_FOUND);
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("un 404 anonyme sur /actuator/health/x (permitAll non routé) n'est pas compté")
+    void actuatorAnonymeNeComptePas() {
+        repondreAnonyme(ACTUATOR_NON_ROUTE, HttpStatus.NOT_FOUND);
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
     @Test
     @DisplayName("un 404 MÉTIER sur une route connue n'est pas compté")
     void quatreCentQuatreMetierNeComptePas() {
         repondre(ROUTE, HttpStatus.NOT_FOUND);
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("une requête cross-site n'est pas comptée, même authentifiée")
+    void croisSiteNeComptePas() {
+        MockServerWebExchange echange = MockServerWebExchange.from(
+                MockServerHttpRequest.get(NON_ROUTE).header("Sec-Fetch-Site", "cross-site").build());
+        echange.getAttributes().put(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE, Map.of("sub", "u1"));
+        filtre.filter(echange, suite -> {
+            suite.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+            return Mono.empty();
+        }).block();
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
@@ -80,7 +138,7 @@ class SondageDeCheminsWebFilterTest {
     void unAuthentifieJamaisCompte() {
         // Même sur un chemin non routé : c'est précisément le signal qu'un
         // attaquant pourrait forcer depuis le navigateur d'une victime.
-        repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED);
+        repondreAnonyme(NON_ROUTE, HttpStatus.UNAUTHORIZED);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
@@ -92,6 +150,7 @@ class SondageDeCheminsWebFilterTest {
                 .avecStatuts(java.util.Set.of(401, 404));
         MockServerWebExchange echange = MockServerWebExchange.from(
                 MockServerHttpRequest.get(NON_ROUTE).build());
+        echange.getAttributes().put(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE, Map.of("sub", "u1"));
         avec401.filter(echange, suite -> {
             suite.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return Mono.empty();
@@ -107,10 +166,11 @@ class SondageDeCheminsWebFilterTest {
     }
 
     @Test
-    @DisplayName("un 404 remonté en erreur est compté, et l'erreur est réémise")
+    @DisplayName("un 404 authentifié remonté en erreur est compté, et l'erreur est réémise")
     void cheminDErreurCompteEtReemet() {
         MockServerWebExchange echange = MockServerWebExchange.from(
                 MockServerHttpRequest.get(NON_ROUTE).build());
+        echange.getAttributes().put(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE, Map.of("sub", "u1"));
         ResponseStatusException erreur = new ResponseStatusException(HttpStatus.NOT_FOUND);
 
         StepVerifier.create(filtre.filter(echange, suite -> Mono.error(erreur)))
@@ -126,6 +186,7 @@ class SondageDeCheminsWebFilterTest {
         SondageDeCheminsWebFilter sansRecorder = new SondageDeCheminsWebFilter(resolveur);
         MockServerWebExchange echange = MockServerWebExchange.from(
                 MockServerHttpRequest.get(NON_ROUTE).build());
+        echange.getAttributes().put(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE, Map.of("sub", "u1"));
         sansRecorder.filter(echange, suite -> {
             suite.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return Mono.empty();

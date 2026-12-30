@@ -34,11 +34,16 @@ import java.util.Set;
  * est sûr :
  *
  * <ul>
- *   <li><b>Non forçable.</b> Produire un 404 exige un jeton valide ; sans jeton
- *       on reçoit 401. Or un navigateur n'attache JAMAIS le jeton Bearer d'une
- *       victime à une requête cross-origin (l'API est sans cookie de session).
- *       Un attaquant ne peut donc pas faire émettre à une victime le 404
- *       authentifié qui la ferait bannir.</li>
+ *   <li><b>Non forçable.</b> On exige la présence de
+ *       {@link JwtWebFilter#VALIDATED_CLAIMS_ATTRIBUTE} — l'attribut qu'un jeton
+ *       VALIDÉ laisse sur l'échange. Un navigateur n'attache jamais le jeton
+ *       Bearer d'une victime à une requête cross-origin (l'API est sans cookie
+ *       de session) : un attaquant ne peut donc pas lui faire émettre un 404
+ *       authentifié. ATTENTION — cette garde est indispensable : des chemins
+ *       {@code permitAll} non routés ({@code /v3/api-docs/x},
+ *       {@code /actuator/health/x}) rendent un 404 <b>anonyme</b>, lui forçable ;
+ *       la présence d'un en-tête {@code Authorization} ne prouve rien, seul le
+ *       jeton validé compte.</li>
  *   <li><b>Sans faux positif.</b> Un client légitime authentifié n'appelle
  *       jamais un chemin non routé. Un 404 <b>métier</b> (produit supprimé, id
  *       inconnu) arrive sur une route CONNUE : exclu par la garde « non routé ».</li>
@@ -131,6 +136,24 @@ public class SondageDeCheminsWebFilter implements WebFilter {
         // Le 401 n'est JAMAIS compté : forçable cross-origin (voir la javadoc).
         // Ce verrou tient même si la configuration liste 401 par erreur.
         if (statut == STATUT_JAMAIS_COMPTE || !statutsSurveilles.contains(statut)) {
+            return Mono.empty();
+        }
+        // EXIGE une authentification RÉELLEMENT validée — l'attribut que
+        // JwtWebFilter ne pose qu'après avoir vérifié le jeton. C'est CE qui rend
+        // le 404 non forçable : un navigateur n'attache jamais le Bearer d'une
+        // victime en cross-origin, donc un attaquant ne peut pas lui faire
+        // émettre un 404 AUTHENTIFIÉ. Sans cette garde, un 404 ANONYME sur un
+        // chemin permitAll non routé (/v3/api-docs/x, /actuator/health/x) serait
+        // compté — et il est forçable. La présence d'un en-tête Authorization ne
+        // suffit PAS : seul le jeton validé prouve l'authentification.
+        if (exchange.getAttribute(JwtWebFilter.VALIDATED_CLAIMS_ATTRIBUTE) == null) {
+            return Mono.empty();
+        }
+        // Défense en profondeur : jamais une requête cross-site. Un 404
+        // authentifié n'est déjà pas forçable, mais cette exclusion coûte un
+        // test d'en-tête et ferme la porte même si la garde ci-dessus régressait.
+        if ("cross-site".equalsIgnoreCase(
+                exchange.getRequest().getHeaders().getFirst("Sec-Fetch-Site"))) {
             return Mono.empty();
         }
         // Chemin NON ROUTÉ seulement : un 404 sur une route connue est métier
