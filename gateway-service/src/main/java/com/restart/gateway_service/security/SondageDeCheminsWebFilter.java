@@ -3,6 +3,7 @@ package com.restart.gateway_service.security;
 import com.restart.gateway_service.routing.CheminCible;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
@@ -20,56 +21,58 @@ import java.util.Set;
  *
  * Renommer {@code /admin} serait de la sécurité par l'obscurité, auto-défaite
  * ici : le frontend SanKadi publie tous les chemins d'administration dans son
- * bundle JavaScript. Et surtout, l'énumération de {@code /api/v1/admin/**} est
- * <b>déjà neutralisée</b> : la chaîne de sécurité exige un jeton
- * ({@code authenticated()}), donc un scanner SANS jeton reçoit <b>401 pour tout
- * chemin admin</b>, réel ou inventé — il ne peut pas distinguer une vraie page
- * d'une fausse. Trouver un chemin n'est pas y entrer.
+ * bundle JavaScript. Et l'énumération de {@code /api/v1/admin/**} est <b>déjà
+ * neutralisée</b> : la chaîne exige un jeton ({@code authenticated()}), donc un
+ * scanner reçoit <b>401 pour tout chemin admin</b>, réel ou inventé — il ne
+ * distingue rien. Trouver un chemin n'est pas y entrer.
  *
- * <h2>Ce que ce filtre attrape réellement, et ce qu'il NE compte pas</h2>
+ * <h2>Ce que ce filtre attrape, sur les chemins NON ROUTÉS</h2>
  *
- * La valeur résiduelle est le scan des chemins <b>NON ROUTÉS</b> :
- * {@code /wp-login.php}, {@code /.env}, {@code /.git/config},
- * {@code /phpmyadmin}, {@code /admin} (sans {@code /api/v1})… — ce dont les
- * dictionnaires gobuster sont remplis. Ce filtre ne compte une réponse d'échec
- * que lorsque <b>TOUTES</b> ces conditions sont réunies ; chacune écarte un faux
- * positif ou un abus précis :
+ * La valeur réside dans le scan des chemins non routés — {@code /wp-login.php},
+ * {@code /.env}, {@code /.git/config}, {@code /phpmyadmin}… — dont les
+ * dictionnaires sont remplis. Sur un tel chemin ({@code CheminCible.serviceCible
+ * == null}), deux statuts trahissent un scan :
  *
  * <ul>
- *   <li><b>Statut 404</b> ({@code gateway.scan-ban.statuts}) : la signature d'un
- *       scan. On ne compte PAS le 401 (jeton expiré légitime derrière un NAT →
- *       rafale) ni le 429 (déjà compté par {@code RedisRateLimitWebFilter}) ni
- *       le 403 (un geo-blocage en produit, et il est forgeable cross-site).</li>
- *   <li><b>Chemin non routé</b> ({@code CheminCible.serviceCible == null}) : un
- *       404 renvoyé par un service sur une route connue est un 404 <b>métier</b>
- *       (produit supprimé, identifiant inconnu, catalogue public), PAS un
- *       sondage. C'est la garde qui évite de bannir une IP partagée sur du
- *       trafic normal.</li>
- *   <li><b>Jamais cross-site</b> ({@code Sec-Fetch-Site: cross-site}) : sinon un
- *       attaquant ferait, depuis une page tierce, charger par le navigateur
- *       d'une victime des URL inconnues et ferait bannir l'IP de la victime. Un
- *       scanner (gobuster, curl) n'envoie pas cet en-tête, donc reste détecté ;
- *       seule la fabrication cross-site via un navigateur est écartée.</li>
+ *   <li><b>404</b> : un client <b>authentifié</b> qui vise un chemin inconnu
+ *       (son jeton passe l'authentification, mais aucune route ne correspond).</li>
+ *   <li><b>401 ANONYME</b> : un scanner <b>sans jeton</b>. Comme
+ *       {@code anyExchange().authenticated()} s'applique avant le routage, une
+ *       requête anonyme sur un chemin non routé reçoit 401, pas 404 — c'est le
+ *       cas le plus courant d'un gobuster, et ne pas le compter viderait le
+ *       filtre de son sens. On exige l'ABSENCE d'en-tête {@code Authorization}
+ *       pour ce 401 : un jeton expiré d'un utilisateur légitime en porte un (et
+ *       vise de toute façon des chemins routés), donc il n'est jamais compté.</li>
  * </ul>
  *
- * Réunies, ces conditions rendent le faux positif très improbable : un client
- * same-site sain n'appelle jamais un chemin non routé. Au-delà du seuil du
- * {@link SecurityViolationRecorder} (10 / 5 min), l'IP est bannie — même
- * mécanique que la traversée de répertoire et le XSS.
+ * Ne sont PAS comptés : le 404/401 <b>métier</b> sur une route connue (produit
+ * supprimé, session expirée sur {@code /users/me}…), le 403 (geo-blocage
+ * forgeable) et le 429 (déjà compté par {@code RedisRateLimitWebFilter}).
+ *
+ * <h2>Le cross-site est entièrement écarté, et c'est assumé</h2>
+ *
+ * {@code Sec-Fetch-Site: cross-site} fait passer la requête sans la compter.
+ * Sinon un attaquant ferait, depuis une page tierce, charger par le navigateur
+ * d'une victime des URL inconnues ({@code <img src=…>}) et ferait bannir l'IP de
+ * la <b>victime</b> — un déni de service retourné contre un innocent. Le prix de
+ * cette protection : un scanner qui FORGE cet en-tête échappe à ce filtre
+ * précis. C'est un tradeoff délibéré, et il est tenable — le contrôle échoue
+ * vers le NON-bannissement d'innocents, le scan rapide reste arrêté par le
+ * rate-limiter (429 → liste noire), et la surface admin reste gardée par
+ * l'authentification. On ne construit pas de second compteur « cross-site » :
+ * disproportionné pour un durcissement d'appoint.
  *
  * <h2>Le chemin d'erreur aussi</h2>
  *
  * Un 404 « aucune route » peut remonter en {@link ResponseStatusException}
- * plutôt qu'en statut posé sur une réponse qui se termine normalement. On
- * observe donc les DEUX : la complétion ({@code then}) et l'erreur
- * ({@code onErrorResume}, qui réémet l'erreur après avoir compté). Sans cela, le
- * sondage visé — les chemins inconnus — échapperait précisément à la détection.
+ * plutôt qu'en statut posé sur une réponse terminée normalement. On observe donc
+ * la complétion ({@code then}) ET l'erreur ({@code onErrorResume}, qui compte
+ * puis réémet l'erreur inchangée).
  *
  * <h2>Place dans la chaîne</h2>
  *
- * Après {@link IpBlacklistWebFilter} : une adresse déjà bloquée est refusée en
- * amont et n'atteint pas ce filtre. Ce filtre n'interrompt JAMAIS la requête. Il
- * n'est pas {@code @Component} : construit dans {@code SecurityConfig}
+ * Après {@link IpBlacklistWebFilter}. Ne court-circuite JAMAIS la requête. Non
+ * {@code @Component} : construit dans {@code SecurityConfig}
  * ({@code FilterWiringTest} le vérifie).
  */
 public class SondageDeCheminsWebFilter implements WebFilter {
@@ -79,8 +82,11 @@ public class SondageDeCheminsWebFilter implements WebFilter {
     /** Motif porté par la violation et l'étiquette de métrique. */
     static final String MOTIF = "sondage-de-chemins";
 
-    /** 404 seul : voir la javadoc pour l'exclusion du 401/403/429. */
-    static final Set<Integer> STATUTS_PAR_DEFAUT = Set.of(404);
+    /**
+     * 404 (sondage authentifié) et 401 (scanner anonyme). Le 401 n'est compté
+     * que SANS en-tête {@code Authorization} — voir {@link #apresStatut}.
+     */
+    static final Set<Integer> STATUTS_PAR_DEFAUT = Set.of(401, 404);
 
     private final ClientIpResolver clientIpResolver;
     private SecurityViolationRecorder violationRecorder;
@@ -106,10 +112,9 @@ public class SondageDeCheminsWebFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        // La chaîne N'EST PAS court-circuitée. On observe le statut final : à la
-        // complétion normale (réponse proxifiée, statut posé) ET sur le chemin
-        // d'erreur (404 « aucune route » remonté en ResponseStatusException), où
-        // l'on compte puis RÉÉMET l'erreur inchangée.
+        // La chaîne N'EST PAS court-circuitée. On observe le statut final à la
+        // complétion normale ET sur le chemin d'erreur (404 « aucune route »
+        // remonté en ResponseStatusException), où l'on compte puis RÉÉMET.
         return chain.filter(exchange)
                 .then(Mono.defer(() -> apresStatut(exchange, exchange.getResponse().getStatusCode())))
                 .onErrorResume(erreur -> apresStatut(exchange, statutDe(erreur))
@@ -120,27 +125,32 @@ public class SondageDeCheminsWebFilter implements WebFilter {
         if (violationRecorder == null || code == null) {
             return Mono.empty();
         }
-        if (!statutsSurveilles.contains(code.value())) {
+        int statut = code.value();
+        if (!statutsSurveilles.contains(statut)) {
             return Mono.empty();
         }
-        // Cross-site : un attaquant pourrait, depuis une page tierce, faire
-        // charger par le navigateur d'une victime des URL inconnues et faire
-        // bannir l'IP de la victime. On ne compte donc jamais une requête
-        // cross-site. Un scanner n'envoie pas cet en-tête : il reste détecté.
+        // Cross-site : entièrement écarté. Voir la javadoc — compter ferait
+        // bannir la victime d'une page tierce ; le tradeoff est assumé.
         if ("cross-site".equalsIgnoreCase(
                 exchange.getRequest().getHeaders().getFirst("Sec-Fetch-Site"))) {
             return Mono.empty();
         }
-        // Chemin NON ROUTÉ seulement : un 404 sur une route connue est un 404
-        // métier (ressource réellement absente), pas un sondage. serviceCible
-        // rend null quand aucun préfixe de service ne correspond.
+        // Chemin NON ROUTÉ seulement : un 404/401 sur une route connue est
+        // métier (ressource absente, session expirée), pas un sondage.
         String chemin = exchange.getRequest().getPath().value();
         if (CheminCible.serviceCible(chemin) != null) {
             return Mono.empty();
         }
+        // Un 401 ne compte que s'il est ANONYME : un jeton expiré/invalide d'un
+        // utilisateur légitime porte un en-tête Authorization et ne doit pas
+        // faire bannir. Un scanner anonyme n'en envoie pas.
+        if (statut == 401
+                && exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION) != null) {
+            return Mono.empty();
+        }
         String clientIp = clientIpResolver.resolve(exchange);
         log.debug("Réponse {} sur chemin non routé {} depuis {} — comptée comme sondage",
-                code.value(), chemin, clientIp);
+                statut, chemin, clientIp);
         // L'enregistreur exempte lui-même le loopback et avale ses erreurs Redis.
         return violationRecorder.enregistrer(clientIp, MOTIF);
     }

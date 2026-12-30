@@ -47,9 +47,17 @@ class SondageDeCheminsWebFilterTest {
 
     /** Joue le filtre : la suite pose un statut et se termine normalement. */
     private void repondre(String chemin, HttpStatus statut, String secFetchSite) {
+        repondre(chemin, statut, secFetchSite, null);
+    }
+
+    /** Variante qui pose aussi un en-tête Authorization (pour le 401 porteur de jeton). */
+    private void repondre(String chemin, HttpStatus statut, String secFetchSite, String authorization) {
         MockServerHttpRequest.BaseBuilder<?> builder = MockServerHttpRequest.get(chemin);
         if (secFetchSite != null) {
             builder.header("Sec-Fetch-Site", secFetchSite);
+        }
+        if (authorization != null) {
+            builder.header("Authorization", authorization);
         }
         MockServerWebExchange echange = MockServerWebExchange.from(builder.build());
         filtre.filter(echange, suite -> {
@@ -94,9 +102,23 @@ class SondageDeCheminsWebFilterTest {
     }
 
     @Test
-    @DisplayName("un 401 n'est pas compté : un jeton expiré légitime en produit")
-    void unAuthentifieNeComptePas() {
+    @DisplayName("un 401 ANONYME sur chemin non routé est compté : c'est le scanner gobuster")
+    void unAuthentifieAnonymeCompte() {
         repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED, null);
+        verify(recorder).enregistrer(eq(IP), eq(SondageDeCheminsWebFilter.MOTIF));
+    }
+
+    @Test
+    @DisplayName("un 401 PORTEUR d'un en-tête Authorization n'est pas compté : jeton expiré légitime")
+    void unAuthentifieAvecJetonNeComptePas() {
+        repondre(NON_ROUTE, HttpStatus.UNAUTHORIZED, null, "Bearer expiré");
+        verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
+    }
+
+    @Test
+    @DisplayName("un 401 anonyme sur une route CONNUE n'est pas compté : session non connectée")
+    void unAuthentifieSurRouteConnueNeComptePas() {
+        repondre(ROUTE, HttpStatus.UNAUTHORIZED, null);
         verify(recorder, never()).enregistrer(org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 
