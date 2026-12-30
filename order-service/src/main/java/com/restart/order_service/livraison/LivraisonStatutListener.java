@@ -74,15 +74,20 @@ public class LivraisonStatutListener {
     private static final String EMETTEUR = "delivery-service";
 
     /**
-     * Le parcours logistique, dans l'ordre. L'index sert de rang : on ne franchit
-     * que des étapes de rang STRICTEMENT supérieur au rang courant. {@code A_PAYER}
-     * y figure comme rang 0 (jamais une cible) pour situer une commande non encore
-     * payée. Les états hors de ce parcours (annulée, retour, remboursée, clôturée)
-     * en sont absents : une commande qui s'y trouve a quitté le chemin et n'avance
-     * plus par la livraison.
+     * Le parcours logistique, dans l'ordre, À PARTIR de {@code PAYEE}. L'index sert
+     * de rang : on ne franchit que des étapes de rang STRICTEMENT supérieur au rang
+     * courant, donc jamais {@code PAYEE} elle-même (rang 0).
+     *
+     * <p>{@code A_PAYER} en est volontairement ABSENT : une commande non payée a un
+     * rang -1 (hors parcours) et l'événement est ignoré. Ce listener ne doit JAMAIS
+     * faire passer une commande à {@code PAYEE} — seul payment-service encaisse ;
+     * sans cette exclusion, un événement de livraison sur une commande {@code A_PAYER}
+     * la marcherait jusqu'à {@code LIVREE} en passant par {@code PAYEE}, soit un
+     * encaissement fabriqué. Les états hors chemin (annulée, retour, remboursée,
+     * clôturée) en sont également absents : une commande qui s'y trouve a quitté le
+     * parcours et n'avance plus par la livraison.
      */
     private static final List<StatutCommande> PARCOURS = List.of(
-            StatutCommande.A_PAYER,
             StatutCommande.PAYEE,
             StatutCommande.PREPAREE,
             StatutCommande.EXPEDIEE,
@@ -102,7 +107,10 @@ public class LivraisonStatutListener {
         KafkaReceiver.create(options)
                 .receive()
                 .flatMap(this::handle)
-                .retryWhen(Retry.fixedDelay(3, Duration.ofSeconds(5)))
+                // transientErrors(true) : le compteur se remet à zéro après chaque
+                // message traité. Le consommateur survit donc à des pannes isolées
+                // tout au long de sa vie, au lieu de s'arrêter au 3e incident cumulé.
+                .retryWhen(Retry.fixedDelay(3, Duration.ofSeconds(5)).transientErrors(true))
                 .onErrorResume(e -> {
                     log.error("Consommateur de statut de livraison arrêté : {}", e.getMessage());
                     return Mono.empty();
@@ -113,9 +121,21 @@ public class LivraisonStatutListener {
     }
 
     private Mono<Void> handle(ReceiverRecord<String, String> record) {
-        return Mono.fromCallable(() ->
-                        objectMapper.readValue(record.value(), LivraisonStatutEvent.class))
-                .flatMap(this::traiter)
+        LivraisonStatutEvent event;
+        try {
+            event = objectMapper.readValue(record.value(), LivraisonStatutEvent.class);
+        } catch (Exception illisible) {
+            // Message illisible (JSON malformé, schéma inattendu) : l'erreur est
+            // DÉFINITIVE pour ce message. On l'acquitte et on continue, sinon un
+            // seul « poison message » bloquerait tout le consommateur à le rejouer.
+            log.warn("Statut de livraison illisible, message ignoré : {}",
+                    illisible.getClass().getSimpleName());
+            record.receiverOffset().acknowledge();
+            return Mono.empty();
+        }
+        // Les erreurs qui remontent de traiter() sont des pannes d'infrastructure
+        // (base injoignable) : on n'acquitte PAS, l'offset sera rejoué.
+        return traiter(event)
                 .doOnSuccess(v -> record.receiverOffset().acknowledge());
     }
 
@@ -161,8 +181,9 @@ public class LivraisonStatutListener {
         int rangCible = PARCOURS.indexOf(cible);
 
         if (rangCourant < 0) {
-            // Hors parcours logistique : annulée (avant) ou retour/remboursée/clôturée
-            // (après livraison). Un rejeu tardif ne doit RIEN rouvrir ni écraser.
+            // Hors parcours logistique : non payée (A_PAYER), annulée, ou
+            // retour/remboursée/clôturée (après livraison). On n'encaisse jamais une
+            // commande ici, et un rejeu tardif ne doit RIEN rouvrir ni écraser.
             log.info("Commande {} au statut {} : hors parcours, statut de livraison {} ignoré",
                     commandeId, courant, event.statut());
             return Mono.empty();

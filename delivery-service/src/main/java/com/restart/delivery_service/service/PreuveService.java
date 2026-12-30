@@ -20,7 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
@@ -69,6 +71,7 @@ public class PreuveService {
     private final ClientNotification notifications;
     private final OutboxRepository outbox;
     private final ObjectMapper objectMapper;
+    private final TransactionalOperator remiseTx;
     private final SecureRandom aleatoire = new SecureRandom();
 
     private final int longueur;
@@ -79,6 +82,7 @@ public class PreuveService {
                          LivreurRepository livreurs, MachineDeLivraison machine,
                          ClientNotification notifications,
                          OutboxRepository outbox, ObjectMapper objectMapper,
+                         ReactiveTransactionManager txManager,
                          @Value("${delivery.otp.longueur:6}") int longueur,
                          @Value("${delivery.otp.ttl-minutes:120}") long ttlMinutes,
                          @Value("${delivery.otp.tentatives-max:5}") int tentativesMax) {
@@ -89,6 +93,10 @@ public class PreuveService {
         this.notifications = notifications;
         this.outbox = outbox;
         this.objectMapper = objectMapper;
+        // Transaction CIBLÉE pour le seul chemin de succès de la remise (voir
+        // verifier) : reserverTentative reste HORS transaction, pour que la
+        // tentative consommée survive à un code faux.
+        this.remiseTx = TransactionalOperator.create(txManager);
         this.longueur = longueur;
         this.ttlMinutes = ttlMinutes;
         this.tentativesMax = tentativesMax;
@@ -135,11 +143,15 @@ public class PreuveService {
      * échoue ensuite. Une méthode transactionnelle qui lève une erreur sur un
      * code faux annulerait cet incrément (rollback) — le plafond ne compterait
      * jamais, et le forçage deviendrait illimité. On ne met donc pas de
-     * transaction englobante : la réservation ({@code reserverTentative}) et le
-     * refus sont indépendants. Le chemin de SUCCÈS reste cohérent sans
-     * transaction partagée : on fait d'abord avancer la mission ({@code LIVREE},
-     * atomique dans la machine) PUIS on marque la preuve ; si le marquage échoue
-     * après coup, la mission est déjà {@code LIVREE} et le rejeu est absorbé.
+     * transaction englobante sur toute la méthode : la réservation
+     * ({@code reserverTentative}) et le refus restent indépendants.
+     *
+     * <p>En revanche le seul chemin de SUCCÈS (avancer {@code LIVREE}, écrire
+     * l'événement dans l'outbox, marquer la preuve) est enveloppé dans une
+     * transaction CIBLÉE ({@code remiseTx}), pour que ces trois écritures soient
+     * atomiques : on ne veut pas d'une mission {@code LIVREE} dont la commande
+     * n'apprendrait jamais la livraison (événement d'outbox perdu). La réservation
+     * de tentative reste hors de cette transaction. Un rejeu demeure idempotent.
      */
     public Mono<Livraison> verifierEtRemettre(UUID deliveryId, String codeSaisi,
                                               String parQui, RoleDeTransition role) {
@@ -178,16 +190,21 @@ public class PreuveService {
             if (codeSaisi == null || !empreinte(codeSaisi).equals(preuve.getCodeHash())) {
                 return Mono.error(DeliveryException.codeInvalide());
             }
-            // Succès : on avance la mission (atomique dans la machine), on prévient
-            // la COMMANDE (outbox → LIVREE, ce qui ouvre la fenêtre de retour pour
-            // l'acheteur) PUIS on marque la preuve. Ordre voulu : si une écriture
-            // échoue après la transition, la mission est déjà LIVREE et le rejeu
-            // est idempotent (consommateur order idempotent via le verrou optimiste).
-            return machine.faireAvancer(mission, StatutLivraison.LIVREE,
-                            parQui, role, "Remise constatée par OTP")
-                    .flatMap(livree -> publierStatutCommande(livree, LivraisonStatutEvent.LIVREE)
-                            .then(preuves.marquerValidee(preuve.getId()))
-                            .thenReturn(livree));
+            // Succès : trois écritures qui doivent être ATOMIQUES — avancer la
+            // mission (LIVREE), écrire dans l'outbox l'événement qui fera passer la
+            // COMMANDE à LIVREE (il ouvre la fenêtre de retour), et marquer la
+            // preuve validée. On les engage dans UNE transaction CIBLÉE : si l'une
+            // échoue, tout est annulé — on évite le cas où la mission serait LIVREE
+            // sans que la commande l'apprenne jamais (événement perdu). La
+            // réservation de tentative, elle, reste HORS de cette transaction (déjà
+            // engagée plus haut). Un rejeu demeure idempotent (verrou optimiste côté
+            // machine et absorption côté commande).
+            return remiseTx.transactional(
+                    machine.faireAvancer(mission, StatutLivraison.LIVREE,
+                                    parQui, role, "Remise constatée par OTP")
+                            .flatMap(livree -> publierStatutCommande(livree, LivraisonStatutEvent.LIVREE)
+                                    .then(preuves.marquerValidee(preuve.getId()))
+                                    .thenReturn(livree)));
         });
     }
 
