@@ -461,14 +461,24 @@ public class RetourServiceImpl implements IRetourService {
                 .toList();
     }
 
-    /** L'inverse : une liste de references bornee, recollee ligne par ligne. */
+    /**
+     * L'inverse : une liste de references bornee, recollee ligne par ligne.
+     *
+     * <p>Le plafond de huit porte sur le STOCKAGE, pas sur la liste recue : une
+     * seule reference truffee de sauts de ligne recollerait huit lignes et plus,
+     * et {@code decouperPreuves} les relirait comme autant de preuves. On eclate
+     * donc chaque reference sur ses sauts de ligne AVANT de plafonner — le
+     * separateur ne peut pas etre injecte pour contourner la borne.
+     */
     private static String joindrePreuves(List<String> references) {
         if (references == null || references.isEmpty()) {
             return null;
         }
         String joint = references.stream()
                 .filter(ref -> ref != null && !ref.isBlank())
+                .flatMap(ref -> Arrays.stream(ref.split("[\\r\\n]+")))
                 .map(String::trim)
+                .filter(ligne -> !ligne.isEmpty())
                 .limit(8)
                 .collect(Collectors.joining("\n"));
         return joint.isEmpty() ? null : joint;

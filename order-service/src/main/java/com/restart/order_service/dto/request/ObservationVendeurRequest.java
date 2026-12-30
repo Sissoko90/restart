@@ -4,6 +4,9 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
+// La liste de preuves est bornee des la validation : @Size(max = 8) rend un 400
+// lisible plutot que de laisser le service tronquer en silence.
+
 /**
  * La version de la boutique sur un retour.
  *
@@ -17,5 +20,5 @@ import java.util.List;
  */
 public record ObservationVendeurRequest(
         @Size(max = 2000) String observation,
-        List<String> preuves) {
+        @Size(max = 8) List<String> preuves) {
 }

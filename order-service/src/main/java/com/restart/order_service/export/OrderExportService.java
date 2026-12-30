@@ -60,7 +60,7 @@ public class OrderExportService {
                 .map(this::sansNew)
                 .collect(mapper::createArrayNode, ArrayNode::add);
         Mono<ArrayNode> rets = retours.findByCommandeIdOrderByCreatedAtDesc(commande.getId())
-                .map(this::sansNew)
+                .map(this::retourPourLAcheteur)
                 .collect(mapper::createArrayNode, ArrayNode::add);
         return Mono.zip(lignes, rets).map(t -> {
             n.set("lignes", t.getT1());
@@ -84,6 +84,26 @@ public class OrderExportService {
     private ObjectNode sansNew(Object entite) {
         ObjectNode n = mapper.convertValue(entite, ObjectNode.class);
         n.remove("new");
+        return n;
+    }
+
+    /**
+     * Un retour pour l'export de l'ACHETEUR.
+     *
+     * <p>L'export part sous le compte de l'acheteur : il ne doit pas être une
+     * porte dérobée sur ce que l'API lui masque déjà. On retire donc les mêmes
+     * champs que {@code RetourServiceImpl.construire} cache à l'acheteur —
+     * l'identité de l'agent qui a tranché ({@code decidePar}) et la version de
+     * la boutique ({@code observationVendeur*}), pièce d'arbitrage interne. Le
+     * reste (motif, commentaire, états, dates, montant, motif de décision) est
+     * bien SA donnée, et reste exporté. Cette liste doit suivre {@code construire}.
+     */
+    private ObjectNode retourPourLAcheteur(Object retour) {
+        ObjectNode n = sansNew(retour);
+        n.remove("decidePar");
+        n.remove("observationVendeur");
+        n.remove("observationVendeurLe");
+        n.remove("observationVendeurPreuves");
         return n;
     }
 }

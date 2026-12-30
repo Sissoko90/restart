@@ -649,6 +649,43 @@ class RetourServiceImplTest {
         }
 
         /**
+         * Le plafond de huit preuves porte sur le STOCKAGE, pas sur la liste
+         * recue : une seule reference truffee de sauts de ligne ne doit pas
+         * recoller une liste sans fin que la relecture (decoupee sur "\n")
+         * prendrait pour autant de preuves. On eclate donc sur les sauts de
+         * ligne AVANT de plafonner.
+         */
+        @Test
+        @DisplayName("une preuve avec sauts de ligne ne contourne pas le plafond de huit")
+        void injectionDeSautDeLigneNeContournePasLePlafond() {
+            commande.setBoutiqueId(BOUTIQUE);
+            Retour demande = retour(StatutRetour.DEMANDE);
+            when(retours.findById(any(UUID.class))).thenReturn(Mono.just(demande));
+            when(commandes.findById(any(UUID.class))).thenReturn(Mono.just(commande));
+
+            java.util.concurrent.atomic.AtomicReference<Retour> ecrit =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            when(retours.save(any(Retour.class))).thenAnswer(appel -> {
+                ecrit.set(appel.getArgument(0));
+                return Mono.just(appel.getArgument(0));
+            });
+
+            // Une seule reference, mais vingt lignes injectees dedans.
+            String injectee = java.util.stream.IntStream.range(0, 20)
+                    .mapToObj(i -> "ref-" + i)
+                    .collect(java.util.stream.Collectors.joining("\n"));
+
+            service.deposerObservationVendeur(BOUTIQUE, demande.getId(),
+                    new ObservationVendeurRequest("ma version", java.util.List.of(injectee))).block();
+
+            long lignesStockees = ecrit.get().getObservationVendeurPreuves().lines().count();
+            assertThat(lignesStockees)
+                    .withFailMessage("Le separateur injecte a contourne le plafond : %d lignes stockees.",
+                            lignesStockees)
+                    .isLessThanOrEqualTo(8);
+        }
+
+        /**
          * 404, et non 403 : une boutique tierce ne doit pas meme apprendre que
          * ce dossier existe. Meme garde que le filtre d'appartenance acheteur.
          */
