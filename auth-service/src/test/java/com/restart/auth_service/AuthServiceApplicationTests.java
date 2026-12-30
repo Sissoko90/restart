@@ -21,6 +21,8 @@ class AuthServiceApplicationTests {
 	@MockitoBean private RefreshTokenRepository refreshTokenRepository;
 	@MockitoBean private VerificationCodeRepository verificationCodeRepository;
 	@MockitoBean private OAuthAccountRepository oAuthAccountRepository;
+	// Clients OAuth2 machine (flux client_credentials) : requis par OAuth2TokenServiceImpl.
+	@MockitoBean private OAuthClientRepository oAuthClientRepository;
 	@MockitoBean private BiometricCredentialRepository biometricCredentialRepository;
 	@MockitoBean private AuthenticationLogRepository authenticationLogRepository;
 	@MockitoBean private AppareilDeConfianceRepository appareilDeConfianceRepository;
@@ -32,6 +34,12 @@ class AuthServiceApplicationTests {
 	// AuthPersistenceIntegrationTest, sur un vrai PostgreSQL.
 	@MockitoBean private ErasureRequestRepository erasureRequestRepository;
 	@MockitoBean private ErasureAcknowledgementRepository erasureAcknowledgementRepository;
+
+	// Export RGPD en libre-service (AccountExportService) : requetes + parties.
+	// Memes raisons que ci-dessus — R2DBC desactive en test, on mocke les repos,
+	// sinon AccountExportService ne se construit pas et le contexte ne demarre pas.
+	@MockitoBean private ExportRequestRepository exportRequestRepository;
+	@MockitoBean private ExportPartRepository exportPartRepository;
 
 	// StatistiquesService lit les tableaux de bord admin via un DatabaseClient
 	// R2DBC (et non un repository). R2DBC etant desactive en test, il n'y a
