@@ -43,6 +43,16 @@ public class TokenRevocationChecker {
 
     private static final Logger log = LoggerFactory.getLogger(TokenRevocationChecker.class);
 
+    /**
+     * Borne les lectures Redis du chemin de CHAQUE requête. Sans elle, un Redis
+     * qui répond lentement (sans erreur ni complétion) ne déclenchait ni
+     * {@code onErrorResume} ni {@code defaultIfEmpty} : la requête restait
+     * suspendue et la passerelle se figeait pour tout le monde (classe de panne
+     * observée au pentest). Un dépassement devient une erreur, routée vers la
+     * politique {@code failOpen} ci-dessous.
+     */
+    private static final java.time.Duration REDIS_TIMEOUT = java.time.Duration.ofMillis(800);
+
     private final ReactiveRedisTemplate<String, String> revocationRedis;
     private final boolean enabled;
     private final boolean failOpen;
@@ -122,6 +132,9 @@ public class TokenRevocationChecker {
 
         return Mono.zip(tokenRevoked, subjectRevoked)
                 .map(both -> Boolean.TRUE.equals(both.getT1()) || Boolean.TRUE.equals(both.getT2()))
+                // Dépassement = erreur -> onErrorResume (politique failOpen),
+                // jamais une requête suspendue sur un Redis lent.
+                .timeout(REDIS_TIMEOUT)
                 // Mono.zip se termine VIDE si l'une de ses sources l'est.
                 //
                 // C'est une forme distincte du piege du Mono vide, et la plus

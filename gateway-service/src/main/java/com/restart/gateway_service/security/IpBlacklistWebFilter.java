@@ -36,6 +36,14 @@ public class IpBlacklistWebFilter implements WebFilter {
     private static final Logger log = LoggerFactory.getLogger(IpBlacklistWebFilter.class);
 
     /**
+     * Borne la SEULE lecture Redis (pas {@code chain.filter}, qui traite la vraie
+     * requête). Un Redis lent, sans erreur ni complétion, ne déclenchait aucun
+     * repli : la requête restait suspendue. Le dépassement devient une erreur,
+     * routée vers le fail-open déjà en place.
+     */
+    private static final Duration REDIS_TIMEOUT = Duration.ofMillis(800);
+
+    /**
      * Convention partagée, désormais détenue par
      * {@link com.restart.commons.security.ClesRedisSecurite}.
      *
@@ -86,6 +94,9 @@ public class IpBlacklistWebFilter implements WebFilter {
         String clientIp = clientIpResolver.resolve(exchange);
 
         return sharedSecurityRedis.hasKey(BLACKLIST_KEY_PREFIX + clientIp)
+                // Borne la lecture Redis uniquement (voir REDIS_TIMEOUT) :
+                // dépassement -> erreur -> onErrorResume (fail-open).
+                .timeout(REDIS_TIMEOUT)
                 // defaultIfEmpty est pose sur le Mono<Boolean>, PAS sur le
                 // Mono<Void> final.
                 //
