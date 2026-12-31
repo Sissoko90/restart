@@ -50,6 +50,13 @@ public final class ExceptionConstants {
     public static final String MSG_DATA_INTEGRITY_CONSTRAINT = "Cette opération viole une contrainte de base de données (ex: clé unique, clé étrangère)";
     public static final String MSG_UNSUPPORTED_OPERATION_DEFAULT = "Cette opération n'est pas supportée";
     public static final String MSG_UNEXPECTED_ERROR = "Erreur inattendue: %s - %s";
+    // Message RENDU AU CLIENT pour une erreur inattendue : volontairement
+    // generique. Le detail (classe d'exception, message, pile) reste dans le
+    // journal serveur. Renvoyer la classe et le message au client fuitait des
+    // internes — jusqu'a « localhost:8083 » depuis une erreur reseau aval
+    // (pentest 2026-12-31).
+    public static final String MSG_UNEXPECTED_ERROR_CLIENT =
+            "Une erreur interne est survenue. Reessayez plus tard.";
     public static final String MSG_NO_DETAILS = "Aucun détail disponible";
     public static final String MSG_SUPPORTED_METHODS_NA = "N/A";
     

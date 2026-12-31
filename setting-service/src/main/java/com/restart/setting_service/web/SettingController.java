@@ -100,15 +100,32 @@ public class SettingController {
             description = "Valeur courante, valeur par défaut et indicateur de surcharge")
     public Flux<SettingResponse> getSystemSettings(
             @RequestParam(required = false) SettingCategory category) {
-        return category != null
+        return (category != null
                 ? settingService.getSystemSettingsByCategory(category)
-                : settingService.getAllSystemSettings();
+                : settingService.getAllSystemSettings())
+                .map(SettingController::sansAuteur);
     }
 
     @GetMapping("/system/{key}")
     @Operation(summary = "Un paramètre système")
     public Mono<SettingResponse> getSystemSetting(@PathVariable String key) {
-        return settingService.getSystemSetting(key);
+        return settingService.getSystemSetting(key).map(SettingController::sansAuteur);
+    }
+
+    /**
+     * Retire l'auteur de la derniere modification d'un parametre systeme.
+     *
+     * <p>{@code /settings/system} n'exige qu'une authentification : tout
+     * utilisateur le lit. {@code updatedBy} y exposait l'UUID de l'administrateur
+     * ayant modifie le parametre (pentest 2026-12-31) — une donnee d'exploitation
+     * qui n'a aucun interet pour un lecteur ordinaire et designe un compte
+     * privilegie. L'administrateur, lui, continue de le voir via les endpoints
+     * {@code /admin/settings/**}. On masque donc le seul champ auteur, sans
+     * toucher ni au service ni au DTO.
+     */
+    private static SettingResponse sansAuteur(SettingResponse reponse) {
+        reponse.setUpdatedBy(null);
+        return reponse;
     }
 
     @GetMapping("/banniere")

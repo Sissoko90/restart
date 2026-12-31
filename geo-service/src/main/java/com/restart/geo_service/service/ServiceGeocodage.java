@@ -175,7 +175,12 @@ public class ServiceGeocodage {
         if (biaisLat != null && biaisLng != null) {
             b.queryParam("lat", biaisLat).queryParam("lon", biaisLng);
         }
-        return b.build(true).toUri();
+        // encode() et non build(true) : la requete est du TEXTE BRUT saisi par
+        // l'utilisateur. build(true) affirme qu'elle est deja encodee ; une
+        // espace ou un accent y levait alors une IllegalArgumentException
+        // SYNCHRONE, hors de la garde fail-soft du flux reactif — d'ou un 500 au
+        // lieu d'une liste vide (pentest 2026-12-31). Meme idiome qu'uriMaptiler.
+        return b.encode().build().toUri();
     }
 
     private List<AdresseSuggereeResponse> depuisPhoton(JsonNode racine, String paysNorm) {

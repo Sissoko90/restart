@@ -267,16 +267,16 @@ public class GlobalExceptionHandler {
             Exception ex, 
             ServerWebExchange exchange) {
         
+        // Le DETAIL (classe, message, pile) reste cote serveur, pour le
+        // diagnostic. Le CLIENT recoit un message generique : la classe
+        // d'exception et le message d'une erreur reseau aval exposaient des
+        // internes (« localhost:8083 ») a l'appelant (pentest 2026-12-31).
         log.error(ExceptionConstants.LOG_ERROR_UNEXPECTED, ex.getClass().getSimpleName(), ex.getMessage(), ex);
-        
-        String detailedMessage = String.format(ExceptionConstants.MSG_UNEXPECTED_ERROR, 
-            ex.getClass().getSimpleName(), 
-            ex.getMessage() != null ? ex.getMessage() : ExceptionConstants.MSG_NO_DETAILS);
-        
+
         ErrorResponse error = new ErrorResponse(
             HttpStatus.INTERNAL_SERVER_ERROR.value(),
             ExceptionConstants.ERROR_INTERNAL_SERVER,
-            detailedMessage,
+            ExceptionConstants.MSG_UNEXPECTED_ERROR_CLIENT,
             exchange.getRequest().getPath().value()
         );
         

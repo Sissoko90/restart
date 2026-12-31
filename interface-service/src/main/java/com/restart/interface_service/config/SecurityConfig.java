@@ -200,6 +200,14 @@ public class SecurityConfig {
                         // viderait la protection « en attente de confirmation ».
                         .pathMatchers("/admin/escalade/**").hasRole("SUPER_ADMIN")
 
+                        // /admin/info expose l'email ET le telephone du compte
+                        // super-admin par defaut. Utile a l'exploitation, mais
+                        // ce sont les coordonnees du detenteur des cles : tout
+                        // ADMIN n'a pas a les lire. Reserve au SUPER_ADMIN, et
+                        // declare AVANT /admin/** pour la meme raison qu'escalade
+                        // (sinon hasRole("ADMIN") le capturerait) (pentest 2026-12-31).
+                        .pathMatchers("/admin/info").hasRole("SUPER_ADMIN")
+
                         // Tout le RESTE de /admin/** est reserve a un ADMIN.
                         // Declare APRES les trois permitAll ci-dessus (login,
                         // enrolement TOTP, confirmation), evalues en premier, donc
