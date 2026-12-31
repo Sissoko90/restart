@@ -1,0 +1,56 @@
+# =============================================================================
+# Topologie de deploiement : quel service tourne sur quel serveur.
+#
+# Carte d'EXPLOITATION (lue par un humain / un script d'orchestration). Les
+# ACCES (IP, utilisateur, cle SSH) ne sont PAS ici : ils vivent dans les secrets
+# de l'environnement GitHub `production` (DEPLOY_SSH_HOST/USER/KEY), jamais
+# versionnes. Ce fichier dit « quoi va ou », les secrets disent « comment y
+# acceder ».
+#
+# ETAT : aucun VPS pour l'instant (recherche d'un fournisseur en cours). Les
+# `host:` sont des ETIQUETTES de groupe, pas des adresses. Quand les serveurs
+# existeront, poser un secret par groupe (ex. DEPLOY_SSH_HOST_INFRA) et cabler
+# le job `livrer` de .github/workflows/deploiement.yml dessus.
+#
+# PRINCIPE : vrais micro-services, repartissables. Un service peut demenager de
+# serveur sans toucher les autres, tant que le reseau prive les laisse se
+# joindre (Consul pour la decouverte, Kafka par adresses annoncees) — voir
+# docs/DEPLOIEMENT.md §6.
+# =============================================================================
+
+# Groupes de serveurs (etiquettes -> secret d'hote a creer le moment venu).
+groupes:
+  infra:   # socle commun
+    secret_hote: DEPLOY_SSH_HOST_INFRA
+  metier:  # services applicatifs
+    secret_hote: DEPLOY_SSH_HOST_METIER
+  bord:    # exposition (passerelle)
+    secret_hote: DEPLOY_SSH_HOST_BORD
+
+# Affectation service -> groupe. Un seul serveur au debut : tout peut pointer
+# sur `infra`. La separation ci-dessous est une cible, pas une obligation.
+services:
+  config-service:        infra
+  interface-service:     infra
+  gateway-service:       bord
+  auth-service:          metier
+  user-service:          metier
+  media-service:         metier
+  quotas-service:        metier
+  setting-service:       metier
+  security-service:      metier
+  notification-service:  metier
+  market-service:        metier
+  order-service:         metier
+  payment-service:       metier
+  geo-service:           metier
+  delivery-service:      metier
+  analytics-service:     metier
+
+# Ordre de demarrage a froid (rappel ; detail dans docs/DEPLOIEMENT.md §5) :
+#   config-service -> interface-service -> services metier -> gateway-service.
+ordre_demarrage:
+  - config-service
+  - interface-service
+  - (services metier)
+  - gateway-service

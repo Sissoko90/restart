@@ -22,26 +22,16 @@ cd "$ROOT"
 REGISTRY="${REGISTRY:-ghcr.io/sissoko90/restart}"
 TAG="${TAG:-dev}"
 
-# service:port_http:port_management — table unique, source de vérité des ports.
-# config-service n'a PAS de port management séparé (santé sur 8888).
-SERVICES=(
-  "config-service:8888:8888"
-  "gateway-service:8081:18081"
-  "interface-service:8088:18088"
-  "auth-service:8082:18082"
-  "user-service:8083:18083"
-  "media-service:8087:18087"
-  "quotas-service:8089:18089"
-  "setting-service:8090:18090"
-  "security-service:8091:18091"
-  "notification-service:8086:18086"
-  "market-service:8092:18092"
-  "order-service:8093:18093"
-  "payment-service:8094:18094"
-  "geo-service:8084:18084"
-  "delivery-service:8095:18095"
-  "analytics-service:8096:18096"
-)
+# Table des services : lue depuis deploy/services.txt, SOURCE UNIQUE partagee
+# avec le workflow de deploiement. Format « nom http mgmt », # = commentaire.
+# Ajouter un service = une ligne dans services.txt, et nulle part ailleurs.
+SERVICES_FILE="${SERVICES_FILE:-$ROOT/deploy/services.txt}"
+SERVICES=()
+while read -r nom http mgmt; do
+  [ -z "${nom:-}" ] && continue           # ligne vide
+  case "$nom" in \#*) continue;; esac      # commentaire
+  SERVICES+=("${nom}:${http}:${mgmt}")
+done < "$SERVICES_FILE"
 
 ports_de() {
   local cible="$1"

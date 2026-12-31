@@ -162,3 +162,50 @@ spring:
         # Ne pas faire echouer config-service si un backend du composite
         # (Vault) est momentanement injoignable.
         fail-on-composite-error: false
+
+# =============================================================================
+# Profil `composite-git` — PROD (CONFIG_BACKEND_PROFILE=composite-git).
+#
+# Meme composite qu'en dev, mais le backend de FICHIERS (`native`, disque local)
+# est remplace par un backend `git` : config-service clone un depot GIT VERSIONNE
+# et en sert la configuration. En prod on ne depend plus de fichiers poses a cote
+# du binaire — la config a un historique, des revues, un retour arriere.
+#
+# Le depot git a la MEME STRUCTURE que config-repo (dossiers dev/ prod/...),
+# simplement servi en ligne. `searchPaths: prod` sert le dossier prod/.
+#
+# Vault reste le second backend (secrets), inchange ; en prod son `token` est
+# remplace par un AppRole en lecture seule, scope aux chemins requis (Vault
+# scelle). Ce profil n'est JAMAIS actif par defaut : il faut le demander
+# explicitement par CONFIG_BACKEND_PROFILE=composite-git.
+# =============================================================================
+---
+spring:
+  config:
+    activate:
+      on-profile: composite-git
+  cloud:
+    config:
+      server:
+        composite:
+          - type: git
+            # URI du depot de configuration (https ou ssh). OBLIGATOIRE en prod.
+            uri: ${CONFIG_GIT_URI:}
+            # Sert le dossier prod/ du depot (meme structure que config-repo).
+            search-paths: ${CONFIG_GIT_SEARCH_PATHS:prod}
+            default-label: ${CONFIG_GIT_LABEL:main}
+            # Clone au demarrage (echoue vite si le depot est injoignable au boot)
+            # plutot qu'au premier appel client.
+            clone-on-start: true
+            # Identifiants d'acces au depot prive (jeton a portee lecture seule).
+            username: ${CONFIG_GIT_USERNAME:}
+            password: ${CONFIG_GIT_PASSWORD:}
+          - type: vault
+            host: ${VAULT_HOST:127.0.0.1}
+            port: ${VAULT_PORT:8200}
+            scheme: ${VAULT_SCHEME:https}
+            backend: ${VAULT_BACKEND:secret}
+            kvVersion: 2
+            defaultKey: application
+            token: ${VAULT_TOKEN:}
+        fail-on-composite-error: false

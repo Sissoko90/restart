@@ -11,9 +11,9 @@ mise en place :
   principes multi-serveurs et observabilité. ✅
 - **Étape 2 (ce commit)** : secrets via **Vault** (prioritaire), `.env` en
   repli — voir §9. ✅
-- **Étape 3 (à venir)** : déploiement continu (CD) filtré par service,
-  `deploy/targets.yml`, profil `prod`, config-service lisant un `config-repo`
-  Git en ligne.
+- **Étape 3 (ce commit)** : déploiement continu (CD) filtré par service,
+  `deploy/targets.yml`, config-service lisant un `config-repo` Git en ligne
+  (profil `composite-git`) — voir §10. ✅
 
 ---
 
@@ -261,3 +261,55 @@ ligne) — voir étape 3.
 - **`NVD_API_KEY`** : le job CI « OWASP Dependency-Check » exige un secret dépôt
   valide (`Settings > Secrets and variables > Actions`). Clé gratuite :
   <https://nvd.nist.gov/developers/request-an-api-key>.
+
+---
+
+## 10. Déploiement continu — CD par service (étape 3)
+
+Workflow `.github/workflows/deploiement.yml`. **Principe : un push ne
+(re)construit et ne livre QUE le service concerné, pas toute la plateforme.**
+
+### Détection — « juste le service concerné »
+
+- Source unique des services : `deploy/services.txt` (nom + ports). Partagée avec
+  `deploy/build-images.sh`. Ajouter un service = **une ligne**, nulle part ailleurs.
+- `deploy/services-affectes.sh` lit le diff (sur stdin) et déduit les services
+  touchés :
+  - un fichier sous `<service>/` → ce service ;
+  - un changement du **socle partagé** (`platform-commons/`, `pom.xml`,
+    `Dockerfile`, `deploy/services.txt`, `config-repo/`) → **tous** (ils en
+    dépendent à la compilation, image construite avec `-am`).
+
+### Les trois étapes du workflow
+
+1. **detecter** : calcule la liste des services affectés (matrice).
+2. **construire** : build + push de chaque service affecté vers GHCR, étiquettes
+   `:main-<sha>` (immuable, pour un rollback précis) et `:main` (dernière sur
+   main). Automatique à chaque push sur `main`. Auth = `GITHUB_TOKEN` intégré.
+3. **livrer** : SSH vers la cible → `docker pull` + relance. **Manuel** (dispatch
+   `livrer=true`) et **gardé par approbation** (environnement GitHub `production`).
+   Un push ne livre jamais tout seul.
+
+### Secrets de l'environnement `production` (à créer quand le VPS existera)
+
+| Secret | Rôle |
+|--------|------|
+| `DEPLOY_SSH_HOST` / `DEPLOY_SSH_USER` / `DEPLOY_SSH_KEY` | accès SSH à la cible |
+| `VAULT_ADDR` / `VAULT_TOKEN` | secrets à l'exécution (voir §9) |
+| `CONFIG_GIT_URI` / `CONFIG_GIT_USERNAME` / `CONFIG_GIT_PASSWORD` | dépôt de config prod (ci-dessous) |
+
+Pas de VPS pour l'instant : la livraison est **inerte** tant que `DEPLOY_SSH_HOST`
+est absent (le job le signale et n'échoue pas). `deploy/targets.yml` décrit la
+topologie cible (quel service sur quel groupe de serveurs).
+
+### Config de prod servie par git (pas de fichiers locaux)
+
+En prod, config-service tourne sous `CONFIG_BACKEND_PROFILE=composite-git` :
+backend **`git`** (clone un dépôt de config versionné, dossier `prod/`) **+**
+Vault. Voir `config-repo/prod/README.md` pour le contrat et la mise en place.
+`clone-on-start: true` fait échouer vite un démarrage mal configuré.
+
+### Rappel approbation
+
+Dans `Settings > Environments > production` : activer **Required reviewers**.
+Toute livraison attendra alors une approbation manuelle avant de toucher la cible.

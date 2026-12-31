@@ -1,0 +1,224 @@
+# ==========================================================
+# Deploiement continu (CD) — images par service, livraison gardee
+# ==========================================================
+# Principe directeur (demande explicite) : un push ne (re)deploie QUE le service
+# concerne, pas toute la plateforme. La detection vit dans
+# deploy/services-affectes.sh ; la liste des services dans deploy/services.txt
+# (source unique, partagee avec build-images.sh).
+#
+# Trois etapes :
+#   1. detecter   : quels services sont affectes par le diff (socle partage =>
+#                   tous, sinon le seul service touche).
+#   2. construire : build + push de CHAQUE service affecte vers GHCR (matrice).
+#                   Automatique au push sur main.
+#   3. livrer     : SSH vers la cible, `docker pull` + relance. MANUEL via
+#                   l'environnement `production` (approbation requise). Inerte
+#                   tant qu'aucune cible n'est configuree (pas encore de VPS).
+#
+# Secrets attendus (environnement `production`, a poser quand le VPS existera) :
+#   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY  (acces a la cible)
+#   VAULT_ADDR, VAULT_TOKEN                           (secrets a l'execution)
+# Aucun n'est requis pour construire/pousser les images.
+# ==========================================================
+name: Deploiement
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*-service/**'
+      - 'platform-commons/**'
+      - 'pom.xml'
+      - 'Dockerfile'
+      - 'deploy/services.txt'
+      - '.github/workflows/deploiement.yml'
+  workflow_dispatch:
+    inputs:
+      services:
+        description: "Services a construire (noms separes par des espaces, ou 'tous')"
+        required: false
+        default: 'tous'
+      livrer:
+        description: 'Declencher aussi la livraison (SSH) apres le build'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: deploiement-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # --------------------------------------------------------
+  # 1. Quels services (re)construire ?
+  # --------------------------------------------------------
+  detecter:
+    name: Detecter les services affectes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      liste: ${{ steps.calc.outputs.liste }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Deux commits suffisent a diff le push ; pour un dispatch on n'en a
+          # pas besoin (on prend la liste d'entree).
+          fetch-depth: 2
+
+      - name: Calculer la liste
+        id: calc
+        run: |
+          set -euo pipefail
+          chmod +x deploy/services-affectes.sh
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            saisie="${{ github.event.inputs.services }}"
+            if [ -z "$saisie" ] || [ "$saisie" = "tous" ]; then
+              # Tout : on passe un marqueur de socle a la detection.
+              affectes="$(printf 'pom.xml\n' | deploy/services-affectes.sh)"
+            else
+              # Noms explicites : on fabrique des chemins <service>/ pour la detection.
+              affectes="$(for s in $saisie; do printf '%s/.\n' "$s"; done | deploy/services-affectes.sh)"
+            fi
+          else
+            base="${{ github.event.before }}"
+            # Premier push d'une branche : before = 000...0 -> on prend HEAD^.
+            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+              base="$(git rev-parse HEAD^ 2>/dev/null || true)"
+            fi
+            if [ -n "$base" ]; then
+              affectes="$(git diff --name-only "$base" "${{ github.sha }}" | deploy/services-affectes.sh)"
+            else
+              affectes="$(printf 'pom.xml\n' | deploy/services-affectes.sh)"
+            fi
+          fi
+          # JSON compact pour la matrice (tableau vide si rien).
+          if [ -z "$affectes" ]; then
+            liste='[]'
+          else
+            liste="$(printf '%s\n' "$affectes" | jq -R . | jq -cs .)"
+          fi
+          echo "Services affectes : $liste"
+          echo "liste=$liste" >> "$GITHUB_OUTPUT"
+
+  # --------------------------------------------------------
+  # 2. Construire + pousser chaque service affecte vers GHCR
+  # --------------------------------------------------------
+  construire:
+    name: Construire ${{ matrix.service }}
+    needs: detecter
+    if: needs.detecter.outputs.liste != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.detecter.outputs.liste) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ports du service (depuis services.txt)
+        id: ports
+        run: |
+          set -euo pipefail
+          read -r _ http mgmt < <(grep -E "^${{ matrix.service }} " deploy/services.txt)
+          echo "http=$http" >> "$GITHUB_OUTPUT"
+          echo "mgmt=$mgmt" >> "$GITHUB_OUTPUT"
+
+      - name: Registre en minuscules (GHCR l'exige)
+        id: reg
+        run: echo "registry=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/restart" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Connexion a GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build + push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          build-args: |
+            SERVICE=${{ matrix.service }}
+            HTTP_PORT=${{ steps.ports.outputs.http }}
+            MGMT_PORT=${{ steps.ports.outputs.mgmt }}
+          # Deux etiquettes : le SHA (immuable, pour un rollback precis) et
+          # `main` (mouvante, « derniere sur main »).
+          tags: |
+            ${{ steps.reg.outputs.registry }}/${{ matrix.service }}:main-${{ github.sha }}
+            ${{ steps.reg.outputs.registry }}/${{ matrix.service }}:main
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  # --------------------------------------------------------
+  # 3. Livrer (SSH) — MANUEL, garde par approbation
+  # --------------------------------------------------------
+  livrer:
+    name: Livrer ${{ matrix.service }}
+    needs: [detecter, construire]
+    # Seulement sur demande explicite (dispatch avec livrer=true). Un push sur
+    # main construit et pousse les images, mais NE livre PAS tout seul.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.livrer == 'true' && needs.detecter.outputs.liste != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production        # <- exige l'approbation d'un relecteur (a configurer)
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.detecter.outputs.liste) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verifier qu'une cible est configuree
+        id: garde
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+        run: |
+          if [ -z "${DEPLOY_SSH_HOST:-}" ]; then
+            echo "::notice::Aucune cible (DEPLOY_SSH_HOST absent) — livraison ignoree."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Registre en minuscules
+        if: steps.garde.outputs.ok == 'true'
+        id: reg
+        run: echo "registry=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/restart" >> "$GITHUB_OUTPUT"
+
+      - name: Deployer sur la cible (docker pull + relance)
+        if: steps.garde.outputs.ok == 'true'
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          IMAGE: ${{ steps.reg.outputs.registry }}/${{ matrix.service }}:main-${{ github.sha }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          # Cle privee en fichier temporaire (0600), jamais en argv.
+          cle="$(mktemp)"; trap 'rm -f "$cle"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$cle"; chmod 600 "$cle"
+          # La commande distante lit l'image par variable d'environnement SSH.
+          ssh -i "$cle" -o StrictHostKeyChecking=accept-new \
+            "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" \
+            "SERVICE='$SERVICE' IMAGE='$IMAGE' bash -s" <<'DISTANT'
+          set -euo pipefail
+          echo "Deploiement de $SERVICE -> $IMAGE"
+          docker pull "$IMAGE"
+          docker rm -f "$SERVICE" 2>/dev/null || true
+          # NB : les ports / --env-file / reseau de la cible sont geres par le
+          # compose par service de la cible (voir docs/DEPLOIEMENT.md). Ici on se
+          # contente de recuperer la nouvelle image et de relancer le service.
+          docker compose -f "/opt/restart/${SERVICE}.yml" up -d "$SERVICE" \
+            || echo "::warning::compose cible absent pour $SERVICE — image recuperee, relance a cabler."
+          DISTANT
