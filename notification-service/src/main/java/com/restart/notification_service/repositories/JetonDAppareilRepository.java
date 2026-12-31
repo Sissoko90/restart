@@ -22,6 +22,27 @@ public interface JetonDAppareilRepository
     Flux<JetonDAppareil> parDestinataire(String destinataireId);
 
     /**
+     * L'appareil qui porte ce jeton, quel que soit son proprietaire.
+     *
+     * <h3>Pourquoi cette lecture avant {@code enregistrer}</h3>
+     *
+     * {@code enregistrer} DEPLACE le jeton vers le porteur courant via
+     * {@code ON CONFLICT DO UPDATE} ; l'ancien titulaire disparait alors en
+     * silence, et perd ses notifications (y compris ses alertes de securite)
+     * sans le savoir. Pour l'en avertir, il faut connaitre son identifiant
+     * AVANT l'ecriture : c'est ce que rend cette lecture.
+     *
+     * <p>La lecture et l'upsert ne sont pas atomiques entre eux, et ce n'est pas
+     * requis : l'upsert reste la seule source de verite pour l'ecriture ; une
+     * course entre deux enregistrements du meme jeton ne peut, au pire, que
+     * dupliquer ou omettre une alerte — jamais corrompre la propriete du jeton.
+     *
+     * @return l'appareil existant, ou vide si ce jeton n'etait pas enregistre
+     */
+    @Query("SELECT * FROM jeton_d_appareil WHERE jeton = :jeton")
+    Mono<JetonDAppareil> parJeton(String jeton);
+
+    /**
      * Enregistre un appareil, ou DEPLACE son jeton vers un nouveau proprietaire.
      *
      * <h2>Le conflit porte sur le JETON SEUL, et c'est une regle de securite</h2>

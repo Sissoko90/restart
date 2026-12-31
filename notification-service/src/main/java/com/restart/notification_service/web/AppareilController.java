@@ -2,7 +2,9 @@ package com.restart.notification_service.web;
 
 import com.restart.notification_service.dto.request.EnregistrementDAppareilRequest;
 import com.restart.notification_service.dto.response.AppareilResponse;
+import com.restart.notification_service.entities.JetonDAppareil;
 import com.restart.notification_service.repositories.JetonDAppareilRepository;
+import com.restart.notification_service.service.AlerteAppareilDeplace;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -70,9 +72,12 @@ public class AppareilController {
     private static final Logger log = LoggerFactory.getLogger(AppareilController.class);
 
     private final JetonDAppareilRepository appareils;
+    private final AlerteAppareilDeplace alerteAppareilDeplace;
 
-    public AppareilController(JetonDAppareilRepository appareils) {
+    public AppareilController(JetonDAppareilRepository appareils,
+                              AlerteAppareilDeplace alerteAppareilDeplace) {
         this.appareils = appareils;
+        this.alerteAppareilDeplace = alerteAppareilDeplace;
     }
 
     /**
@@ -111,8 +116,25 @@ public class AppareilController {
         // l'appareil, pour pouvoir le retirer a la revocation de la session de
         // cet appareil. Optionnel — un client ancien qui ne l'envoie pas reste
         // enregistre, simplement non ciblable par appareil.
-        return appareils.enregistrer(UUID.randomUUID(), porteur, demande.jeton(),
-                        demande.plateforme().name(), deviceId)
+        //
+        // On lit d'abord le titulaire ACTUEL du jeton, AVANT l'upsert : si le
+        // jeton appartenait a un autre compte, l'enregistrement le lui PREND en
+        // silence (ON CONFLICT DO UPDATE). Connaitre l'ancien titulaire avant
+        // l'ecriture permet de l'avertir — le transfert reste permis (telephone
+        // revendu, seconde personne sur le meme appareil), mais il cesse d'etre
+        // invisible a celui qui le subit. Vide = jeton neuf, aucune alerte.
+        return appareils.parJeton(demande.jeton())
+                .map(JetonDAppareil::getDestinataireId)
+                .defaultIfEmpty("")
+                .flatMap(ancienProprietaire -> appareils
+                        .enregistrer(UUID.randomUUID(), porteur, demande.jeton(),
+                                demande.plateforme().name(), deviceId)
+                        // L'alerte part APRES l'ecriture, et ne fait jamais
+                        // echouer l'enregistrement (best-effort, voir le service).
+                        // signalerSiTransfert ne fait rien quand le titulaire est
+                        // inchange — pas d'alerte au simple rafraichissement.
+                        .then(alerteAppareilDeplace.signalerSiTransfert(
+                                ancienProprietaire, porteur, demande.plateforme().name())))
                 // La reponse est relue depuis la BASE, et non construite depuis
                 // la demande : c'est ce qui prouve a l'appelant que son
                 // enregistrement a bien pris, plutot que de lui renvoyer ce
