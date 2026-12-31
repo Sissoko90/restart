@@ -50,17 +50,18 @@ public class TokenBlacklistServiceImpl implements TokenBlacklistService {
         return reactiveRedisTemplate.hasKey(key)
             .timeout(REDIS_TIMEOUT)
             .onErrorResume(e -> {
-                // Repli fail-OPEN (false = non révoqué), ALIGNÉ sur la convention
-                // du dépôt : auth-service (onErrorReturn(false)) et la passerelle
-                // (defaultIfEmpty(false), « ouverture en cas de panne assumée »)
-                // ouvrent sur panne Redis pour préserver la disponibilité, le
-                // risque restant borné par le TTL court du jeton d'accès et par
-                // le double contrôle de révocation à la passerelle. Le gain ici
-                // est le timeout : échec RAPIDE au lieu d'une suspension qui
-                // figeait tout le service.
-                log.warn("Vérification de révocation de jeton indisponible (Redis) — ouverture best-effort : {}",
+                // Repli fail-CLOSED (true = traité comme révoqué -> refus), aligné
+                // sur la posture de révocation d'IDENTITÉ de la passerelle :
+                // TokenRevocationChecker a `gateway.revocation.fail-open` à FALSE
+                // par défaut (une panne Redis refuse le jeton). Ne pas POUVOIR
+                // prouver qu'un jeton n'est pas révoqué ne doit pas le laisser
+                // passer : on refuse. Le gain du timeout est le refus RAPIDE au
+                // lieu d'une suspension qui figeait le service.
+                // (NB : le fail-open d'IpBlacklistWebFilter vise la liste noire
+                // d'IP, un autre compromis ; ne pas le confondre avec l'identité.)
+                log.error("Vérification de révocation de jeton indisponible (Redis) — refus fail-closed : {}",
                     e.toString());
-                return Mono.just(false);
+                return Mono.just(true);
             });
     }
     
@@ -80,12 +81,12 @@ public class TokenBlacklistServiceImpl implements TokenBlacklistService {
         return reactiveRedisTemplate.hasKey(key)
             .timeout(REDIS_TIMEOUT)
             .onErrorResume(e -> {
-                // Fail-OPEN borné, voir isTokenRevoked (convention du dépôt +
-                // TTL court + double contrôle passerelle). Le fix est le timeout :
-                // plus de suspension sur Redis lent/injoignable.
-                log.warn("Vérification de révocation utilisateur indisponible (Redis) — ouverture best-effort : {}",
+                // Fail-CLOSED borné, voir isTokenRevoked : panne Redis => on
+                // considère qu'une révocation PEUT exister (refus rapide), jamais
+                // un hang ni un contournement.
+                log.error("Vérification de révocation utilisateur indisponible (Redis) — refus fail-closed : {}",
                     e.toString());
-                return Mono.just(false);
+                return Mono.just(true);
             });
     }
 }
