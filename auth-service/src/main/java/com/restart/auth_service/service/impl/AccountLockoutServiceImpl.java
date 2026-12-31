@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
@@ -114,7 +116,29 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
                 .defaultIfEmpty(Boolean.FALSE);
     }
 
+    /**
+     * TRANSACTION PROPRE ({@code REQUIRES_NEW}), et c'est le cœur de la
+     * protection.
+     *
+     * <p>Les chemins de connexion qui appellent cette méthode
+     * ({@code AuthServiceImpl.login}, {@code AdminAuthServiceImpl},
+     * {@code SecondFacteurServiceImpl}, {@code ConfirmationDeContactServiceImpl})
+     * sont {@code @Transactional} et se terminent, sur mauvais mot de passe, par
+     * une erreur ({@code INVALID_CREDENTIALS}). Sans propagation dédiée,
+     * l'incrément de {@code failed_login_attempts} rejoignait la transaction de
+     * l'appelant et était <b>annulé par le rollback</b> déclenché par cette
+     * erreur : le compteur ne montait jamais, le seuil n'était jamais atteint,
+     * aucun compte ne se verrouillait. Un pentest l'a confirmé (compteur posé à
+     * seuil-1, un échec, compteur inchangé ; force brute illimitée).
+     *
+     * <p>{@code VerificationCodeServiceImpl} avait déjà rencontré ce piège sur le
+     * compteur d'essais OTP et l'avait résolu en retirant {@code @Transactional}.
+     * Ici, l'écriture est un sous-appel inter-bean : on l'isole dans sa propre
+     * transaction, qui <b>commit indépendamment</b> du rollback de l'appelant.
+     * L'échec est ainsi persisté quoi qu'il advienne de la connexion.
+     */
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Mono<Boolean> enregistrerEchec(User user) {
         return politique.charger().flatMap(seuil -> {
             user.setFailedLoginAttempts(nombreDEchecs(user) + 1);

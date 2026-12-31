@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -58,6 +59,7 @@ class RedisRateLimitWebFilterTest {
     private ReactiveValueOperations<String, String> valeurs;
     private LocalRateLimiter repliLocal;
     private SecurityViolationRecorder enregistreur;
+    private ClientIpResolver resolveur;
     private RedisRateLimitWebFilter filtre;
 
     @SuppressWarnings("unchecked")
@@ -69,7 +71,7 @@ class RedisRateLimitWebFilterTest {
         when(redis.expire(anyString(), any())).thenReturn(Mono.just(true));
         when(redis.getExpire(anyString())).thenReturn(Mono.just(Duration.ofSeconds(30)));
 
-        ClientIpResolver resolveur = Mockito.mock(ClientIpResolver.class);
+        resolveur = Mockito.mock(ClientIpResolver.class);
         when(resolveur.resolve(any())).thenReturn(IP);
 
         repliLocal = Mockito.mock(LocalRateLimiter.class);
@@ -135,6 +137,74 @@ class RedisRateLimitWebFilterTest {
 
     private boolean passe(MockServerWebExchange echange) {
         return ((AtomicBoolean) echange.getAttributes().get("atteinte")).get();
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Exemption loopback : bascule de config, DÉSACTIVÉE par défaut")
+    class ExemptionLoopback {
+
+        /** Un appel POST dont le PAIR TCP est loopback, à travers le filtre donné. */
+        private MockServerWebExchange appelLoopback(RedisRateLimitWebFilter f, String chemin) {
+            MockServerWebExchange echange = MockServerWebExchange.from(
+                    MockServerHttpRequest.post(chemin)
+                            .remoteAddress(new InetSocketAddress("127.0.0.1", 54321))
+                            .build());
+            AtomicBoolean atteinte = new AtomicBoolean(false);
+            echange.getAttributes().put("atteinte", atteinte);
+            f.filter(echange, suite -> {
+                atteinte.set(true);
+                return Mono.empty();
+            }).block();
+            return echange;
+        }
+
+        @Test
+        @DisplayName("exemption DÉSACTIVÉE (défaut / production) : le loopback est PLAFONNÉ")
+        void desactiveeParDefautLeLoopbackEstPlafonne() {
+            // 'filtre' (du setUp) n'a PAS de ParametresDeDebit : exempt-loopback
+            // vaut donc false, comme en production ou la bascule n'est pas posee.
+            //
+            // C'EST LE GARDE-FOU DE LA FAILLE. Un reverse-proxy co-localise relaie
+            // vers la passerelle en 127.0.0.1 : le pair TCP est loopback pour TOUT
+            // le trafic de production. Si le loopback etait exempte sans condition
+            // (ancien comportement), le plafond tombait pour le monde entier et la
+            // force brute de connexion redevenait illimitee.
+            compteur(6L);
+
+            var echange = appelLoopback(filtre, "/api/v1/auth-sdk/login");
+
+            assertThat(passe(echange))
+                    .withFailMessage("""
+                            Le loopback a ete exempte alors que la bascule \
+                            exempt-loopback est a false (defaut/production). Derriere \
+                            un reverse-proxy co-localise (127.0.0.1), tout le trafic \
+                            serait alors exempte et le plafond anti-force-brute \
+                            desactive pour tout le monde.""")
+                    .isFalse();
+            assertThat(echange.getResponse().getStatusCode())
+                    .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        }
+
+        @Test
+        @DisplayName("exemption ACTIVÉE (dev) : le loopback est exempté, meme au-dela du plafond")
+        void activeeLeLoopbackEstExempte() {
+            // En developpement la bascule est a true : navigateur et passerelle
+            // partagent l'hote, et la rafale de chargement du tableau de bord admin
+            // depasserait sinon le plafond. Le compteur est pose AU-DELA du plafond
+            // pour prouver que l'exemption court-circuite AVANT tout comptage.
+            RedisRateLimitWebFilter avecExemption =
+                    new RedisRateLimitWebFilter(redis, resolveur, repliLocal)
+                            .avecParametres(new ParametresDeDebit(5, 50, 100, 60, true));
+            compteur(999L);
+
+            var echange = appelLoopback(avecExemption, "/api/v1/auth-sdk/login");
+
+            assertThat(passe(echange)).isTrue();
+            assertThat(echange.getResponse().getStatusCode()).isNull();
+            // Exempte = aucun passage par Redis.
+            verify(valeurs, never()).increment(anyString());
+        }
     }
 
     // ==================================================================

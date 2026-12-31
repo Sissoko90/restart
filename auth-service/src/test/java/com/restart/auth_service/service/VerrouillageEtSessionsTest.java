@@ -12,8 +12,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -198,6 +201,63 @@ class VerrouillageEtSessionsTest {
                     .withFailMessage("un simple echec a ferme les sessions : une "
                             + "faute de frappe deconnecterait tous les appareils")
                     .isEmpty();
+        }
+    }
+
+    // ==================================================================
+    @Nested
+    @DisplayName("Non-regression : l'increment d'echec survit au rollback de l'appelant")
+    class IsolationTransactionnelle {
+
+        /**
+         * La faille qu'un pentest a trouvee, et le garde-fou qui l'empeche de
+         * revenir.
+         *
+         * <p>Les chemins de connexion ({@code AuthServiceImpl.login},
+         * {@code AdminAuthServiceImpl}, {@code SecondFacteurServiceImpl},
+         * {@code ConfirmationDeContactServiceImpl}) sont {@code @Transactional} et
+         * se terminent, sur mauvais mot de passe, par une erreur. L'increment de
+         * {@code failed_login_attempts} que {@code enregistrerEchec} ecrit
+         * rejoignait alors la transaction de l'appelant et etait <b>annule par le
+         * rollback</b> declenche par cette erreur. Mesure en boite noire : compteur
+         * pose a seuil-1, un echec, compteur inchange ; le seuil n'etait jamais
+         * atteint, aucun compte ne se verrouillait, la force brute en ligne du mot
+         * de passe etait illimitee.
+         *
+         * <p>Le correctif isole cette ecriture dans sa <b>propre</b> transaction
+         * ({@code REQUIRES_NEW}), qui commit independamment du rollback de
+         * l'appelant. C'est l'equivalent, pour un sous-appel inter-bean, du
+         * {@code PAS de @Transactional} par lequel {@code VerificationCodeServiceImpl}
+         * avait deja neutralise le meme piege sur le compteur d'essais OTP.
+         *
+         * <p>Verifier le rollback reel demanderait une base transactionnelle vivante
+         * (Testcontainers), hors du perimetre de ces tests unitaires. On garde donc
+         * la PROPRIETE qui corrige la faille : la methode doit s'executer dans une
+         * transaction neuve. Retirer l'annotation reintroduirait exactement le trou,
+         * et ferait echouer ce test.
+         */
+        @Test
+        @DisplayName("enregistrerEchec s'execute en REQUIRES_NEW (sinon le rollback de login l'annule)")
+        void enregistrerEchecEstEnRequiresNew() throws NoSuchMethodException {
+            Method methode = AccountLockoutServiceImpl.class
+                    .getMethod("enregistrerEchec", User.class);
+            Transactional tx = methode.getAnnotation(Transactional.class);
+
+            assertThat(tx)
+                    .withFailMessage("""
+                            enregistrerEchec n'est plus @Transactional(REQUIRES_NEW).
+
+                            Les chemins de connexion sont @Transactional et levent \
+                            une erreur sur mauvais mot de passe : sans transaction \
+                            propre, l'increment du compteur d'echecs est annule par \
+                            leur rollback, le compte ne se verrouille jamais et la \
+                            force brute du mot de passe redevient illimitee.""")
+                    .isNotNull();
+            assertThat(tx.propagation())
+                    .withFailMessage("enregistrerEchec doit etre REQUIRES_NEW, pas %s : "
+                            + "toute autre propagation rejoint la transaction de "
+                            + "l'appelant et est annulee par son rollback.", tx.propagation())
+                    .isEqualTo(Propagation.REQUIRES_NEW);
         }
     }
 }

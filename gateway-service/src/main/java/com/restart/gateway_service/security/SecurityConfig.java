@@ -11,6 +11,8 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.server.authentication.HttpStatusServerEntryPoint;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.header.ReferrerPolicyServerHttpHeadersWriter;
@@ -112,6 +114,28 @@ public class SecurityConfig {
 
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)  // API sans cookie de session : le jeton porte l'authentification
+                // HTTP Basic et formLogin DESACTIVES, et un point d'entree qui
+                // rend un 401 NU.
+                //
+                // Le ServerHttpSecurity fourni par Boot active Basic/formLogin par
+                // defaut, et son point d'entree par defaut reste celui de Basic
+                // meme apres desactivation : un 401 sur une surface protegee
+                // (p. ex. `/` ou `/api/v1/users/me`) repondait
+                // `WWW-Authenticate: Basic realm="Realm"`. Trompeur : l'API
+                // s'authentifie par JWT (JwtWebFilter), aucun endpoint n'accepte
+                // Basic ici, et le navigateur affichait pourtant une invite
+                // d'identifiants qui ne menait a rien.
+                //
+                // On desactive les deux mecanismes ET on impose explicitement un
+                // point d'entree HttpStatusServerEntryPoint(401) : le refus reste
+                // un 401, mais sans en-tete de challenge. La documentation Swagger
+                // garde SA propre authentification HTTP (DocumentationBasicAuthWebFilter,
+                // filtre dedie qui s'execute AVANT cette chaine) : rien de ceci ne
+                // la touche.
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .exceptionHandling(e -> e.authenticationEntryPoint(
+                        new HttpStatusServerEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers("/api/v1/auth/**").permitAll()

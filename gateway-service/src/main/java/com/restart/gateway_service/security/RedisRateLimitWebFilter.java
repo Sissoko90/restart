@@ -227,6 +227,20 @@ public class RedisRateLimitWebFilter implements WebFilter {
         return pair != null && pair.getAddress() != null && pair.getAddress().isLoopbackAddress();
     }
 
+    /**
+     * L'exemption du trafic loopback est-elle activée ?
+     * ({@code gateway.ratelimit.exempt-loopback})
+     *
+     * <p>Par défaut {@code false} : en production, où la bascule n'est pas posée,
+     * le loopback reste plafonné — un reverse-proxy co-localisé ne peut donc pas
+     * désactiver le plafond pour tout le monde. {@code parametres} absent (les
+     * constructeurs de test ne le posent pas) vaut aussi {@code false} : fail-safe,
+     * jamais d'exemption par omission.
+     */
+    private boolean exemptionLoopbackActivee() {
+        return parametres != null && parametres.exemptLoopback();
+    }
+
     /** Un jeton d'accès est présent : l'appel se réclame d'une session ouverte. */
     private static boolean porteJeton(ServerWebExchange exchange) {
         String entete = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -247,20 +261,32 @@ public class RedisRateLimitWebFilter implements WebFilter {
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String clientIp = clientIpResolver.resolve(exchange);
 
-        // Le trafic dont le PAIR TCP est loopback n'est pas plafonné.
+        // Le trafic dont le pair TCP est loopback n'est exempté du plafond QUE si
+        // l'exemption est EXPLICITEMENT activée (gateway.ratelimit.exempt-loopback),
+        // et par défaut elle ne l'est PAS.
         //
-        // C'est la machine locale : en développement, le navigateur et la
-        // passerelle sont sur le même hôte (`::1`). Le tableau de bord admin y
-        // tire une rafale d'appels au chargement (plusieurs /stats + les files,
-        // chacun précédé d'un préambule CORS en OPTIONS) qui dépassait le
-        // plafond → 429 sur TOUT, préflight compris.
+        // À quoi sert l'exemption. En développement, le navigateur et la
+        // passerelle sont sur le même hôte (`::1`) : le tableau de bord admin y
+        // tire au chargement une rafale d'appels (plusieurs /stats + files,
+        // chacun précédé d'un préambule CORS en OPTIONS) qui dépassait le plafond
+        // → 429 sur TOUT, préflight compris. On l'active donc EN DÉVELOPPEMENT.
         //
-        // On lit l'adresse de la SOCKET (`getRemoteAddress`), jamais un en-tête :
-        // un `X-Forwarded-For: 127.0.0.1` forgé ne peut donc PAS contourner le
-        // plafond. Et LOOPBACK seulement — jamais tout le privé (RFC 1918), où
-        // vivent reverse-proxys et ingress. En production, le pair n'est jamais
-        // loopback (les clients arrivent par le réseau), donc aucune exemption.
-        if (estPairLoopback(exchange)) {
+        // Pourquoi une bascule, DÉSACTIVÉE par défaut. L'ancienne version
+        // exemptait tout pair loopback sans condition, sur l'hypothèse « en
+        // production le pair n'est jamais loopback ». Cette hypothèse est FAUSSE
+        // dans une topologie courante : un reverse-proxy (Nginx, Caddy)
+        // co-localisé qui termine le TLS et relaie vers la passerelle en
+        // `127.0.0.1` rend le pair loopback pour TOUT le trafic. L'exemption
+        // inconditionnelle désactivait alors la limitation de débit pour tout le
+        // monde — plus aucune protection contre la force brute de connexion en
+        // production (mis en lumière par un pentest). Le défaut à `false` garantit
+        // qu'en production — où on ne pose pas la bascule — le loopback reste
+        // plafonné, quelle que soit la topologie.
+        //
+        // La bascule ne s'appuie sur AUCUN en-tête (que la pile HTTP peut
+        // consommer en amont, rendant tout signal d'en-tête non fiable), seulement
+        // sur la configuration : c'est l'opérateur qui décide, pas l'appelant.
+        if (estPairLoopback(exchange) && exemptionLoopbackActivee()) {
             return chain.filter(exchange);
         }
 

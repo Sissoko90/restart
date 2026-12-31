@@ -36,16 +36,23 @@ public class ParametresDeDebit {
     private final int protege;
     /** Fenêtre glissante du compteur, en secondes. */
     private final long fenetreSecondes;
+    /**
+     * Exempter le trafic loopback du plafond. Par défaut {@code false} : voir
+     * {@link #exemptLoopback()}.
+     */
+    private final boolean exemptLoopback;
 
     public ParametresDeDebit(
             @Value("${gateway.ratelimit.public-auth:5}") int publicAuth,
             @Value("${gateway.ratelimit.admin:50}") int admin,
             @Value("${gateway.ratelimit.protege:100}") int protege,
-            @Value("${gateway.ratelimit.fenetre-secondes:60}") long fenetreSecondes) {
+            @Value("${gateway.ratelimit.fenetre-secondes:60}") long fenetreSecondes,
+            @Value("${gateway.ratelimit.exempt-loopback:false}") boolean exemptLoopback) {
         this.publicAuth = publicAuth;
         this.admin = admin;
         this.protege = protege;
         this.fenetreSecondes = fenetreSecondes;
+        this.exemptLoopback = exemptLoopback;
     }
 
     public int publicAuth() {
@@ -62,5 +69,22 @@ public class ParametresDeDebit {
 
     public Duration fenetre() {
         return Duration.ofSeconds(fenetreSecondes);
+    }
+
+    /**
+     * Faut-il exempter du plafond le trafic dont le pair TCP est loopback ?
+     *
+     * <p>Par défaut {@code false}. Activé EN DÉVELOPPEMENT
+     * ({@code gateway.ratelimit.exempt-loopback: true}), où navigateur et
+     * passerelle partagent l'hôte et où la rafale de chargement du tableau de
+     * bord admin dépasserait sinon le plafond.
+     *
+     * <p>Laissé à {@code false} EN PRODUCTION : un reverse-proxy co-localisé qui
+     * relaie en {@code 127.0.0.1} rendrait sinon tout le trafic « loopback » et
+     * désactiverait le plafond pour tout le monde. Le défaut sûr garantit qu'à
+     * moins d'une activation explicite, le loopback reste plafonné.
+     */
+    public boolean exemptLoopback() {
+        return exemptLoopback;
     }
 }

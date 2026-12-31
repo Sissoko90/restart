@@ -135,6 +135,13 @@ gateway:
     admin: ${GATEWAY_RATELIMIT_ADMIN:50}
     protege: ${GATEWAY_RATELIMIT_PROTEGE:100}
     fenetre-secondes: ${GATEWAY_RATELIMIT_FENETRE_SECONDES:60}
+    # Exempter le trafic loopback du plafond. ACTIVÉ en dev : navigateur et
+    # passerelle sont sur le même hôte, et la rafale de chargement du tableau de
+    # bord admin (plusieurs /stats + préambules CORS) dépasserait sinon le
+    # plafond → 429 sur tout. DÉFAUT CODE = false, à NE PAS activer en production :
+    # derrière un reverse-proxy co-localisé relayant en 127.0.0.1, tout le trafic
+    # serait « loopback » et le plafond tomberait pour tout le monde.
+    exempt-loopback: ${GATEWAY_RATELIMIT_EXEMPT_LOOPBACK:true}
 
   secret:
     key: ${GATEWAY_SECRET_KEY}
