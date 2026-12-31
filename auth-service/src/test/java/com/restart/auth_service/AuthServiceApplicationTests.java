@@ -47,6 +47,15 @@ class AuthServiceApplicationTests {
 	// peut pas se construire et le contexte ne demarre pas.
 	@MockitoBean private org.springframework.r2dbc.core.DatabaseClient databaseClient;
 
+	// AuthServiceImpl construit un TransactionalOperator a partir d'un
+	// ReactiveTransactionManager (atomicite du login / changement de mot de passe,
+	// durcissement anti-force-brute). Ce manager est fourni par l'auto-config
+	// R2DBC, DESACTIVEE en test comme les repositories ci-dessus : sans mock, le
+	// contexte ne demarre pas (« No qualifying bean of type
+	// ReactiveTransactionManager »). On le mocke pour la meme raison que les repos
+	// et le DatabaseClient — ce test verifie le cablage, pas une transaction reelle.
+	@MockitoBean private org.springframework.transaction.ReactiveTransactionManager reactiveTransactionManager;
+
 	@Test
 	void contextLoads() {
 	}
