@@ -118,7 +118,8 @@ class AuthServiceImplLoginTest {
                 aucunAppareilDeConfiance(),
                 alertes,
                 new com.restart.auth_service.service.securite.CachePolitiqueAuth(
-                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
+                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)),
+                gestionnaireTxSimule());
 
         // La journalisation et la géolocalisation ne doivent jamais faire échouer un login
         when(authenticationLogService.logAuthenticationEvent(
@@ -591,6 +592,27 @@ class AuthServiceImplLoginTest {
     }
 
     /**
+     * Gestionnaire de transaction reactif simule (no-op). changerMotDePasse rend
+     * ATOMIQUE sa phase de succes via un TransactionalOperator ; ce stub laisse le
+     * flux passer (begin -> commit vides). On ne teste pas ici le commit/rollback
+     * reel (hors perimetre unitaire), mais le cheminement de la methode.
+     */
+    private org.springframework.transaction.ReactiveTransactionManager gestionnaireTxSimule() {
+        org.springframework.transaction.ReactiveTransactionManager tm =
+                org.mockito.Mockito.mock(org.springframework.transaction.ReactiveTransactionManager.class);
+        org.springframework.transaction.ReactiveTransaction rtx =
+                org.mockito.Mockito.mock(org.springframework.transaction.ReactiveTransaction.class);
+        org.mockito.Mockito.lenient()
+                .when(tm.getReactiveTransaction(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Mono.just(rtx));
+        org.mockito.Mockito.lenient()
+                .when(tm.commit(org.mockito.ArgumentMatchers.any())).thenReturn(Mono.empty());
+        org.mockito.Mockito.lenient()
+                .when(tm.rollback(org.mockito.ArgumentMatchers.any())).thenReturn(Mono.empty());
+        return tm;
+    }
+
+    /**
      * Messagerie simulee : l'envoi est ACTIF et aboutit.
      *
      * <p>Rend {@code true}, et c'est une difference avec le bouchon precedent.
@@ -770,7 +792,8 @@ class AuthServiceImplLoginTest {
                     aucunAppareilDeConfiance(),
                     com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(),
                     new com.restart.auth_service.service.securite.CachePolitiqueAuth(
-                            org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
+                            org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)),
+                    gestionnaireTxSimule());
         }
 
         /**

@@ -263,6 +263,9 @@ class VerrouillageEtSessionsTest {
         void lesCheminsDeVerificationNeSontPasTransactionnels() {
             assertAucuneTransactionSur(AuthServiceImpl.class, "login");
             assertAucuneTransactionSur(AuthServiceImpl.class, "changerMotDePasse");
+            // Connexion par OTP : passent aussi par verifyPassword -> enregistrerEchec.
+            assertAucuneTransactionSur(AuthServiceImpl.class, "verifyPhoneAuth");
+            assertAucuneTransactionSur(AuthServiceImpl.class, "verifyEmailAuth");
             assertAucuneTransactionSur(
                     ConfirmationDeContactServiceImpl.class, "demanderChangementDeTelephone");
             assertAucuneTransactionSur(

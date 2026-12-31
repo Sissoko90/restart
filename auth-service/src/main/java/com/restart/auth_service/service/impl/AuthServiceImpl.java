@@ -28,7 +28,9 @@ import com.restart.auth_service.service.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -99,6 +101,11 @@ public class AuthServiceImpl implements IAuthService {
      * vérification du contact est <b>obligatoire</b> avant connexion.
      */
     private final com.restart.auth_service.service.securite.CachePolitiqueAuth politiqueAuth;
+    // Pour rendre ATOMIQUE la seule phase de succès d'un changement/réinit de mot
+    // de passe (nouveau hash + révocation des sessions) sans remettre une
+    // transaction sur la phase de vérification (qui annulerait l'incrément
+    // d'échec). Voir changerMotDePasse.
+    private final ReactiveTransactionManager transactionManager;
 
     // ==========================================================
     // Connexion par mot de passe
@@ -687,6 +694,12 @@ public class AuthServiceImpl implements IAuthService {
         // L'identifiant vient du jeton, jamais du corps : voir la javadoc du DTO.
         log.info("Changement de mot de passe demande par {}", userId);
 
+        // Rend ATOMIQUE la seule phase de succès (nouveau hash + révocation des
+        // sessions), sans transaction sur la vérification du mot de passe courant
+        // (voir le commentaire au-dessus de la méthode : une transaction sur la
+        // vérification annulerait l'incrément d'échec et rouvrirait l'oracle).
+        TransactionalOperator tx = TransactionalOperator.create(transactionManager);
+
         return userRepository.findById(userId)
                 .switchIfEmpty(Mono.error(new AuthException(ErrorCode.USER_NOT_FOUND)))
                 // Le verrouillage s'applique : un compte verrouille ne doit pas
@@ -699,34 +712,45 @@ public class AuthServiceImpl implements IAuthService {
                                 // L'echec est COMPTE, comme un echec de
                                 // connexion. Sans cela, qui tient un jeton vole
                                 // peut eprouver les mots de passe sans frein, et
-                                // ce point d'entree devient un oracle.
+                                // ce point d'entree devient un oracle. Hors
+                                // transaction (voir ci-dessus) : l'increment
+                                // auto-commite et survit a l'erreur de refus.
                                 return accountLockoutService.enregistrerEchec(user)
                                         .then(Mono.error(new AuthException(
                                                 ErrorCode.INVALID_CREDENTIALS)));
                             }
-                            return motDePasseService.chiffrer(request.getNewPassword());
-                        })
-                        .flatMap(empreinte -> {
-                            user.setPasswordHash(empreinte);
-                            // Un nouveau mot de passe est posé : le changement
-                            // obligatoire éventuel est satisfait.
-                            user.setMustChangePassword(false);
-                            // Le compteur d'echecs est remis a zero : la preuve
-                            // de l'ancien mot de passe vient d'etre apportee.
-                            user.setFailedLoginAttempts(0);
-                            return userRepository.save(user);
+                            // Phase de SUCCES, rendue atomique : le nouveau hash ET
+                            // la revocation des sessions commitent ensemble, ou pas
+                            // du tout. Sans cela, un hash enregistre suivi d'une
+                            // revocation echouee laisserait le NOUVEAU mot de passe
+                            // actif pendant que les anciennes sessions survivent —
+                            // exactement ce que le changement vise a empecher
+                            // (souvent motive par un soupçon de compromission).
+                            return motDePasseService.chiffrer(request.getNewPassword())
+                                    .flatMap(empreinte -> {
+                                        user.setPasswordHash(empreinte);
+                                        // Changement obligatoire eventuel satisfait.
+                                        user.setMustChangePassword(false);
+                                        // Compteur d'echecs remis a zero : la preuve
+                                        // de l'ancien mot de passe vient d'etre
+                                        // apportee.
+                                        user.setFailedLoginAttempts(0);
+                                        return userRepository.save(user);
+                                    })
+                                    // Toutes les sessions fermees, celle de
+                                    // l'appelant comprise : laisser vivre les autres
+                                    // annulerait l'operation.
+                                    .flatMap(enregistre -> refreshTokenService
+                                            .revokeAllUserTokens(enregistre)
+                                            .thenReturn(enregistre))
+                                    .as(tx::transactional);
                         }))
-                // Toutes les sessions sont fermees, celle de l'appelant comprise.
-                // Si le changement est motive par un soupçon, laisser vivre les
-                // autres sessions annulerait l'operation.
-                .flatMap(enregistre -> refreshTokenService.revokeAllUserTokens(enregistre)
-                        // L'alerte part APRES l'enregistrement, et ne peut pas le
-                        // faire echouer : le mot de passe a deja change. Une
-                        // panne de SMTP qui remonterait en erreur ferait croire a
-                        // la personne que rien n'a bouge, et elle reessaierait
-                        // avec l'ancien.
-                        .then(alerteDeSecuriteService.motDePasseModifie(
-                                enregistre, contexte)))
+                // L'alerte part APRES le commit, et ne peut pas faire echouer le
+                // changement : le mot de passe a deja change. Une panne de SMTP qui
+                // remonterait en erreur ferait croire a la personne que rien n'a
+                // bouge, et elle reessaierait avec l'ancien.
+                .flatMap(enregistre -> alerteDeSecuriteService.motDePasseModifie(
+                        enregistre, contexte))
                 .then(Mono.fromRunnable(authMetrics::recordPasswordReset))
                 .doOnSuccess(unused -> log.info(
                         "Mot de passe change et sessions fermees pour {}", userId))
@@ -973,8 +997,13 @@ public class AuthServiceImpl implements IAuthService {
                                 AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES)));
     }
 
+    // PAS de @Transactional, même raison que login() : verifyPassword compte
+    // l'échec de mot de passe (enregistrerEchec) PUIS lève une erreur sur refus ;
+    // en transaction, le rollback annulait l'incrément et ce chemin OTP redevenait
+    // un brute-force de mot de passe sans verrouillage. La phase de succès (save +
+    // generateAuthResponse) n'exige pas d'atomicité — login fait de même sans
+    // transaction.
     @Override
-    @Transactional
     public Mono<AuthResponse> verifyPhoneAuth(PhoneAuthVerifyRequest request, String ipAddress, String userAgent) {
         log.info(ServiceConstants.LOG_INFO_PHONE_AUTH_VERIFY, request.getPhoneNumber());
 
@@ -1122,8 +1151,10 @@ public class AuthServiceImpl implements IAuthService {
                                 AppConstants.VERIFICATION_CODE_EXPIRY_MINUTES)));
     }
 
+    // PAS de @Transactional, même raison que verifyPhoneAuth : le rollback sur
+    // refus de mot de passe annulait l'incrément d'échec et rouvrait un
+    // brute-force sans verrouillage. Phase de succès sans atomicité requise.
     @Override
-    @Transactional
     public Mono<AuthResponse> verifyEmailAuth(EmailAuthVerifyRequest request,
                                               String ipAddress, String userAgent) {
         log.info("Vérification OTP et authentification par email: {}", request.getEmail());

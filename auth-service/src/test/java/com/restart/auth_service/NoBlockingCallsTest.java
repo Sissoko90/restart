@@ -182,7 +182,8 @@ class NoBlockingCallsTest {
                 aucunAppareilDeConfiance(),
                 com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(),
                 new com.restart.auth_service.service.securite.CachePolitiqueAuth(
-                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
+                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)),
+                org.mockito.Mockito.mock(org.springframework.transaction.ReactiveTransactionManager.class));
 
         LoginRequest request = new LoginRequest();
         request.setPhoneNumber(PHONE);
@@ -216,7 +217,8 @@ class NoBlockingCallsTest {
                 aucunAppareilDeConfiance(),
                 com.restart.auth_service.testutil.AlertesDEssai.aucuneAlerte(),
                 new com.restart.auth_service.service.securite.CachePolitiqueAuth(
-                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)));
+                        org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveRedisTemplate.class)),
+                org.mockito.Mockito.mock(org.springframework.transaction.ReactiveTransactionManager.class));
 
         LoginRequest request = new LoginRequest();
         request.setPhoneNumber(PHONE);
