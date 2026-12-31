@@ -5,8 +5,10 @@ import com.restart.auth_service.entities.User;
 import com.restart.auth_service.metrics.AuthMetrics;
 import com.restart.auth_service.repository.UserRepository;
 import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.AdminAuthServiceImpl;
 import com.restart.auth_service.service.impl.AuthServiceImpl;
 import com.restart.auth_service.service.impl.ConfirmationDeContactServiceImpl;
+import com.restart.auth_service.service.impl.SecondFacteurServiceImpl;
 import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
 import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
@@ -240,22 +243,27 @@ class VerrouillageEtSessionsTest {
          * exactement le trou, et ferait echouer ce test.
          */
         @Test
-        @DisplayName("enregistrerEchec ne porte aucune transaction (sinon le rollback de l'appelant l'annule)")
-        void enregistrerEchecNestPasTransactionnel() throws NoSuchMethodException {
+        @DisplayName("enregistrerEchec est @Transactional(NEVER) : garde-fou qui echoue bruyamment au lieu de perdre l'increment")
+        void enregistrerEchecEstEnPropagationNever() throws NoSuchMethodException {
             Method methode = AccountLockoutServiceImpl.class
                     .getMethod("enregistrerEchec", User.class);
+            Transactional tx = methode.getAnnotation(Transactional.class);
 
-            assertThat(methode.getAnnotation(Transactional.class))
-                    .withFailMessage("""
-                            enregistrerEchec est redevenu @Transactional.
-
-                            Cette methode ecrit l'increment du compteur d'echecs ; \
-                            elle doit auto-commiter. La rendre transactionnelle (ou \
-                            REQUIRES_NEW) la ferait soit annuler par le rollback de \
-                            l'appelant, soit interbloquer sur le verrou de ligne \
-                            libere en amont. La force brute du mot de passe \
-                            redeviendrait illimitee.""")
-                    .isNull();
+            // L'increment du compteur d'echecs doit auto-commiter. On NE veut PAS
+            // une propagation qui rejoint (REQUIRED) ou imbrique (REQUIRES_NEW) une
+            // transaction : la premiere annulerait l'increment au rollback de
+            // l'appelant, la seconde interbloquerait sur le verrou de ligne libere
+            // en amont. NEVER garantit l'absence de transaction ET fait ECHOUER
+            // bruyamment tout appelant transactionnel, au lieu de perdre l'increment
+            // en silence — la faille de force brute ne peut pas revenir sans etre vue.
+            assertThat(tx)
+                    .withFailMessage("enregistrerEchec doit porter @Transactional(NEVER) (garde-fou)")
+                    .isNotNull();
+            assertThat(tx.propagation())
+                    .withFailMessage("enregistrerEchec doit etre NEVER, pas %s : toute autre "
+                            + "propagation rejoint/imbrique une transaction et peut perdre "
+                            + "l'increment du compteur d'echecs.", tx.propagation())
+                    .isEqualTo(Propagation.NEVER);
         }
 
         @Test
@@ -270,6 +278,31 @@ class VerrouillageEtSessionsTest {
                     ConfirmationDeContactServiceImpl.class, "demanderChangementDeTelephone");
             assertAucuneTransactionSur(
                     ConfirmationDeContactServiceImpl.class, "demanderChangementDEmail");
+            // Connexion admin et second facteur atteignent aussi enregistrerEchec
+            // puis levent une erreur. Ils ne portent AUCUNE transaction (ni classe
+            // ni methode) ; on le verrouille pour qu'un @Transactional pose au
+            // niveau classe — qui rendrait TOUTES leurs methodes transactionnelles —
+            // soit refuse ici au lieu de rouvrir le trou F1 en silence.
+            assertAucuneTransactionDeClasse(AdminAuthServiceImpl.class);
+            assertAucuneTransactionDeClasse(SecondFacteurServiceImpl.class);
+            assertAucuneTransactionSur(AdminAuthServiceImpl.class, "compteAutorise");
+            assertAucuneTransactionSur(SecondFacteurServiceImpl.class, "compterLEchecEtRefuser");
+        }
+
+        /**
+         * Le garde-fou {@code Propagation.NEVER} sur {@code enregistrerEchec} fait
+         * echouer tout appelant transactionnel — mais seulement si le proxy
+         * intercepte l'appel. Un {@code @Transactional} pose au niveau CLASSE sur un
+         * de ces services rendrait l'increment vulnerable sur un chemin que NEVER ne
+         * protege pas toujours. On interdit donc toute transaction de classe.
+         */
+        private void assertAucuneTransactionDeClasse(Class<?> type) {
+            assertThat(type.getAnnotation(Transactional.class))
+                    .withFailMessage("%s porte un @Transactional AU NIVEAU CLASSE : toutes "
+                            + "ses methodes deviennent transactionnelles, dont celles qui "
+                            + "comptent un echec d'identifiant — l'increment serait annule "
+                            + "au rollback.", type.getSimpleName())
+                    .isNull();
         }
 
         /**

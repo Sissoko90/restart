@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
@@ -138,8 +140,17 @@ public class AccountLockoutServiceImpl implements IAccountLockoutService {
      * verrou de ligne tenu par l'écriture de libération de verrou expiré faite en
      * amont dans la même requête — interblocage jusqu'au délai, et risque
      * d'épuisement du pool de connexions sous charge.
+     *
+     * <p>GARDE-FOU {@code Propagation.NEVER} : si un futur appelant (re)devenait
+     * {@code @Transactional}, l'appel ÉCHOUERAIT bruyamment
+     * ({@code IllegalTransactionStateException}) au lieu de perdre silencieusement
+     * l'incrément dans son rollback. La faille de force brute ne peut donc pas
+     * revenir sans être vue. (L'auto-invocation {@code recordFailedAttempt} n'est
+     * pas interceptée par le proxy, mais elle n'ouvre elle-même aucune
+     * transaction.)
      */
     @Override
+    @Transactional(propagation = Propagation.NEVER)
     public Mono<Boolean> enregistrerEchec(User user) {
         return politique.charger().flatMap(seuil -> {
             user.setFailedLoginAttempts(nombreDEchecs(user) + 1);
