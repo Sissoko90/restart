@@ -15,8 +15,20 @@
 #                   l'environnement `production` (approbation requise). Inerte
 #                   tant qu'aucune cible n'est configuree (pas encore de VPS).
 #
+# DURCISSEMENT (revue securite) :
+#   - Toute valeur ${{ }} controlable (saisies de dispatch, noms de la matrice)
+#     passe par l'ENVIRONNEMENT, jamais interpolee dans du bash (anti-injection
+#     d'expression). Les noms de service sont valides par motif.
+#   - construire/livrer sont restreints a la branche main (refs/heads/main) :
+#     pas de build `:main` ni de livraison depuis une autre branche.
+#   - Permissions minimales : lecture au niveau workflow ; `packages: write`
+#     accorde au SEUL job construire. `persist-credentials: false` au checkout.
+#   - SSH : verification d'hote STRICTE via known_hosts (secret), pas de
+#     `accept-new`.
+#
 # Secrets attendus (environnement `production`, a poser quand le VPS existera) :
 #   DEPLOY_SSH_HOST, DEPLOY_SSH_USER, DEPLOY_SSH_KEY  (acces a la cible)
+#   DEPLOY_SSH_KNOWN_HOSTS                            (cle d'hote de la cible)
 #   VAULT_ADDR, VAULT_TOKEN                           (secrets a l'execution)
 # Aucun n'est requis pour construire/pousser les images.
 # ==========================================================
@@ -48,9 +60,9 @@ concurrency:
   group: deploiement-${{ github.ref }}
   cancel-in-progress: false
 
+# Lecture seule par defaut ; seul `construire` recoit packages:write.
 permissions:
   contents: read
-  packages: write
 
 jobs:
   # --------------------------------------------------------
@@ -68,34 +80,49 @@ jobs:
           # Deux commits suffisent a diff le push ; pour un dispatch on n'en a
           # pas besoin (on prend la liste d'entree).
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Calculer la liste
         id: calc
+        # Les valeurs controlables passent par l'ENVIRONNEMENT, jamais dans le
+        # texte du script (anti-injection). services-affectes.sh ne renvoie que
+        # des noms presents dans services.txt : la matrice est donc toujours
+        # composee de services connus.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SAISIE: ${{ github.event.inputs.services }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           chmod +x deploy/services-affectes.sh
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            saisie="${{ github.event.inputs.services }}"
-            if [ -z "$saisie" ] || [ "$saisie" = "tous" ]; then
-              # Tout : on passe un marqueur de socle a la detection.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ -z "${SAISIE:-}" ] || [ "$SAISIE" = "tous" ]; then
               affectes="$(printf 'pom.xml\n' | deploy/services-affectes.sh)"
             else
-              # Noms explicites : on fabrique des chemins <service>/ pour la detection.
-              affectes="$(for s in $saisie; do printf '%s/.\n' "$s"; done | deploy/services-affectes.sh)"
+              # Chaque nom saisi est valide par motif avant usage.
+              chemins=""
+              for s in $SAISIE; do
+                if printf '%s' "$s" | grep -qE '^[a-z][a-z-]*-service$'; then
+                  chemins="${chemins}${s}/.
+          "
+                else
+                  echo "::warning::nom de service ignore (motif invalide) : $s"
+                fi
+              done
+              affectes="$(printf '%s' "$chemins" | deploy/services-affectes.sh)"
             fi
           else
-            base="${{ github.event.before }}"
-            # Premier push d'une branche : before = 000...0 -> on prend HEAD^.
-            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="$BEFORE"
+            if [ -z "${base:-}" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
               base="$(git rev-parse HEAD^ 2>/dev/null || true)"
             fi
             if [ -n "$base" ]; then
-              affectes="$(git diff --name-only "$base" "${{ github.sha }}" | deploy/services-affectes.sh)"
+              affectes="$(git diff --name-only "$base" "$SHA" | deploy/services-affectes.sh)"
             else
               affectes="$(printf 'pom.xml\n' | deploy/services-affectes.sh)"
             fi
           fi
-          # JSON compact pour la matrice (tableau vide si rien).
           if [ -z "$affectes" ]; then
             liste='[]'
           else
@@ -110,39 +137,52 @@ jobs:
   construire:
     name: Construire ${{ matrix.service }}
     needs: detecter
-    if: needs.detecter.outputs.liste != '[]'
+    # Branche main uniquement (un dispatch depuis une autre branche ne pousse
+    # jamais `:main`).
+    if: ${{ needs.detecter.outputs.liste != '[]' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.detecter.outputs.liste) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Ports du service (depuis services.txt)
+      - name: Ports du service (depuis services.txt, nom valide)
         id: ports
+        env:
+          SERVICE: ${{ matrix.service }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          read -r _ http mgmt < <(grep -E "^${{ matrix.service }} " deploy/services.txt)
+          # Defense en profondeur : le nom vient deja de services.txt, on le
+          # revalide avant de l'employer dans une regex / un tag.
+          printf '%s' "$SERVICE" | grep -qE '^[a-z][a-z-]*-service$' \
+            || { echo "nom de service invalide : $SERVICE" >&2; exit 1; }
+          read -r _ http mgmt < <(grep -E "^${SERVICE} " deploy/services.txt)
           echo "http=$http" >> "$GITHUB_OUTPUT"
           echo "mgmt=$mgmt" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/restart" >> "$GITHUB_OUTPUT"
 
-      - name: Registre en minuscules (GHCR l'exige)
-        id: reg
-        run: echo "registry=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/restart" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@v3
+      # Actions tierces EPINGLEES au SHA de commit (chaine d'appro) ; le
+      # commentaire porte la version pour Dependabot/Renovate.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Connexion a GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build + push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: ./Dockerfile
@@ -154,8 +194,8 @@ jobs:
           # Deux etiquettes : le SHA (immuable, pour un rollback precis) et
           # `main` (mouvante, « derniere sur main »).
           tags: |
-            ${{ steps.reg.outputs.registry }}/${{ matrix.service }}:main-${{ github.sha }}
-            ${{ steps.reg.outputs.registry }}/${{ matrix.service }}:main
+            ${{ steps.ports.outputs.registry }}/${{ matrix.service }}:main-${{ github.sha }}
+            ${{ steps.ports.outputs.registry }}/${{ matrix.service }}:main
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
@@ -165,9 +205,9 @@ jobs:
   livrer:
     name: Livrer ${{ matrix.service }}
     needs: [detecter, construire]
-    # Seulement sur demande explicite (dispatch avec livrer=true). Un push sur
-    # main construit et pousse les images, mais NE livre PAS tout seul.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.livrer == 'true' && needs.detecter.outputs.liste != '[]' }}
+    # Demande explicite (dispatch livrer=true), branche main seulement. Un push
+    # sur main construit et pousse les images, mais NE livre PAS tout seul.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.livrer == 'true' && needs.detecter.outputs.liste != '[]' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production        # <- exige l'approbation d'un relecteur (a configurer)
@@ -177,6 +217,8 @@ jobs:
         service: ${{ fromJSON(needs.detecter.outputs.liste) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Verifier qu'une cible est configuree
         id: garde
@@ -193,7 +235,9 @@ jobs:
       - name: Registre en minuscules
         if: steps.garde.outputs.ok == 'true'
         id: reg
-        run: echo "registry=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/restart" >> "$GITHUB_OUTPUT"
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "registry=ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/restart" >> "$GITHUB_OUTPUT"
 
       - name: Deployer sur la cible (docker pull + relance)
         if: steps.garde.outputs.ok == 'true'
@@ -201,15 +245,27 @@ jobs:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
           IMAGE: ${{ steps.reg.outputs.registry }}/${{ matrix.service }}:main-${{ github.sha }}
           SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
-          # Cle privee en fichier temporaire (0600), jamais en argv.
-          cle="$(mktemp)"; trap 'rm -f "$cle"' EXIT
+          # Nom de service revalide avant usage distant.
+          printf '%s' "$SERVICE" | grep -qE '^[a-z][a-z-]*-service$' \
+            || { echo "nom de service invalide : $SERVICE" >&2; exit 1; }
+          if [ -z "${DEPLOY_SSH_KNOWN_HOSTS:-}" ]; then
+            echo "DEPLOY_SSH_KNOWN_HOSTS absent — verification d'hote impossible, abandon." >&2
+            exit 1
+          fi
+          # Cle privee + known_hosts en fichiers temporaires (0600), jamais en argv.
+          cle="$(mktemp)"; kh="$(mktemp)"; trap 'rm -f "$cle" "$kh"' EXIT
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$cle"; chmod 600 "$cle"
-          # La commande distante lit l'image par variable d'environnement SSH.
-          ssh -i "$cle" -o StrictHostKeyChecking=accept-new \
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$kh"; chmod 600 "$kh"
+          # Verification d'hote STRICTE (pas de accept-new) : la cle d'hote
+          # attendue vient du secret, pas d'un scan a l'execution.
+          ssh -i "$cle" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$kh" \
             "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" \
             "SERVICE='$SERVICE' IMAGE='$IMAGE' bash -s" <<'DISTANT'
           set -euo pipefail

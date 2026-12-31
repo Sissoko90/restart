@@ -295,8 +295,11 @@ Workflow `.github/workflows/deploiement.yml`. **Principe : un push ne
 | Secret | Rôle |
 |--------|------|
 | `DEPLOY_SSH_HOST` / `DEPLOY_SSH_USER` / `DEPLOY_SSH_KEY` | accès SSH à la cible |
+| `DEPLOY_SSH_KNOWN_HOSTS` | clé d'hôte de la cible (vérification stricte, anti-MITM) |
 | `VAULT_ADDR` / `VAULT_TOKEN` | secrets à l'exécution (voir §9) |
 | `CONFIG_GIT_URI` / `CONFIG_GIT_USERNAME` / `CONFIG_GIT_PASSWORD` | dépôt de config prod (ci-dessous) |
+
+Durcissement du workflow : valeurs de saisie passées par l'environnement (anti-injection) ; `construire`/`livrer` restreints à `main` ; `packages: write` limité à `construire` ; actions tierces épinglées au SHA ; SSH en vérification d'hôte stricte (`known_hosts`, pas de `accept-new`).
 
 Pas de VPS pour l'instant : la livraison est **inerte** tant que `DEPLOY_SSH_HOST`
 est absent (le job le signale et n'échoue pas). `deploy/targets.yml` décrit la
