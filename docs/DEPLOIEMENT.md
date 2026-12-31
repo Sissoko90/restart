@@ -1,0 +1,217 @@
+# Déploiement de Restart
+
+> Document d'exploitation. Public visé : les opérateurs qui déploient la
+> plateforme. Pour l'architecture applicative, voir les autres docs de `docs/`.
+
+Ce document décrit comment la plateforme se déploie **en conteneurs, un service
+à la fois**, sur un ou plusieurs serveurs. Il est écrit au fil des étapes de
+mise en place :
+
+- **Étape 1 (ce commit)** : images Docker par service, construction locale,
+  principes multi-serveurs et observabilité. ✅
+- **Étape 2 (à venir)** : secrets via Vault, `.env` en repli.
+- **Étape 3 (à venir)** : déploiement continu (CD) filtré par service,
+  `deploy/targets.yml`, profil `prod`.
+
+---
+
+## 1. Principes
+
+**Conteneurs par service.** Chaque service est une image Docker indépendante
+(`ghcr.io/sissoko90/restart/<service>`), construite et déployée seule. Déployer
+`market-service` ne touche à aucun autre.
+
+**Découverte par Consul, pas d'adresses en dur.** Un service trouve les autres
+*par leur nom* via Consul. C'est ce qui permet de répartir les services sur
+plusieurs serveurs sans changer une ligne de code (voir §6).
+
+**Configuration centrale, hors des images.** Toute la configuration vient de
+`config-service` (Spring Cloud Config Server) au démarrage. Les secrets sont
+injectés à l'exécution. **Aucune image ne contient de config ni de secret.**
+
+**La vente ne dépend pas de l'observabilité.** La pile Prometheus/Loki/Tempo/
+Grafana est déployée à part : si elle tombe, les services continuent.
+
+---
+
+## 2. Les services et leurs ports
+
+Port management = `1` + port HTTP, **sauf config-service** (santé sur 8888).
+Source de vérité des ports : `deploy/build-images.sh`.
+
+| Service | HTTP | Management | Rôle / dépendances |
+|---|---|---|---|
+| config-service | 8888 | 8888 | Sert la config à tous. **À démarrer en 1er.** |
+| interface-service | 8088 | 18088 | **Autorité JWT** (JWKS). Sans lui : tous les jetons en 401. |
+| gateway-service | 8081 | 18081 | Point d'entrée public unique. **À démarrer en dernier.** |
+| auth-service | 8082 | 18082 | Comptes, connexion, 2FA, OAuth2. PostgreSQL + Kafka. |
+| user-service | 8083 | 18083 | Profils, révocation de jetons. PostgreSQL + Redis. |
+| media-service | 8087 | 18087 | Documents/images. MongoDB + MinIO. |
+| quotas-service | 8089 | 18089 | Quotas. Cassandra. |
+| setting-service | 8090 | 18090 | Réglages, préférences, bannières. PostgreSQL. |
+| security-service | 8091 | 18091 | Plan de contrôle (bannissements, politique). Redis. |
+| notification-service | 8086 | 18086 | Courriel/SMS/push/in-app. Kafka. |
+| market-service | 8092 | 18092 | Boutiques, produits, stocks. PostgreSQL. |
+| order-service | 8093 | 18093 | Commandes, panier, promos. PostgreSQL + Kafka. |
+| payment-service | 8094 | 18094 | Paiement (Orange...). PostgreSQL. |
+| geo-service | 8084 | 18084 | Zones, carnet d'adresses. PostgreSQL (port dédié) + PostGIS. |
+| delivery-service | 8095 | 18095 | Livraisons, flotte. PostgreSQL + Kafka. |
+| analytics-service | 8096 | 18096 | Événements, reco. PostgreSQL + Redis + Kafka. |
+
+`platform-commons` n'est **pas** un service : c'est la bibliothèque partagée,
+compilée dans chaque image (voir §4, l'exception du couplage de compilation).
+
+---
+
+## 3. Prérequis d'un hôte
+
+- **Docker** (avec BuildKit) + Docker Compose.
+- **Un agent Consul** rejoignant le cluster (pour que les services s'y
+  enregistrent et se trouvent). En mono-serveur, Consul tourne déjà dans
+  l'infra (`docker-compose.yml`).
+- L'**infrastructure de données** jointe par les services : PostgreSQL, MongoDB,
+  Cassandra, Redis/Valkey, Kafka, MinIO (voir `docker-compose.yml`).
+- Accès réseau aux adresses de `config-service`, `interface-service`, et aux
+  datastores de chaque service (voir §6 pour le multi-serveurs).
+
+---
+
+## 4. Construire les images
+
+Depuis la **racine du dépôt** (le build a besoin de tout le réacteur pour
+compiler `platform-commons`) :
+
+```bash
+# Tous les services
+./deploy/build-images.sh
+
+# Un seul (ou plusieurs)
+./deploy/build-images.sh market-service
+./deploy/build-images.sh market-service order-service
+
+# Registre / étiquette personnalisés
+REGISTRY=ghcr.io/sissoko90/restart TAG=dev ./deploy/build-images.sh market-service
+```
+
+Le Dockerfile unique (`Dockerfile`, à la racine) est paramétré par
+`--build-arg SERVICE=…` ; il produit une image **indépendante** par service
+(JRE 21, utilisateur non-root, `HEALTHCHECK` sur le port management).
+
+> **Exception au « un seul service » — le couplage de COMPILATION.**
+> Tous les services dépendent de `platform-commons` à la compilation. Une
+> modification de `platform-commons` impose donc de **reconstruire tous les
+> services**. Le pipeline CD (étape 3) traitera ce cas explicitement.
+
+---
+
+## 5. Lancer un service en conteneur
+
+Une image ne contient ni config ni secret : il faut lui dire **où est
+config-service** et lui passer ses variables d'environnement. Exemple minimal
+(market-service, sur un hôte où l'infra est joignable) :
+
+```bash
+docker run -d --name market-service \
+  -e CONFIG_SERVER_URL=http://<hôte-config>:8888 \
+  -e SPRING_PROFILES_ACTIVE=dev \
+  --env-file ./market.env \
+  -p 8092:8092 -p 18092:18092 \
+  ghcr.io/sissoko90/restart/market-service:dev
+```
+
+- `CONFIG_SERVER_URL` : adresse de config-service (jamais `localhost` hors
+  mono-conteneur).
+- `--env-file` : les secrets/surcharges (base, Redis…). **Provisoire** jusqu'à
+  Vault (étape 2) ; ce fichier n'est jamais versionné.
+- Les ports publiés reflètent la table du §2.
+
+L'orchestration par `docker compose` (un fichier par service) viendra à
+l'étape 3 ; `docker run` suffit pour valider une image en local.
+
+### Ordre de démarrage
+
+- **À froid** (toute la plateforme) : `config-service` **d'abord** (sinon les
+  autres démarrent sur leurs valeurs par défaut, sans erreur visible),
+  `interface-service` **ensuite** (sinon 401 partout), puis les services
+  métier, et `gateway-service` **en dernier**.
+- **Redéploiement isolé** d'un service déjà en place : **sans ordre** — les
+  dépendances (config, JWT, Consul) sont déjà là. C'est tout l'intérêt des
+  conteneurs par service.
+
+### Règle des migrations (zéro interruption)
+
+Chaque service exécute **ses** migrations Flyway au démarrage. Pendant un
+redéploiement, l'ancien et le nouveau conteneur **coexistent un instant** :
+toute migration doit donc être **rétro-compatible** (ajouter une colonne
+nullable, jamais la renommer/supprimer dans la même version). Les suppressions
+se font en deux temps, sur deux déploiements.
+
+---
+
+## 6. Plusieurs serveurs (un service sur un VPS séparé)
+
+Oui, un service sur un autre VPS communique avec les autres — c'est natif à
+Consul. Ce qui doit être vrai :
+
+1. **Réseau privé entre les VPS** (réseau privé du fournisseur ou WireGuard).
+   Consul (gossip), Kafka, les bases, Redis **ne doivent jamais** être exposés
+   sur l'internet public. C'est le prérequis n°1.
+2. **Un cluster Consul** : chaque hôte lance un agent Consul joint aux autres.
+   Les services gardent `prefer-ip-address: true` et annoncent leur **IP
+   privée** ; en multi-hôtes, ajouter l'hôte à l'`instance-id` pour éviter les
+   collisions (`${spring.application.name}:${hostname}:${server.port}`).
+3. **Adresses = IP privées réelles, jamais `localhost`** (profil `prod`,
+   étape 3) :
+   - **Kafka** : `bootstrap-servers` et `advertised.listeners` → l'IP privée de
+     l'hôte Kafka (piège classique : laissé sur `localhost`, les autres VPS ne
+     joignent pas le broker).
+   - **config-service (8888)** et **interface-service (JWT)** : joignables
+     depuis **chaque** VPS, sinon config par défaut silencieuse + jetons 401.
+   - Chaque service doit joindre **ses** datastores (co-localiser la base avec
+     son service, ou l'exposer sur le réseau privé).
+
+Répartir un service ailleurs reviendra à une ligne dans `deploy/targets.yml`
+(étape 3) ; le pipeline, lui, ne change pas.
+
+---
+
+## 7. Observabilité (une seule vue, tous serveurs confondus)
+
+La pile `docker-compose-observability.yml` (Prometheus, Alertmanager, Loki,
+Tempo, Grafana) tourne **aussi en prod**, sur un hôte dédié de préférence :
+
+- **Prometheus** scrute le `:<management>/actuator/prometheus` de chaque
+  service, sur le réseau privé (les cibles deviennent les IP privées des VPS,
+  au lieu de `host.docker.internal` en dev). Rappel durcissement : le port
+  management **doit** rester derrière le pare-feu (non authentifié par
+  conception).
+- **Loki** reçoit les logs (un agent — Promtail/Alloy — par VPS les pousse).
+- **Tempo** reçoit les traces en OTLP (chaque service pousse vers l'adresse
+  centrale ; le `traceId` est déjà propagé de bout en bout).
+- **Grafana** agrège les trois → **un panneau unique**, métriques + logs +
+  traces, quel que soit le serveur d'origine.
+
+---
+
+## 8. Retour arrière (rollback)
+
+Les images sont étiquetées par SHA de commit. Revenir à la version précédente
+d'un service = relancer le conteneur sur l'étiquette précédente :
+
+```bash
+docker run -d --name market-service ... ghcr.io/sissoko90/restart/market-service:<sha-précédent>
+```
+
+Aucune reconstruction : l'image précédente est déjà dans GHCR. (La procédure CD
+de l'étape 3 automatisera ce retour.)
+
+---
+
+## 9. Rappels secrets / CI
+
+- **Secrets** (base, Redis, clés JWT, clé passerelle) : jamais versionnés,
+  jamais dans une image. Aujourd'hui via `.env` ; bientôt via **Vault** avec
+  `.env` en repli (étape 2).
+- **`NVD_API_KEY`** : le job CI « OWASP Dependency-Check » exige un secret dépôt
+  valide (`Settings > Secrets and variables > Actions`). Clé gratuite :
+  <https://nvd.nist.gov/developers/request-an-api-key>.

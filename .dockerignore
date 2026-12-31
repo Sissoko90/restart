@@ -1,0 +1,48 @@
+# =============================================================================
+# Contexte de build Docker — ce qui NE doit PAS y entrer.
+#
+# Deux objectifs : un contexte léger (le build ne copie que poms + sources),
+# et AUCUN secret ni configuration empaquetés dans une image.
+# =============================================================================
+
+# --- Secrets : jamais dans une image ---
+.env
+.env.*
+**/.env
+**/*.pem
+**/*.key
+**/secrets*
+
+# --- Artefacts reconstruits dans l'étage de build ---
+**/target/
+
+# --- Configuration servie à l'exécution (config-service la monte en volume) ---
+config-repo/
+
+# --- Outillage de déploiement / infra : inutile au build du jar ---
+deploy/
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# --- VCS, IDE, OS ---
+.git/
+.gitignore
+.gitattributes
+.github/
+.idea/
+.vscode/
+.DS_Store
+
+# --- Documentation, collections, journaux ---
+docs/
+**/*.md
+**/postman/
+**/*.log
+logs/
+
+# --- Divers non nécessaires au build ---
+.claude/
+scripts/
+node_modules/
+**/*.iml
