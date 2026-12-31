@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.restart.notification_service.exception.RefusExplique;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -150,9 +151,17 @@ public class AdminEnvoiController {
         log.info("Envoi administrateur : modele {} vers 1 destinataire, canaux {}",
                 requete.modele(), requete.canaux());
 
-        return service.traiter(demandePour(
+        // La demande est construite hors du fil reactif : demandePour tire
+        // UUID.randomUUID(), qui lit /dev/random (FileInputStream, bloquant au
+        // premier appel) — interdit sur l'event-loop par la politique de
+        // non-blocage, et signale par BlockHound en CI. boundedElastic est le
+        // fil prevu pour ce genre d'appel. L'endpoint est administrateur et peu
+        // frequent : le saut de fil est sans effet observable.
+        return Mono.fromCallable(() -> demandePour(
                         requete.destinataireId(), requete.canaux(), requete.modele(),
                         requete.variablesOuVide(), requete.urgenceOuNormale()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(service::traiter)
                 .map(EnvoiAdministrateurResponse::de);
     }
 
@@ -178,9 +187,13 @@ public class AdminEnvoiController {
                 requete.modele(), destinataires.size(), requete.canaux());
 
         return Flux.fromIterable(destinataires)
-                .flatMapSequential(id -> service.traiter(demandePour(
+                // Meme raison que l'envoi unique : demandePour (UUID.randomUUID)
+                // est construit sur boundedElastic, hors de l'event-loop.
+                .flatMapSequential(id -> Mono.fromCallable(() -> demandePour(
                                 id, requete.canaux(), requete.modele(),
                                 requete.variablesOuVide(), requete.urgenceOuNormale()))
+                        .subscribeOn(Schedulers.boundedElastic())
+                        .flatMap(service::traiter)
                         .map(rendu -> ligne(id, EnvoiAdministrateurResponse.de(rendu)))
                         // Un destinataire en erreur ne fait PAS echouer le groupe.
                         //
