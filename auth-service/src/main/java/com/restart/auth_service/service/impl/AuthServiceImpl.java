@@ -104,8 +104,25 @@ public class AuthServiceImpl implements IAuthService {
     // Connexion par mot de passe
     // ==========================================================
 
+    // PAS de @Transactional sur la connexion : la phase de VÉRIFICATION
+    // d'identifiants ne doit pas être transactionnelle.
+    //
+    // Sur mauvais mot de passe, le flux incrémente failed_login_attempts
+    // (handleFailedLogin -> enregistrerEchec) puis se termine par
+    // Mono.error(INVALID_CREDENTIALS). Si la méthode était @Transactional, ce
+    // rollback annulait l'incrément : le seuil n'était jamais atteint et le
+    // verrouillage anti-force-brute ne se déclenchait jamais. Hors transaction,
+    // chaque écriture (libération de verrou expiré, incrément d'échec) auto-commite
+    // et survit à l'erreur de refus. C'est le patron déjà retenu pour le compteur
+    // d'essais OTP (VerificationCodeServiceImpl).
+    //
+    // On ne tente PAS de n'isoler que l'écriture d'échec en REQUIRES_NEW : ce
+    // serait une transaction imbriquée sur une connexion distincte, qui se
+    // bloquerait sur le verrou de ligne tenu par la libération de verrou expiré
+    // faite plus haut dans la même requête (interblocage + risque d'épuisement du
+    // pool). Les écritures de connexion sont des mises à jour de ligne unique,
+    // sans invariant multi-écritures à protéger : l'auto-commit convient.
     @Override
-    @Transactional
     public Mono<AuthResponse> login(LoginRequest request, String ipAddress, String userAgent) {
         String identifiant = identifiantDe(request);
         log.info(ServiceConstants.LOG_INFO_LOGIN_ATTEMPT, identifiant);
@@ -655,8 +672,13 @@ public class AuthServiceImpl implements IAuthService {
                 .build());
     }
 
+    // PAS de @Transactional, même raison que login() : le changement de mot de
+    // passe vérifie le mot de passe courant et compte l'échec via
+    // enregistrerEchec. Dans une transaction, l'erreur de refus annulait
+    // l'incrément et le verrouillage ne se déclenchait pas ; isoler l'échec en
+    // REQUIRES_NEW interbloquerait sur le verrou de ligne libéré en amont. Hors
+    // transaction, l'incrément auto-commite et survit au refus.
     @Override
-    @Transactional
     public Mono<Void> changerMotDePasse(String userId,
                                         com.restart.auth_service.dto.request
                                                 .ChangePasswordRequest request,

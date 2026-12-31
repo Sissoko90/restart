@@ -5,6 +5,8 @@ import com.restart.auth_service.entities.User;
 import com.restart.auth_service.metrics.AuthMetrics;
 import com.restart.auth_service.repository.UserRepository;
 import com.restart.auth_service.service.impl.AccountLockoutServiceImpl;
+import com.restart.auth_service.service.impl.AuthServiceImpl;
+import com.restart.auth_service.service.impl.ConfirmationDeContactServiceImpl;
 import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage;
 import com.restart.auth_service.service.securite.PolitiqueDeVerrouillage.SeuilVerrouillage;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -12,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
@@ -213,51 +214,88 @@ class VerrouillageEtSessionsTest {
          * La faille qu'un pentest a trouvee, et le garde-fou qui l'empeche de
          * revenir.
          *
-         * <p>Les chemins de connexion ({@code AuthServiceImpl.login},
-         * {@code AdminAuthServiceImpl}, {@code SecondFacteurServiceImpl},
-         * {@code ConfirmationDeContactServiceImpl}) sont {@code @Transactional} et
-         * se terminent, sur mauvais mot de passe, par une erreur. L'increment de
-         * {@code failed_login_attempts} que {@code enregistrerEchec} ecrit
-         * rejoignait alors la transaction de l'appelant et etait <b>annule par le
-         * rollback</b> declenche par cette erreur. Mesure en boite noire : compteur
-         * pose a seuil-1, un echec, compteur inchange ; le seuil n'etait jamais
-         * atteint, aucun compte ne se verrouillait, la force brute en ligne du mot
-         * de passe etait illimitee.
+         * <p>Sur mauvais mot de passe, {@code enregistrerEchec} ecrit l'increment
+         * de {@code failed_login_attempts} PUIS le chemin appelant se termine par
+         * une erreur ({@code INVALID_CREDENTIALS}). Quand ce chemin etait
+         * {@code @Transactional}, le rollback declenche par l'erreur <b>annulait
+         * l'increment</b> : le seuil n'etait jamais atteint, aucun compte ne se
+         * verrouillait, la force brute en ligne du mot de passe etait illimitee
+         * (mesure en boite noire : compteur pose a seuil-1, un echec, compteur
+         * inchange).
          *
-         * <p>Le correctif isole cette ecriture dans sa <b>propre</b> transaction
-         * ({@code REQUIRES_NEW}), qui commit independamment du rollback de
-         * l'appelant. C'est l'equivalent, pour un sous-appel inter-bean, du
-         * {@code PAS de @Transactional} par lequel {@code VerificationCodeServiceImpl}
-         * avait deja neutralise le meme piege sur le compteur d'essais OTP.
+         * <p>Le correctif suit le patron deja eprouve pour le compteur d'essais OTP
+         * ({@code VerificationCodeServiceImpl}) : la phase de VERIFICATION
+         * d'identifiants ne porte AUCUNE transaction, donc l'increment auto-commite
+         * et survit a l'erreur de refus. On NE met PAS {@code enregistrerEchec} en
+         * {@code REQUIRES_NEW} : ce serait une transaction imbriquee qui se
+         * bloquerait sur le verrou de ligne tenu par la liberation de verrou expire
+         * faite en amont dans la meme requete (interblocage + risque d'epuisement
+         * du pool).
          *
          * <p>Verifier le rollback reel demanderait une base transactionnelle vivante
          * (Testcontainers), hors du perimetre de ces tests unitaires. On garde donc
-         * la PROPRIETE qui corrige la faille : la methode doit s'executer dans une
-         * transaction neuve. Retirer l'annotation reintroduirait exactement le trou,
-         * et ferait echouer ce test.
+         * la PROPRIETE qui corrige la faille : ni {@code enregistrerEchec} ni les
+         * chemins qui comptent un echec d'identifiant ne doivent etre
+         * {@code @Transactional}. Reposer l'annotation sur l'un d'eux reintroduirait
+         * exactement le trou, et ferait echouer ce test.
          */
         @Test
-        @DisplayName("enregistrerEchec s'execute en REQUIRES_NEW (sinon le rollback de login l'annule)")
-        void enregistrerEchecEstEnRequiresNew() throws NoSuchMethodException {
+        @DisplayName("enregistrerEchec ne porte aucune transaction (sinon le rollback de l'appelant l'annule)")
+        void enregistrerEchecNestPasTransactionnel() throws NoSuchMethodException {
             Method methode = AccountLockoutServiceImpl.class
                     .getMethod("enregistrerEchec", User.class);
-            Transactional tx = methode.getAnnotation(Transactional.class);
 
-            assertThat(tx)
+            assertThat(methode.getAnnotation(Transactional.class))
                     .withFailMessage("""
-                            enregistrerEchec n'est plus @Transactional(REQUIRES_NEW).
+                            enregistrerEchec est redevenu @Transactional.
 
-                            Les chemins de connexion sont @Transactional et levent \
-                            une erreur sur mauvais mot de passe : sans transaction \
-                            propre, l'increment du compteur d'echecs est annule par \
-                            leur rollback, le compte ne se verrouille jamais et la \
-                            force brute du mot de passe redevient illimitee.""")
-                    .isNotNull();
-            assertThat(tx.propagation())
-                    .withFailMessage("enregistrerEchec doit etre REQUIRES_NEW, pas %s : "
-                            + "toute autre propagation rejoint la transaction de "
-                            + "l'appelant et est annulee par son rollback.", tx.propagation())
-                    .isEqualTo(Propagation.REQUIRES_NEW);
+                            Cette methode ecrit l'increment du compteur d'echecs ; \
+                            elle doit auto-commiter. La rendre transactionnelle (ou \
+                            REQUIRES_NEW) la ferait soit annuler par le rollback de \
+                            l'appelant, soit interbloquer sur le verrou de ligne \
+                            libere en amont. La force brute du mot de passe \
+                            redeviendrait illimitee.""")
+                    .isNull();
+        }
+
+        @Test
+        @DisplayName("les chemins de verification d'identifiants ne sont pas @Transactional")
+        void lesCheminsDeVerificationNeSontPasTransactionnels() {
+            assertAucuneTransactionSur(AuthServiceImpl.class, "login");
+            assertAucuneTransactionSur(AuthServiceImpl.class, "changerMotDePasse");
+            assertAucuneTransactionSur(
+                    ConfirmationDeContactServiceImpl.class, "demanderChangementDeTelephone");
+            assertAucuneTransactionSur(
+                    ConfirmationDeContactServiceImpl.class, "demanderChangementDEmail");
+        }
+
+        /**
+         * Aucune methode publique de ce nom ne doit porter {@code @Transactional} :
+         * toutes comptent un echec d'identifiant via {@code enregistrerEchec} puis
+         * levent une erreur, et une transaction annulerait cet increment.
+         */
+        private void assertAucuneTransactionSur(Class<?> type, String nomMethode) {
+            List<Method> correspondantes = new ArrayList<>();
+            for (Method m : type.getDeclaredMethods()) {
+                if (m.getName().equals(nomMethode)) {
+                    correspondantes.add(m);
+                }
+            }
+            assertThat(correspondantes)
+                    .withFailMessage("methode introuvable : %s.%s (signature renommee ?)",
+                            type.getSimpleName(), nomMethode)
+                    .isNotEmpty();
+            for (Method m : correspondantes) {
+                assertThat(m.getAnnotation(Transactional.class))
+                        .withFailMessage("""
+                                %s.%s est redevenu @Transactional.
+
+                                Ce chemin compte un echec de mot de passe puis leve \
+                                une erreur : la transaction annule l'increment et \
+                                rouvre un oracle de mot de passe sans frein.""",
+                                type.getSimpleName(), nomMethode)
+                        .isNull();
+            }
         }
     }
 }

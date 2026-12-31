@@ -159,8 +159,14 @@ public class ConfirmationDeContactServiceImpl implements IConfirmationDeContactS
     // Remplacement du numero : deux etapes, et le code part au NOUVEAU
     // ==================================================================
 
+    // PAS de @Transactional, même raison que AuthServiceImpl.login : sur mauvais
+    // mot de passe, verifierLeMotDePasse compte l'échec (enregistrerEchec) PUIS
+    // lève INVALID_CREDENTIALS. Dans une transaction, ce rollback annulait
+    // l'incrément et ce point d'entrée redevenait un oracle de mot de passe sans
+    // frein pour qui tient un jeton volé. Hors transaction, l'incrément
+    // auto-commite et survit au refus ; le chemin de succès (numéro en attente
+    // puis envoi du code) ne requiert pas d'atomicité multi-écritures.
     @Override
-    @Transactional
     public Mono<VerificationResponse> demanderChangementDeTelephone(
             String userId, String nouveauNumero, String indicatif,
             String motDePasseActuel) {
@@ -270,8 +276,10 @@ public class ConfirmationDeContactServiceImpl implements IConfirmationDeContactS
     // Changement d'adresse electronique (jumeau du numero)
     // ==================================================================
 
+    // PAS de @Transactional, même raison que demanderChangementDeTelephone : le
+    // rollback sur mauvais mot de passe annulait l'incrément d'échec et ouvrait
+    // un oracle de mot de passe. Hors transaction, l'incrément survit au refus.
     @Override
-    @Transactional
     public Mono<VerificationResponse> demanderChangementDEmail(
             String userId, String nouvelEmail, String motDePasseActuel) {
         log.info(AppConstants.LOG_INFO_CHANGEMENT_EMAIL_DEMANDE, userId);
