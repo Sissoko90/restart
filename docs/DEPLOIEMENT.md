@@ -7,11 +7,13 @@ Ce document décrit comment la plateforme se déploie **en conteneurs, un servic
 à la fois**, sur un ou plusieurs serveurs. Il est écrit au fil des étapes de
 mise en place :
 
-- **Étape 1 (ce commit)** : images Docker par service, construction locale,
+- **Étape 1** : images Docker par service, construction locale,
   principes multi-serveurs et observabilité. ✅
-- **Étape 2 (à venir)** : secrets via Vault, `.env` en repli.
+- **Étape 2 (ce commit)** : secrets via **Vault** (prioritaire), `.env` en
+  repli — voir §9. ✅
 - **Étape 3 (à venir)** : déploiement continu (CD) filtré par service,
-  `deploy/targets.yml`, profil `prod`.
+  `deploy/targets.yml`, profil `prod`, config-service lisant un `config-repo`
+  Git en ligne.
 
 ---
 
@@ -121,8 +123,9 @@ docker run -d --name market-service \
 
 - `CONFIG_SERVER_URL` : adresse de config-service (jamais `localhost` hors
   mono-conteneur).
-- `--env-file` : les secrets/surcharges (base, Redis…). **Provisoire** jusqu'à
-  Vault (étape 2) ; ce fichier n'est jamais versionné.
+- `--env-file` : les surcharges et le **repli** des secrets (base, Redis…).
+  Quand Vault sert un secret, la valeur de `.env` n'est pas utilisée ; elle ne
+  sert que si Vault est absent (voir §9). Ce fichier n'est jamais versionné.
 - Les ports publiés reflètent la table du §2.
 
 L'orchestration par `docker compose` (un fichier par service) viendra à
@@ -207,11 +210,54 @@ de l'étape 3 automatisera ce retour.)
 
 ---
 
-## 9. Rappels secrets / CI
+## 9. Secrets via Vault (étape 2)
 
-- **Secrets** (base, Redis, clés JWT, clé passerelle) : jamais versionnés,
-  jamais dans une image. Aujourd'hui via `.env` ; bientôt via **Vault** avec
-  `.env` en repli (étape 2).
+**Secrets** (base, Redis, clés JWT, clé passerelle) : jamais versionnés, jamais
+dans une image. **Vault est prioritaire, `.env` est le repli** — de manière
+déterministe, sans configuration conditionnelle côté services.
+
+### Comment ça marche
+
+- **Un seul interrupteur** : `CONFIG_BACKEND_PROFILE` sur config-service.
+  - `native` (**défaut**) : fichiers locaux uniquement, Vault **jamais**
+    contacté — comportement d'avant cette étape, intact.
+  - `composite` : backend **composite** = fichiers (`native`) **+** secrets
+    (`vault`). Spring Cloud Config Server n'instancie son composite multi-backend
+    que sous le profil `composite` ; `config-service/pom.xml` porte
+    `spring-vault-core`, sans quoi le type `vault` serait introuvable et le
+    démarrage échouerait.
+- **Convention de clé** : dans `config-repo`, un secret s'écrit
+  `${vault.<clé>:${ENV:}}`. config-service lit `vault.<clé>` dans Vault ; s'il
+  est absent (Vault scellé/injoignable), la valeur **retombe sur la variable
+  d'environnement** (`.env`). `fail-on-composite-error: false` garantit qu'un
+  Vault injoignable **ne bloque pas** le démarrage.
+- **Alimenter Vault en dev** : `./deploy/vault-seed.sh` recopie les secrets de
+  `.env` vers Vault (KV v2, `secret/application`). Le mapping clé-Vault ↔
+  variable est dans le script ; ajouter un secret = une ligne.
+
+### Lancer en mode composite (dev)
+
+```bash
+docker compose up -d vault          # Vault dev (en mémoire, descellé)
+./deploy/vault-seed.sh              # recopie .env -> Vault
+# puis config-service avec :
+CONFIG_BACKEND_PROFILE=composite \
+VAULT_HOST=127.0.0.1 VAULT_PORT=8200 VAULT_TOKEN=<token> \
+  <lancement habituel de config-service>
+```
+
+Le défaut reste `native` : ne rien poser = aucun changement de comportement.
+
+### Prod
+
+Vault **scellé** + **AppRole** (pas de token root), politiques par service. Le
+`VAULT_TOKEN` du dev est remplacé par un flux de descellement/authentification
+distinct. Les valeurs ne sont jamais versionnées. En prod, le backend `native`
+du composite sera remplacé par un backend `git` (même `config-repo`, servi en
+ligne) — voir étape 3.
+
+### CI
+
 - **`NVD_API_KEY`** : le job CI « OWASP Dependency-Check » exige un secret dépôt
   valide (`Settings > Secrets and variables > Actions`). Clé gratuite :
   <https://nvd.nist.gov/developers/request-an-api-key>.

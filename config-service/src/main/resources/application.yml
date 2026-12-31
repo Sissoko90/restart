@@ -16,19 +16,29 @@ spring:
     # config-repo depuis le disque. Et le message ne nomme PAS le profil, donc
     # il envoie chercher du cote d'une configuration Git qui n'existe pas.
     #
-    # `include` est ADDITIF : il ajoute `native` a ce qui est deja actif, quelle
-    # que soit la valeur de SPRING_PROFILES_ACTIVE. Le profil `dev` vient
-    # desormais de l'environnement comme pour tous les autres services, et
-    # `native` est une propriete de CE service — ce qu'il est reellement, et non
-    # un choix d'environnement.
-    include: native
+    # `include` est ADDITIF : il ajoute le profil de backend a ce qui est deja
+    # actif, quelle que soit la valeur de SPRING_PROFILES_ACTIVE. Le profil
+    # `dev` vient de l'environnement comme pour tous les autres services.
+    #
+    # CONFIG_BACKEND_PROFILE : choisit LE backend de config-service.
+    #   - `native` (DEFAUT) : fichiers locaux, comportement d'aujourd'hui, Vault
+    #     jamais contacte.
+    #   - `composite` : active le document `composite` en bas de ce fichier
+    #     (fichiers natifs + secrets Vault). Voir docs/DEPLOIEMENT.md.
+    # `include` REMPLACE la valeur par defaut : un seul profil de backend est
+    # actif a la fois, donc jamais deux depots concurrents. (Le composite de
+    # Spring Cloud Config Server n'est cable que sous le profil `composite` —
+    # c'est une contrainte de @Profile("composite") de la bibliotheque.)
+    include: ${CONFIG_BACKEND_PROFILE:native}
   main:
     allow-bean-definition-overriding: true
   cloud:
     config:
       server:
         native:
-          search-locations: file://${user.home}/Documents/Restart/config-repo/dev
+          # CONFIG_REPO_LOCATION : en conteneur, pointer le volume monte
+          # (ex. file:/config-repo) ; le defaut reste le chemin de developpement.
+          search-locations: ${CONFIG_REPO_LOCATION:file://${user.home}/Documents/Restart/config-repo/dev}
     # config-service est joint par URL FIXE (:8888, loopback) : ni les clients
     # (spring.config.import), ni Prometheus (cibles statiques) ne le cherchent
     # via la decouverte. On ne l'enregistre donc PAS dans Consul — son entree y
@@ -105,3 +115,50 @@ management:
       # l'authentification HTTP sera posee, l'exploitant authentifie le
       # retrouvera sans qu'on y retouche.
       show-details: when-authorized
+
+# =============================================================================
+# Profil `composite` — OPT-IN (CONFIG_BACKEND_PROFILE=composite).
+#
+# Backend COMPOSITE = fichiers (natif) + secrets (Vault). N'est actif que si le
+# profil `composite` l'est : Spring Cloud Config Server n'instancie son
+# composite multi-backend que sous @Profile("composite"). Sans ce profil,
+# config-service reste en `native` seul et ne contacte JAMAIS Vault.
+#
+# ORDRE : natif D'ABORD (structure de config + placeholders ${vault.*:...}),
+# Vault ENSUITE (valeurs des secrets). Ils ne se chevauchent pas : config-repo
+# porte des cles `vault.*` en PLACEHOLDER, Vault porte leurs VALEURS.
+#
+# REPLI .env : dans config-repo, un secret s'ecrit ${vault.<cle>:${ENV:}} — si
+# Vault ne fournit pas `vault.<cle>` (absent/scelle/injoignable), la valeur
+# retombe sur la variable d'environnement (.env). Vault PRIORITAIRE, .env en
+# SECOURS, de maniere deterministe.
+#
+# failOnError: false — si Vault est injoignable, on NE bloque PAS le demarrage :
+# le backend natif continue de servir, et les placeholders retombent sur .env.
+#
+# AUTH : en dev, un token (VAULT_TOKEN) suffit. En PROD : AppRole + Vault
+# SCELLE (voir docs/DEPLOIEMENT.md). En prod le backend `native` ci-dessous
+# sera remplace par un backend `git` (meme config-repo, servi en ligne).
+# =============================================================================
+---
+spring:
+  config:
+    activate:
+      on-profile: composite
+  cloud:
+    config:
+      server:
+        composite:
+          - type: native
+            search-locations: ${CONFIG_REPO_LOCATION:file://${user.home}/Documents/Restart/config-repo/dev}
+          - type: vault
+            host: ${VAULT_HOST:127.0.0.1}
+            port: ${VAULT_PORT:8200}
+            scheme: ${VAULT_SCHEME:http}
+            backend: ${VAULT_BACKEND:secret}
+            kvVersion: 2
+            defaultKey: application
+            token: ${VAULT_TOKEN:}
+        # Ne pas faire echouer config-service si un backend du composite
+        # (Vault) est momentanement injoignable.
+        fail-on-composite-error: false

@@ -25,6 +25,41 @@ services:
     restart: unless-stopped
 
   # ==========================================
+  # VAULT - Secrets & variables (prioritaires ; .env en secours)
+  # ==========================================
+  vault:
+    image: hashicorp/vault:latest
+    container_name: vault
+    ports:
+      # Publie en LOOPBACK uniquement : seul l'hote local atteint Vault (comme
+      # config-service). 0.0.0.0 l'exposait a tout le reseau de l'hote, avec un
+      # token root connu — inutile, les autres conteneurs le joignent par le
+      # reseau Docker (vault:8200), et le dev par 127.0.0.1.
+      - "127.0.0.1:8200:8200"
+    cap_add:
+      - IPC_LOCK
+    environment:
+      # MODE DEV UNIQUEMENT : Vault demarre DESCELLE, en memoire. A NE JAMAIS
+      # utiliser en prod (prod = Vault scelle, stockage persistant, auto-unseal,
+      # AppRole). Le token root vient de .env (non versionne) et est OBLIGATOIRE :
+      # pas de defaut `dev-root-token` connu. `docker compose up vault` echoue si
+      # VAULT_TOKEN n'est pas pose, plutot que de demarrer avec un secret devinable.
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_TOKEN:?VAULT_TOKEN requis (le poser dans .env)}
+      # Le serveur ecoute sur toutes les interfaces DU CONTENEUR (necessaire pour
+      # que les clients du reseau Docker le joignent) ; l'exposition vers l'hote
+      # est verrouillee par le bind loopback ci-dessus, pas ici.
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      VAULT_ADDR: http://127.0.0.1:8200
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ==========================================
   # REDIS - Cache & Session Store
   # ==========================================
   redis-auth:

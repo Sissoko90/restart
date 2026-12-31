@@ -257,13 +257,19 @@ spring:
   # Note: redis.host, redis.port, redis.password sont chargés depuis .env via DotenvConfig
   data:
     redis:
-      # Mot de passe chargé de l'environnement (.env via le shell qui lance le
-      # service). Défaut VIDE : tant que REDIS_PASSWORD n'est pas posé, aucun
-      # changement. Posé ici dans la config PARTAGÉE pour que les services qui
-      # n'ont pas de DotenvConfig ni de bloc redis propre (market, media, order,
-      # geo, notification) authentifient aussi auprès du Valkey quand
-      # requirepass est activé (durcissement E1 du pentest).
-      password: ${REDIS_PASSWORD:}
+      # Mot de passe : Vault PRIORITAIRE, .env en SECOURS.
+      #
+      # ${vault.redis-password:${REDIS_PASSWORD:}} se lit de l'interieur vers
+      # l'exterieur : si config-service tourne sous le profil `composite` et que
+      # Vault fournit `vault.redis-password`, c'est cette valeur. Sinon (Vault
+      # absent, scelle, ou config-service en `native`), on retombe sur la
+      # variable d'environnement REDIS_PASSWORD (.env). Defaut final VIDE : tant
+      # que ni l'un ni l'autre n'est pose, aucun changement.
+      #
+      # Pose dans la config PARTAGEE pour que les services sans DotenvConfig ni
+      # bloc redis propre (market, media, order, geo, notification) authentifient
+      # aussi aupres du Valkey quand requirepass est active (durcissement E1).
+      password: ${vault.redis-password:${REDIS_PASSWORD:}}
       timeout: 5000ms
       connect-timeout: 5000ms
       lettuce:

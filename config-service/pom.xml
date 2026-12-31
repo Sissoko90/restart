@@ -43,6 +43,24 @@
 		</dependency>
 
 		<!--
+		  Backend Vault du Config Server (profil `composite`).
+
+		  spring-cloud-config-server porte le code du backend Vault, mais son
+		  factory (SpringVaultEnvironmentRepositoryFactory) n'est enregistre que
+		  si spring-vault-core est sur le classpath. Sans lui, le type `vault`
+		  d'un composite est introuvable et le demarrage echoue par
+		  NullPointerException (getFactoryName renvoie null). Version geree par le
+		  BOM spring-cloud-dependencies.
+
+		  N'affecte PAS le profil par defaut (`native`) : le backend Vault n'est
+		  instancie que sous @Profile("composite").
+		-->
+		<dependency>
+			<groupId>org.springframework.vault</groupId>
+			<artifactId>spring-vault-core</artifactId>
+		</dependency>
+
+		<!--
 		  Securite SERVLET, et non reactive.
 
 		  Ce module est le seul du depot a tourner sur Tomcat :
