@@ -257,6 +257,13 @@ spring:
   # Note: redis.host, redis.port, redis.password sont chargés depuis .env via DotenvConfig
   data:
     redis:
+      # Mot de passe chargé de l'environnement (.env via le shell qui lance le
+      # service). Défaut VIDE : tant que REDIS_PASSWORD n'est pas posé, aucun
+      # changement. Posé ici dans la config PARTAGÉE pour que les services qui
+      # n'ont pas de DotenvConfig ni de bloc redis propre (market, media, order,
+      # geo, notification) authentifient aussi auprès du Valkey quand
+      # requirepass est activé (durcissement E1 du pentest).
+      password: ${REDIS_PASSWORD:}
       timeout: 5000ms
       connect-timeout: 5000ms
       lettuce:
