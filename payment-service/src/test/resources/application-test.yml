@@ -1,0 +1,34 @@
+# ==========================================================
+# Propriétés de test - payment-service
+# ==========================================================
+# Le test `contextLoads` ne doit pas exiger une base PostgreSQL vivante :
+# on désactive l'auto-configuration R2DBC (et son health check) ainsi que
+# Flyway. À remplacer par Testcontainers le jour où le service aura de vrais
+# tests d'intégration sur ses repositories.
+# ==========================================================
+
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration
+      - org.springframework.boot.data.r2dbc.autoconfigure.R2dbcDataAutoConfiguration
+      - org.springframework.boot.data.r2dbc.autoconfigure.R2dbcRepositoriesAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+
+# OrangeMoneyProvider porte des @Value SANS defaut (payment.orange.oauth-url,
+# payment.orange.webpay-base-url, payment.urls.*). En production ces valeurs
+# viennent de config-repo (non charge en test) : sans elles, le bean ne se
+# construit pas et le contexte ne demarre pas. On pose ici des placeholders
+# INERTES : aucune de ces URL n'est appelee au demarrage (le token OAuth est en
+# cache paresseux, les appels sortants n'ont lieu qu'a l'usage). Les secrets
+# (basic-auth, merchant-key) gardent leur defaut vide : jamais de secret en test.
+# Domaines en .invalid (RFC 6761) : ne resolvent jamais, pour qu'un appel reel
+# accidentel echoue franchement plutot que d'atteindre une cible.
+payment:
+  orange:
+    oauth-url: https://orange.invalid/oauth/v3/token
+    webpay-base-url: https://orange.invalid/webpayment/v1
+  urls:
+    return: https://sankadi.invalid/paiement/retour
+    cancel: https://sankadi.invalid/paiement/annulation
+    notif: https://sankadi.invalid/payments/webhook/orange

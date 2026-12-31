@@ -1,0 +1,5 @@
+# Point de montage des donnees Valhalla (bind-mount du conteneur `valhalla`).
+# Les extraits OSM (.osm.pbf) et les tuiles baties NE SONT PAS versionnes
+# (voir .gitignore) : plusieurs Go, specifiques a la machine. Ce fichier garde
+# seulement le dossier present dans Git. Provisionner avec :
+#   ./scripts/provision-valhalla.sh

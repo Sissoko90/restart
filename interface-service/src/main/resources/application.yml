@@ -76,7 +76,7 @@ server:
 # Configuration logging locale
 logging:
   level:
-    com.abdatytch.interface_service: DEBUG
+    com.restart.interface_service: DEBUG
 
 # Configuration Email
 # `app.email` A ETE RETIRE : quatre clefs, aucun lecteur.
@@ -117,7 +117,13 @@ jwt:
     # Liste des audiences émises dans le claim `aud` (séparées par des virgules).
     # DOIT couvrir tous les services qui valident les tokens, sinon ils rejettent
     # le token avec "Invalid JWT audience".
-    audience: ${JWT_DEV_AUDIENCE:restart-developers,gateway-service,auth-service,user-service,media-service,quotas-service,setting-service}
+    #
+    # Ce DÉFAUT ne liste que les services de BASE : la plateforme est agnostique
+    # au projet. Les audiences des services MÉTIER d'un projet (ex. market/order
+    # pour SanKadi) sont ajoutées par la config du projet — voir
+    # `config-repo/dev/application-dev.yml` (clé jwt.dev.audience), qui surcharge
+    # ce défaut au runtime — ou par la variable JWT_DEV_AUDIENCE.
+    audience: ${JWT_DEV_AUDIENCE:restart-developers,gateway-service,auth-service,interface-service,user-service,media-service,quotas-service,setting-service,security-service,notification-service,geo-service}
     expiration: ${JWT_DEV_EXPIRATION:3600000}
     refresh-expiration: ${JWT_DEV_REFRESH_EXPIRATION:604800000}
     key:

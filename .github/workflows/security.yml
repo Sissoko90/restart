@@ -57,6 +57,13 @@ jobs:
   codeql:
     name: CodeQL (SAST)
     runs-on: ubuntu-latest
+    # Le code-scanning GitHub (ou l'action CodeQL qui y televerse ses resultats)
+    # n'est disponible que sur un depot PUBLIC, ou privé avec GitHub Advanced
+    # Security (reserve aux Organisations). Sur un depot privé de compte
+    # personnel — ex. le socle restart-platform — CodeQL echouerait a l'upload.
+    # On ne lance donc ce job que la ou le code-scanning existe ; ailleurs il est
+    # SAUTE (et non en echec). Le gate de vulnerabilite reste OWASP + Trivy.
+    if: github.event.repository.visibility == 'public'
     timeout-minutes: 45
     permissions:
       contents: read
@@ -68,7 +75,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: temurin
           cache: maven
 
@@ -104,7 +111,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: temurin
           cache: maven
 
@@ -177,9 +184,15 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM
           scanners: vuln
 
+      # L'upload vers l'onglet Security est best-effort : il echoue si le
+      # code-scanning n'est pas active sur le depot (ex. un fork du socle sans
+      # GitHub Advanced Security). On ne fait PAS echouer le job pour autant —
+      # le GATE de vulnerabilite reste « Trivy — blocage sur CRITICAL/HIGH »
+      # ci-dessous, qui lui est bloquant.
       - name: Publier dans l'onglet Sécurité
         uses: github/codeql-action/upload-sarif@v4
         if: always()
+        continue-on-error: true
         with:
           sarif_file: trivy.sarif
           category: trivy
@@ -201,6 +214,7 @@ jobs:
       - name: Publier l'analyse du dépôt
         uses: github/codeql-action/upload-sarif@v4
         if: always()
+        continue-on-error: true
         with:
           sarif_file: trivy-depot.sarif
           category: trivy-depot
@@ -284,7 +298,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: temurin
           cache: maven
 
@@ -356,6 +370,19 @@ jobs:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: nvd-${{ runner.os }}-${{ github.run_id }}
 
+      # Ce job tourne sur un runner neuf : son ~/.m2 ne contient PAS les modules
+      # internes. `dependency-check-maven:check` resout l'arbre de CHAQUE module,
+      # donc config-service et les autres ont besoin de platform-commons:jar
+      # dans le depot local. Sans cette installation prealable, l'analyse echoue
+      # des le premier module inter-dependant (« Could not find artifact
+      # com.restart:platform-commons »). Le defaut etait masque tant que
+      # platform-commons echouait sur ses propres CVE et arretait le build avant
+      # d'atteindre config-service ; le correctif OWASP du 2026-12-16 l'a nettoye,
+      # ce qui a fait apparaitre ce trou. Meme `-DskipTests install` que le job
+      # Trivy, pour la meme raison.
+      - name: Installer les modules internes
+        run: mvn -B -ntp -DskipTests install
+
       - name: Analyser
         # `-DautoUpdate=false` : la base vient de l'étape d'amorçage et du
         # cache. Sans cela, chaque module relancerait une vérification de
@@ -379,10 +406,18 @@ jobs:
           # `org.owasp:dependency-check-maven:check` sans version résout la
           # dernière publiée — un outil de sécurité qui change sous nos pieds
           # d'un push à l'autre, sans qu'aucun commit ne le dise.
-          mvn -B -ntp org.owasp:dependency-check-maven:13.0.0:check \
+          #
+          # `--fail-at-end` : analyser TOUS les modules avant d'echouer, au lieu
+          # de s'arreter au premier vulnerable. Sinon chaque correctif ne revele
+          # que le module suivant, un par run — on l'a vu quand le bump Boot a
+          # nettoye platform-commons et fait apparaitre les CVE de config-service.
+          # Le gate echoue toujours des qu'un module depasse le seuil CVSS ; il
+          # rapporte simplement l'ensemble d'un coup.
+          mvn -B -ntp --fail-at-end org.owasp:dependency-check-maven:13.0.0:check \
             -DnvdApiKey="$NVD_API_KEY" \
             -DautoUpdate=false \
             -DfailBuildOnCVSS=7 \
+            -DsuppressionFiles="${{ github.workspace }}/dependency-check-suppressions.xml" \
             -Dformats=HTML,SARIF
 
       - uses: actions/upload-artifact@v7
@@ -405,7 +440,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: temurin
           cache: maven
 

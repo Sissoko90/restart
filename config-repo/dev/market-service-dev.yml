@@ -111,6 +111,14 @@ notification-service:
   url: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
   timeout-seconds: 5
 
+# Logistique : garde-fou bidirectionnel a l'ouverture d'une boutique. market
+# demande a delivery si le compte tient deja une adhesion partenaire (un
+# partenaire logistique n'ouvre pas de boutique). Appel FAIL-CLOSED : delivery
+# injoignable refuse l'ouverture (503) ; URL absente desactive le garde-fou.
+delivery-service:
+  url: ${DELIVERY_SERVICE_URL:http://localhost:8095}
+  timeout-seconds: 3
+
 # ==========================================
 # Reglages propres au marche
 # ==========================================
@@ -131,7 +139,7 @@ market:
 
 logging:
   level:
-    com.abdatytch.market_service: DEBUG
+    com.restart.market_service: DEBUG
     org.springframework.security: DEBUG
 
 # ==========================================
@@ -176,6 +184,8 @@ resilience4j:
       user-service-profil:
         baseConfig: default
       media-service-document:
+        baseConfig: default
+      delivery-service-partenaire:
         baseConfig: default
 
 # Ni retry ni ratelimiter ici, et c'est DELIBERE.

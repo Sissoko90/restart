@@ -1,0 +1,62 @@
+# ==========================================================
+# Proprietes de test - geo-service
+# ==========================================================
+# Le test `contextLoads` ne doit pas exiger une infrastructure vivante
+# (PostgreSQL/PostGIS, config-server, Consul, JWKS). Meme forme que
+# payment-service, notification-service et les autres : on exclut les
+# auto-configurations qui refusent de demarrer sans leur dependance, et on
+# fournit ici les quelques placeholders sans defaut du code de production.
+#
+# A REMPLACER PAR TESTCONTAINERS le jour ou ce service aura de vrais tests sur
+# ses depots : avec R2DBC desactive, une colonne manquante reste invisible
+# jusqu'au demarrage reel. Ce fichier rend le test de contexte executable, il ne
+# prouve pas que le schema est juste.
+# ==========================================================
+
+spring:
+  autoconfigure:
+    exclude:
+      # R2DBC : sans base vivante, le ConnectionPool refuse de s'instancier et
+      # son indicateur de sante fait tomber le point d'entree actuator. Les
+      # repositories concrets (ZoneGeoRepository, UniteAdminRepository) injectent
+      # un DatabaseClient : ils sont remplaces par des mocks dans le test.
+      - org.springframework.boot.r2dbc.autoconfigure.R2dbcAutoConfiguration
+      - org.springframework.boot.data.r2dbc.autoconfigure.R2dbcDataAutoConfiguration
+      - org.springframework.boot.data.r2dbc.autoconfigure.R2dbcRepositoriesAutoConfiguration
+      # Flyway ouvrirait une connexion JDBC au demarrage.
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+
+  # Le serveur de configuration et Consul ne tournent pas pendant les tests.
+  cloud:
+    config:
+      enabled: false
+    consul:
+      enabled: false
+      discovery:
+        enabled: false
+
+# Le PaysSeeder (CommandLineRunner) ecrit en base au demarrage. Repositories
+# mockes = pas de base : on le desactive, comme les seeders d'auth-service.
+app:
+  seeders:
+    enabled: false
+
+# JwtAuthenticationWebFilter depend de JwksKeyProvider (platform-commons), dont
+# les @Value n'ont pas de defaut. En prod ils viennent de config-repo (non charge
+# en test) : on les pose ici. L'URL n'est PAS appelee au demarrage (recuperation
+# des cles differee) et pointe sur un domaine .test (RFC 2606) qui ne resout
+# jamais ; retry a zero pour ne pas boucler sur un JWKS absent.
+jwt:
+  issuer: interface-service
+  audience: geo-service
+  jwks:
+    enabled: true
+    url: http://localhost.test/dev/.well-known/jwks.json
+    refresh-interval-seconds: 3600
+    retry-attempts: 0
+
+# Consul ne tourne pas : son indicateur de sante ne doit pas faire tomber actuator.
+management:
+  health:
+    consul:
+      enabled: false

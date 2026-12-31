@@ -1,0 +1,18 @@
+-- ==========================================================
+-- Marqueur anti-recreation de la piste apres effacement RGPD.
+-- ==========================================================
+-- La piste durable (delivery_trace) est alimentee AU FIL de la course. Si un
+-- effacement RGPD survient alors qu'une mission est ENCORE en cours, supprimer
+-- les points ne suffit pas : le livreur continue d'envoyer sa position, et
+-- chaque releve RE-CREERAIT un point pour une personne pourtant effacee (la
+-- destination trahit ou habite l'acheteur, le trace ou passe le livreur).
+--
+-- CE MARQUEUR TRANCHE LA SOURCE, PAS SEULEMENT LE STOCK
+-- ----------------------------------------------------
+-- A l'effacement, on pose trace_effacee_le sur les missions touchees AVANT de
+-- supprimer leurs points. Toute insertion durable ulterieure est conditionnee a
+-- l'absence de ce marqueur (voir TraceLivraisonRepository.ajouterSiNonEfface) :
+-- une course effacee n'ecrit plus jamais de piste, meme si elle continue a
+-- rouler. La livraison elle-meme n'est pas bloquee — seul son enregistrement de
+-- trajet l'est.
+ALTER TABLE delivery ADD COLUMN trace_effacee_le TIMESTAMP;

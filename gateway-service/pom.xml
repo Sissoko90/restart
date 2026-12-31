@@ -3,12 +3,12 @@
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
-		<groupId>com.abdatytch</groupId>
+		<groupId>com.restart</groupId>
 		<artifactId>restart-platform</artifactId>
 		<version>0.0.1-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
-	<groupId>com.abdatytch</groupId>
+	<groupId>com.restart</groupId>
 	<artifactId>gateway-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>gateway-service</name>
@@ -36,7 +36,7 @@
 
 		<!-- Socle sécurité partagé : JWKS, HMAC Gateway, comparaison de secrets -->
 		<dependency>
-			<groupId>com.abdatytch</groupId>
+			<groupId>com.restart</groupId>
 			<artifactId>platform-commons</artifactId>
 			<version>${project.version}</version>
 		</dependency>
@@ -200,12 +200,12 @@
 			<optional>true</optional>
 		</dependency>
 
-		<!-- OWASP Java HTML Sanitizer pour protection XSS -->
-		<dependency>
-			<groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
-			<artifactId>owasp-java-html-sanitizer</artifactId>
-			<version>20220608.1</version>
-		</dependency>
+		<!-- OWASP Java HTML Sanitizer RETIRE : declare mais jamais utilise
+		     (aucun org.owasp.html dans le code ; SecurityLogUtil.sanitize est
+		     un masquage regex maison, sans rapport). Il portait CVE-2025-66021
+		     (XSS, high) et tirait guava a lui seul dans ce module. A re-ajouter
+		     en version courante le jour ou une sanitization HTML est reellement
+		     necessaire. -->
 		<!-- MaxMind : plus de dependance directe. La lecture est dans
 		     platform-commons (LocalisationIp), qui porte la bibliotheque sur
 		     une version geree par le POM parent. Ce module declarait 5.0.2 et

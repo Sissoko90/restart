@@ -80,8 +80,15 @@ SERVICES=(
     "8082|auth-service|connexion, inscription, OTP, OAuth2"
     "8083|user-service|profils"
     "8087|media-service|pièces justificatives"
+    "8086|notification-service|SMS, e-mail, push, IN_APP"
     "8089|quotas-service|plafonds d'usage"
-    "8090|setting-service|paramètres"
+    "8090|setting-service|paramètres, consentements"
+    "8091|security-service|politique sécurité, maintenance (désactivation d'un service)"
+    "8084|geo-service|adresses, zones, frais, matrices (socle P1)"
+    "8092|market-service|boutiques, produits, stock"
+    "8093|order-service|commandes, promotions"
+    "8094|payment-service|paiements"
+    "8095|delivery-service|livraisons, flotte, dispatch (P2→P5)"
 )
 
 echo

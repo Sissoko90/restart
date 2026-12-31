@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Confirmation administrateur</title>
+</head>
+<body>
+    <h1>Une connexion a votre compte administrateur a ete tentee</h1>
+    <p>
+        Aucune action n'est appliquee tant que vous n'avez pas cliqué sur l'un
+        des boutons ci-dessous. Si c'est bien vous qui tentiez de vous connecter,
+        confirmez pour debloquer le compte. Sinon, bloquez la tentative : l'adresse
+        a l'origine de l'essai sera mise en liste noire.
+    </p>
+
+    <form method="post" action="/admin/confirm">
+        <input type="hidden" name="token" value="__TOKEN__">
+        <input type="hidden" name="action" value="confirm">
+        <button type="submit">C'est bien moi, debloquer le compte</button>
+    </form>
+
+    <form method="post" action="/admin/confirm">
+        <input type="hidden" name="token" value="__TOKEN__">
+        <input type="hidden" name="action" value="block">
+        <button type="submit">Ce n'est pas moi, bloquer cette tentative</button>
+    </form>
+</body>
+</html>

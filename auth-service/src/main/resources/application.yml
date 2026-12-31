@@ -54,7 +54,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # prometheus ajoute : auth est scrute comme les autres services, sur son
+        # port de management isole (181xx). La chaine Security de ce port ne
+        # permet que health/info/prometheus ; le filtre d'acces y leve la
+        # signature (port hors passerelle). Sur le port principal, l'actuator
+        # n'est plus servi et prometheus reste protege.
+        include: health,info,prometheus
   endpoint:
     health:
       show-details: when-authorized
