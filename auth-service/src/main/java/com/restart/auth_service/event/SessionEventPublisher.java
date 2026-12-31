@@ -33,8 +33,24 @@ import java.time.Duration;
  * dont l'expiration retombe sur le même repli best-effort. La publication reste
  * AVANT le commit — un commit qui échouerait ensuite aurait fait purger un jeton
  * push à tort, mais le client le ré-enregistre à sa prochaine connexion (pas de
- * perte d'accès). Un vrai découplage (outbox / hook après commit) reste un
- * chantier ouvert si ce reste devient gênant.
+ * perte d'accès).
+ *
+ * <h2>Pourquoi PAS d'outbox ici (décision pentest 2026-12-31)</h2>
+ *
+ * Un vrai découplage (table outbox + relais après commit) a été évalué puis
+ * ÉCARTÉ : ce signal est purement CONSULTATIF. L'enforcement de la révocation
+ * (401) ne dépend jamais de cet événement — il tient à l'écriture DB des refresh
+ * tokens (transactionnelle, durable) et à la liste noire du jti d'accès
+ * ({@code tokenBlacklistService}, chemin séparé). Le consommateur
+ * (notification-service) ne fait que retirer le jeton push, de façon idempotente
+ * et relue en cas d'échec. Les deux seuls modes de panne (purge trop tôt si le
+ * commit échoue après publication ; purge différée si la publication échoue)
+ * sont bénins et auto-cicatrisants. Un outbox imposerait une table, un relais,
+ * une migration et une restructuration « après commit » de chaque appelant qui
+ * enveloppe déjà cet appel dans sa transaction — disproportionné pour un signal
+ * sans portée de contrôle d'accès ni d'intégrité. (À l'inverse,
+ * {@code ErasurePublisher} est durable-critique et remonte ses erreurs : un
+ * effacement perdu laisse des données que la personne croit supprimées.)
  */
 @Component
 @RequiredArgsConstructor
