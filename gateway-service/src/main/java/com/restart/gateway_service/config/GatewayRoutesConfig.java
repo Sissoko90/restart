@@ -1330,16 +1330,26 @@ public class GatewayRoutesConfig {
                                     .bodyValue(responseBody.isEmpty() ? "{}" : responseBody));
                     })
                     .onErrorResume(error -> {
-                        // Gestion des erreurs de connexion ou timeout
+                        // Erreur de CONNEXION a l'amont (refus, DNS/Consul, socket) :
+                        // l'appel aval n'a jamais produit de reponse HTTP. Ce n'est
+                        // pas une erreur du Gateway lui-meme — 502 Bad Gateway le dit
+                        // mieux que 500, et distingue « l'amont est injoignable » de
+                        // « le Gateway a plante ».
+                        //
+                        // Le MESSAGE de l'erreur ne part PLUS au client : getMessage()
+                        // d'une exception WebClient porte l'URI appelee, donc l'hote et
+                        // le port de l'instance aval resolue par Consul — la topologie
+                        // interne fuyait dans le corps a chaque panne (meme defaut que
+                        // le handler externe, deja corrige). Il reste au journal, non
+                        // public (pentest 2026-12-31).
                         log.error("Gateway unexpected error: {} - {} {}",
                             error.getMessage(), request.method(), request.uri(), error);
                         String errorJson = String.format(
-                            "{\"timestamp\":\"%s\",\"status\":500,\"error\":\"Gateway Error\",\"message\":\"Erreur inattendue du Gateway: %s\",\"path\":\"%s\"}",
+                            "{\"timestamp\":\"%s\",\"status\":502,\"error\":\"Bad Gateway\",\"message\":\"Service amont injoignable\",\"path\":\"%s\"}",
                             java.time.LocalDateTime.now(),
-                            error.getMessage() != null ? error.getMessage().replace("\"", "\\\"") : "Erreur inconnue",
                             request.uri().getPath()
                         );
-                        return ServerResponse.status(500)
+                        return ServerResponse.status(502)
                             .contentType(MediaType.APPLICATION_JSON)
                             .bodyValue(errorJson);
                     });
