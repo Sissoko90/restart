@@ -100,7 +100,9 @@ public class AlerteAppareilDeplace {
      * @param ancienProprietaire le {@code sub} du titulaire precedent, ou
      *                           {@code null}/vide si le jeton etait inconnu
      * @param nouveauProprietaire le {@code sub} du porteur courant
-     * @param plateforme          ANDROID / IOS / WEB, pour la circonstance
+     * @param plateforme          la plateforme de l'appareil TELLE QU'ELLE ETAIT
+     *                           enregistree (celle de la victime), et non celle
+     *                           declaree par le nouveau porteur : lui la controle
      * @return toujours {@code Mono<Void>} ; ne signale jamais d'erreur
      */
     public Mono<Void> signalerSiTransfert(String ancienProprietaire,

@@ -2,7 +2,6 @@ package com.restart.notification_service.web;
 
 import com.restart.notification_service.dto.request.EnregistrementDAppareilRequest;
 import com.restart.notification_service.dto.response.AppareilResponse;
-import com.restart.notification_service.entities.JetonDAppareil;
 import com.restart.notification_service.repositories.JetonDAppareilRepository;
 import com.restart.notification_service.service.AlerteAppareilDeplace;
 import io.swagger.v3.oas.annotations.Operation;
@@ -124,17 +123,22 @@ public class AppareilController {
         // revendu, seconde personne sur le meme appareil), mais il cesse d'etre
         // invisible a celui qui le subit. Vide = jeton neuf, aucune alerte.
         return appareils.parJeton(demande.jeton())
-                .map(JetonDAppareil::getDestinataireId)
-                .defaultIfEmpty("")
-                .flatMap(ancienProprietaire -> appareils
+                .map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(ancien -> appareils
                         .enregistrer(UUID.randomUUID(), porteur, demande.jeton(),
                                 demande.plateforme().name(), deviceId)
                         // L'alerte part APRES l'ecriture, et ne fait jamais
                         // echouer l'enregistrement (best-effort, voir le service).
-                        // signalerSiTransfert ne fait rien quand le titulaire est
-                        // inchange — pas d'alerte au simple rafraichissement.
-                        .then(alerteAppareilDeplace.signalerSiTransfert(
-                                ancienProprietaire, porteur, demande.plateforme().name())))
+                        // Elle decrit l'appareil TEL QU'IL ETAIT enregistre (la
+                        // plateforme de la victime, lue en base), jamais celle
+                        // declaree par le nouveau porteur : ce dernier la controle,
+                        // et bien qu'enum-bornee, l'alerte ne doit rien lui devoir.
+                        // Pas d'ancienne ligne (jeton neuf) => aucune alerte.
+                        .then(ancien
+                                .map(a -> alerteAppareilDeplace.signalerSiTransfert(
+                                        a.getDestinataireId(), porteur, a.getPlateforme()))
+                                .orElse(Mono.empty())))
                 // La reponse est relue depuis la BASE, et non construite depuis
                 // la demande : c'est ce qui prouve a l'appelant que son
                 // enregistrement a bien pris, plutot que de lui renvoyer ce
