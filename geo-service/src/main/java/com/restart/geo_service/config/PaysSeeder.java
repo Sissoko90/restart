@@ -7,6 +7,7 @@ import com.restart.geo_service.service.PaysService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -16,8 +17,14 @@ import java.util.List;
  * Sème le PREMIER pays (Mali) s'il est absent — comme DONNÉE, pas comme code :
  * c'est exactement ce qu'un admin ferait via {@code POST /geo/admin/pays}. Tout
  * autre pays s'ouvre de la même façon, sans redéploiement. Idempotent.
+ *
+ * <p>{@code @ConditionalOnProperty} (actif par défaut) permet de le DÉSACTIVER
+ * en test ({@code app.seeders.enabled=false}) : ce runner écrit en base au
+ * démarrage, or le test de contexte mocke les repositories — sans ce garde, il
+ * ferait un NPE sur un dépôt mocké et empêcherait le contexte de démarrer.
  */
 @Component
+@ConditionalOnProperty(name = "app.seeders.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Slf4j
 public class PaysSeeder implements CommandLineRunner {
