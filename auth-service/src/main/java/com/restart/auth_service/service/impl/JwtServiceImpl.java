@@ -92,7 +92,23 @@ public class JwtServiceImpl implements IJwtService {
                 .flatMap(roles -> {
                     Map<String, Object> customClaims = new HashMap<>();
                     customClaims.put(AppConstants.JWT_CLAIM_PHONE, user.getPhoneNumber());
-                    customClaims.put("primaryRole", user.getRole().getAuthority());
+                    // primaryRole = rôle de BASE de la ligne user, SAUF si
+                    // l'utilisateur détient le niveau admin via une assignation
+                    // ADDITIVE (présente dans roles[], déjà étendu). On le promeut
+                    // alors au niveau admin, car les services aval lisent
+                    // primaryRole EN PREMIER (docs/JWT-CONTRACT.md) : sans cela, un
+                    // admin dont users.role reste USER était refusé (403) par
+                    // geo/setting/security/delivery alors que la passerelle (qui lit
+                    // roles[]) le laissait passer — divergence relevée au pentest.
+                    // Les rôles MÉTIER (MERCHANT, LIVREUR…) ne changent PAS le
+                    // primaryRole : aucune régression hors du périmètre admin.
+                    String primaryRole = user.getRole().getAuthority();
+                    if (roles.contains(UserRole.SUPER_ADMIN.getAuthority())) {
+                        primaryRole = UserRole.SUPER_ADMIN.getAuthority();
+                    } else if (roles.contains(UserRole.ADMIN.getAuthority())) {
+                        primaryRole = UserRole.ADMIN.getAuthority();
+                    }
+                    customClaims.put("primaryRole", primaryRole);
 
                     return interfaceServiceClient.signUserToken(
                             user.getId(),
